@@ -8,9 +8,32 @@
 	import TextField from '$lib/components/TextField.svelte';
 	import TextareaField from '$lib/components/TextareaField.svelte';
 	import { ACCEPTED_IMAGE_TYPES } from '$lib/commerce/images';
+	import SelectField from '$lib/components/SelectField.svelte';
 	import { LIMITS, MAX_FEATURED, SECTION_INFO, type HomeSection } from '$lib/storefront/home';
+	import { MAX_SLIDES, SLIDE_LIMITS, parseSlideLink } from '$lib/storefront/slides';
 
 	let { data, form } = $props();
+
+	// Slides: which one is open for editing ('new' for the add form).
+	let editing = $state<string | null>(null);
+	const linkOptions = $derived([
+		{ value: 'all', label: 'All products' },
+		{ value: 'sale', label: 'Products on sale' },
+		...data.targets.categories.map((c) => ({
+			value: `category:${c.id}`,
+			label: `Category: ${c.name}`
+		})),
+		...data.targets.products.map((p) => ({ value: `product:${p.id}`, label: `Product: ${p.name}` }))
+	]);
+	function linkLabel(raw: string) {
+		const l = parseSlideLink(raw);
+		if (l.kind === 'sale') return 'Products on sale';
+		if (l.kind === 'category')
+			return data.targets.categories.find((c) => c.id === l.id)?.name ?? 'All products';
+		if (l.kind === 'product')
+			return data.targets.products.find((p) => p.id === l.id)?.name ?? 'All products';
+		return 'All products';
+	}
 
 	// svelte-ignore state_referenced_locally
 	let sections = $state<HomeSection[]>(structuredClone(data.home.content.sections));
@@ -46,7 +69,7 @@
 <div class="mx-auto max-w-4xl space-y-6">
 	<PageHeader
 		title="Home page"
-		description="Choose what customers see first: your headline, a banner photo and the sections below it."
+		description="Choose what customers see first: banner slides, your headline and the sections below them."
 	>
 		{#snippet actions()}
 			<Button href="/admin/settings/storefront" variant="ghost" icon="arrow_back">
@@ -72,6 +95,176 @@
 			{#each form.errors as e (e)}<p>{e}</p>{/each}
 		</Alert>
 	{/if}
+
+	<!-- Banner slides: each slide is its own form, because it uploads a photo -->
+	<section class="card p-5 sm:p-6">
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div class="max-w-2xl">
+				<h2 class="section-title">Banner slides</h2>
+				<p class="section-sub">
+					Up to {MAX_SLIDES} photos that slide across the top of your home page, each with its own words
+					and button. Without slides, your store makes a slider from your banner photo, products on sale
+					and categories.
+				</p>
+			</div>
+			<Badge tone={data.slides.length ? 'success' : 'neutral'}>
+				{data.slides.length} / {MAX_SLIDES}
+			</Badge>
+		</div>
+
+		{#if form && 'slideSaved' in form}
+			<div class="mt-4"><Alert tone="success">Slides saved.</Alert></div>
+		{/if}
+
+		{#if data.slides.length}
+			<ol class="mt-5 space-y-3">
+				{#each data.slides as s, i (s.id)}
+					<li class="rounded-xl border border-line">
+						<div class="flex flex-wrap items-center gap-4 p-3">
+							<span class="w-5 text-center text-ui font-semibold text-ink-mute tabular-nums">
+								{i + 1}
+							</span>
+							<img
+								src={s.image}
+								alt=""
+								class="aspect-[16/7] w-36 rounded-lg border border-line object-cover"
+							/>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm font-semibold text-ink">
+									{s.title || 'Photo only (no headline)'}
+								</p>
+								{#if s.subtitle}
+									<p class="truncate text-ui text-ink-mute">{s.subtitle}</p>
+								{/if}
+								<p class="mt-1 flex items-center gap-1 text-ui text-ink-soft">
+									<Icon name="link" size={14} />
+									{s.buttonLabel || 'Shop now'} → {linkLabel(s.link)}
+								</p>
+							</div>
+							<div class="flex items-center gap-1">
+								{#each [{ dir: 'up', icon: 'arrow_upward', off: i === 0, label: 'Move up' }, { dir: 'down', icon: 'arrow_downward', off: i === data.slides.length - 1, label: 'Move down' }] as m (m.dir)}
+									<form method="POST" action="?/slideMove" use:enhance>
+										<input type="hidden" name="id" value={s.id} />
+										<input type="hidden" name="dir" value={m.dir} />
+										<button
+											type="submit"
+											class="grid size-8 place-items-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink disabled:opacity-30"
+											disabled={m.off}
+											aria-label="{m.label}: slide {i + 1}"
+										>
+											<Icon name={m.icon} size={17} />
+										</button>
+									</form>
+								{/each}
+								<Button
+									variant="ghost"
+									size="sm"
+									icon="edit"
+									onclick={() => (editing = editing === s.id ? null : s.id)}
+								>
+									Edit
+								</Button>
+								<form
+									method="POST"
+									action="?/slideDelete"
+									use:enhance
+									onsubmit={(e) => {
+										if (!confirm('Delete this slide? Its photo is removed too.'))
+											e.preventDefault();
+									}}
+								>
+									<input type="hidden" name="id" value={s.id} />
+									<Button type="submit" variant="ghost" size="sm" icon="delete">Delete</Button>
+								</form>
+							</div>
+						</div>
+						{#if editing === s.id}
+							<div class="border-t border-line p-4">{@render slideForm(s)}</div>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+		{/if}
+
+		{#if editing === 'new'}
+			<div class="mt-5 rounded-xl border border-line p-4">{@render slideForm(null)}</div>
+		{:else if data.slides.length < MAX_SLIDES}
+			<div class="mt-5">
+				<Button variant="secondary" icon="add" onclick={() => (editing = 'new')}>Add slide</Button>
+			</div>
+		{/if}
+	</section>
+
+	{#snippet slideForm(s: (typeof data.slides)[number] | null)}
+		<form
+			method="POST"
+			action={s ? '?/slideUpdate' : '?/slideAdd'}
+			enctype="multipart/form-data"
+			class="space-y-4"
+			use:enhance={() => {
+				busy = 'slide';
+				return async ({ result, update }) => {
+					await update();
+					busy = null;
+					if (result.type === 'success') editing = null;
+				};
+			}}
+		>
+			{#if s}<input type="hidden" name="id" value={s.id} />{/if}
+			{#if form && 'slideError' in form && form.slideId === (s?.id ?? 'new')}
+				<Alert tone="danger">{form.slideError}</Alert>
+			{/if}
+			<div class="flex flex-col gap-1.5">
+				<label for="slide-image-{s?.id ?? 'new'}" class="text-ui font-medium text-ink-soft">
+					{s ? 'Replace photo (optional)' : 'Photo'}
+				</label>
+				<input
+					id="slide-image-{s?.id ?? 'new'}"
+					type="file"
+					name="image"
+					accept={ACCEPTED_IMAGE_TYPES}
+					required={!s}
+					class="block w-full text-sm text-ink-soft file:mr-3 file:rounded-lg file:border file:border-line-2 file:bg-surface file:px-3 file:py-2 file:text-ui file:font-semibold file:text-ink"
+				/>
+				<p class="text-ui text-ink-mute">
+					A wide photo, at least 1920 × 900. JPEG, PNG or WebP, up to 4 MB. Phones show the middle
+					of the photo, so keep the important part centred.
+				</p>
+			</div>
+			<div class="grid gap-4 sm:grid-cols-2">
+				<TextField
+					label="Headline (optional)"
+					name="title"
+					value={s?.title ?? ''}
+					maxlength={SLIDE_LIMITS.title}
+					hint="Leave empty if the words are already in the photo."
+				/>
+				<TextField
+					label="Button"
+					name="buttonLabel"
+					value={s?.buttonLabel ?? ''}
+					placeholder="Shop now"
+					maxlength={SLIDE_LIMITS.buttonLabel}
+				/>
+			</div>
+			<TextField
+				label="Line under the headline (optional)"
+				name="subtitle"
+				value={s?.subtitle ?? ''}
+				maxlength={SLIDE_LIMITS.subtitle}
+			/>
+			<SelectField
+				label="Button goes to"
+				name="link"
+				value={s?.link ?? 'all'}
+				options={linkOptions}
+			/>
+			<div class="flex gap-2">
+				<Button type="submit" loading={busy === 'slide'}>{s ? 'Save slide' : 'Add slide'}</Button>
+				<Button variant="ghost" onclick={() => (editing = null)}>Cancel</Button>
+			</div>
+		</form>
+	{/snippet}
 
 	<!-- Banner photo: its own form, because it uploads a file -->
 	<section class="card p-5 sm:p-6">

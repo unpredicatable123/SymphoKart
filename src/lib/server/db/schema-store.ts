@@ -739,6 +739,34 @@ export const storefrontHome = pgTable('storefront_home', {
 	updatedAt: updatedAt()
 });
 
+/**
+ * Banner slides at the top of the home page (Phase 5), up to 5 per store.
+ * `link` is where the button goes: 'all', 'sale', 'category:{id}' or
+ * 'product:{id}', checked against the store's own rows when saved and looked
+ * up again (store-scoped) when shown, so a deleted target falls back to all
+ * products.
+ */
+export const storefrontSlides = pgTable(
+	'storefront_slides',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** stores/{store_id}/slides/… in R2. */
+		imageKey: text('image_key').notNull(),
+		title: text('title'),
+		subtitle: text('subtitle'),
+		buttonLabel: text('button_label'),
+		link: text('link').notNull().default('all'),
+		position: integer('position').notNull().default(0),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('storefront_slides_image_key_key').on(t.imageKey),
+		index('storefront_slides_store_idx').on(t.storeId, t.position)
+	]
+);
+
 // ---------------------------------------------------------------------------
 // Customer address book (Phase 5): saved delivery addresses that prefill
 // checkout. Orders keep their own copy, so editing one never changes an order.

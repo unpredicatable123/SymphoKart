@@ -1,13 +1,14 @@
 <script lang="ts">
 	/**
-	 * SymphoKart logo lockup: lotus-cart mark + wordmark (design.md §6 Logo).
-	 *
-	 * By default it follows the theme: the dark-wordmark image on light pages,
-	 * the white-wordmark image in dark mode. Pages locked to light (storefront,
-	 * marketing) always get the dark wordmark. `light` forces the white-wordmark
-	 * variant for always-dark panels. `tagline` uses the lockup with
-	 * "Building Smart eCommerce Ecosystems" (marketing, large sizes only).
+	 * SymphoKart logo lockup (design.md §6 Logo): the vector lotus-cart mark
+	 * and a live-text wordmark, `Sympho` in ink + `Kart` in brand-strong, bold
+	 * with tight tracking. Both follow the theme through tokens, so the same
+	 * markup works on light and dark pages. `light` is for always-dark panels.
+	 * `tagline` adds "Building Smart eCommerce Ecosystems" (marketing, large
+	 * sizes only). `height` is the mark's size; the wordmark scales with it.
 	 */
+	import LogoMark from './LogoMark.svelte';
+
 	let {
 		height = 40,
 		light = false,
@@ -15,47 +16,36 @@
 		subtitle
 	}: { height?: number; light?: boolean; tagline?: boolean; subtitle?: string } = $props();
 
-	// Intrinsic sizes of the files in /static/brand.
-	const RATIO = { logo: 825 / 224, tagline: 1031 / 280 };
-
-	const width = $derived(Math.round(height * (tagline ? RATIO.tagline : RATIO.logo)));
-	const darkSrc = $derived(
-		tagline ? '/brand/symphokart-logo-tagline.png' : '/brand/symphokart-logo.png'
-	);
-	const imgClass = 'w-auto select-none';
+	const fontSize = $derived(Math.round(height * 0.52));
+	const gap = $derived(Math.round(height * 0.2));
 </script>
 
 <span class="inline-flex flex-col items-start gap-1">
-	{#if light || tagline}
-		<img
-			class="block {imgClass}"
-			src={light ? '/brand/symphokart-logo-light.png' : darkSrc}
-			alt="SymphoKart"
-			{width}
-			{height}
-			style:height="{height}px"
-			draggable="false"
-		/>
-	{:else}
-		<img
-			class="block dark:hidden {imgClass}"
-			src={darkSrc}
-			alt="SymphoKart"
-			{width}
-			{height}
-			style:height="{height}px"
-			draggable="false"
-		/>
-		<img
-			class="hidden dark:block {imgClass}"
-			src="/brand/symphokart-logo-light.png"
-			alt="SymphoKart"
-			{width}
-			{height}
-			style:height="{height}px"
-			draggable="false"
-		/>
-	{/if}
+	<span class="inline-flex items-center select-none" style:gap="{gap}px">
+		<LogoMark size={height} class={light ? 'text-on-dark-brand' : 'text-brand-strong'} />
+		<span class="flex flex-col">
+			<span
+				class="leading-none font-bold tracking-[-0.035em] whitespace-nowrap"
+				style:font-size="{fontSize}px"
+			>
+				<span class={light ? 'text-on-dark' : 'text-ink'}>Sympho</span><span
+					class={light ? 'text-on-dark-brand' : 'text-brand-strong'}
+				>
+					Kart
+				</span>
+			</span>
+			{#if tagline}
+				<span
+					class="mt-[0.35em] leading-none font-medium tracking-[-0.005em] whitespace-nowrap {light
+						? 'text-on-dark-mute'
+						: 'text-ink-mute'}"
+					style:font-size="{Math.max(11, Math.round(fontSize * 0.36))}px"
+				>
+					Building Smart eCommerce Ecosystems
+				</span>
+			{/if}
+		</span>
+	</span>
 	{#if subtitle}
 		<span class="text-2xs leading-none font-medium text-ink-mute">{subtitle}</span>
 	{/if}

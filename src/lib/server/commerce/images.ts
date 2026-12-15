@@ -34,6 +34,23 @@ export async function mainImages(storeId: string, productIds: string[]) {
 	return new Map(rows.map((r) => [r.productId, publicUrl(r.storageKey)]));
 }
 
+/** The first two photos of each product, for storefront cards (the second shows on hover). */
+export async function cardImages(storeId: string, productIds: string[]) {
+	const out = new Map<string, { main: string; hover: string | null }>();
+	if (!productIds.length) return out;
+	const rows = await db
+		.select({ productId: productImages.productId, storageKey: productImages.storageKey })
+		.from(productImages)
+		.where(and(eq(productImages.storeId, storeId), inArray(productImages.productId, productIds)))
+		.orderBy(productImages.productId, asc(productImages.position), asc(productImages.createdAt));
+	for (const r of rows) {
+		const seen = out.get(r.productId);
+		if (!seen) out.set(r.productId, { main: publicUrl(r.storageKey), hover: null });
+		else if (!seen.hover) seen.hover = publicUrl(r.storageKey);
+	}
+	return out;
+}
+
 async function productExists(storeId: string, productId: string) {
 	const [row] = await db
 		.select({ id: products.id })

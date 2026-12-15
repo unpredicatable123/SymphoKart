@@ -6,7 +6,7 @@
 import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { categories, products, productVariants } from '$lib/server/db/schema-store';
-import { listImages, mainImages } from '$lib/server/commerce/images';
+import { cardImages, listImages } from '$lib/server/commerce/images';
 import { getProfile } from '$lib/server/tenant/profile';
 import type { Sort } from '$lib/storefront/browse';
 
@@ -19,6 +19,8 @@ export type ProductCard = {
 	slug: string;
 	name: string;
 	image: string | null;
+	/** The second photo, shown when the shopper hovers the card. */
+	hoverImage: string | null;
 	minPrice: number;
 	maxPrice: number;
 	/** Highest MRP among variants priced at the minimum, to show a saving. */
@@ -161,14 +163,15 @@ export async function listStorefrontProducts(storeId: string, f: ListFilters = {
 		rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
 	}
 
-	const images = await mainImages(
+	const images = await cardImages(
 		storeId,
 		rows.map((r) => r.id)
 	);
 	const cards: ProductCard[] = rows.map((r) => ({
 		...r,
 		mrp: r.mrp && r.mrp > r.minPrice ? r.mrp : null,
-		image: images.get(r.id) ?? null
+		image: images.get(r.id)?.main ?? null,
+		hoverImage: images.get(r.id)?.hover ?? null
 	}));
 	return { cards, total: total?.n ?? 0, page, pageSize: limit };
 }
@@ -192,6 +195,7 @@ export async function getStorefrontProduct(storeId: string, slug: string) {
 			options: products.options,
 			moq: products.moq,
 			gstRateBp: products.gstRateBp,
+			categoryId: products.categoryId,
 			categoryName: categories.name,
 			categorySlug: categories.slug
 		})
@@ -227,6 +231,29 @@ export async function getStorefrontProduct(storeId: string, slug: string) {
 	return { product, variants, images };
 }
 
+/**
+ * "You may also like" on a product page: other active products from the same
+ * category, topped up with the newest products when the category is small.
+ */
+export async function relatedProducts(
+	storeId: string,
+	productId: string,
+	categoryId: string | null,
+	limit = 8
+): Promise<ProductCard[]> {
+	const sameCategory = categoryId
+		? (await listStorefrontProducts(storeId, { categoryId, sort: 'popular', limit: limit + 1 }))
+				.cards
+		: [];
+	let cards = sameCategory.filter((c) => c.id !== productId);
+	if (cards.length < limit) {
+		const newest = (await listStorefrontProducts(storeId, { sort: 'new', limit: limit + 1 })).cards;
+		const have = new Set(cards.map((c) => c.id));
+		cards = [...cards, ...newest.filter((c) => c.id !== productId && !have.has(c.id))];
+	}
+	return cards.slice(0, limit);
+}
+
 /** Store details for the storefront shell and pricing rules. Never includes secrets. */
 export function settingsFromProfile(p: Awaited<ReturnType<typeof getProfile>>) {
 	return {
@@ -239,6 +266,7 @@ export function settingsFromProfile(p: Awaited<ReturnType<typeof getProfile>>) {
 		phone: p?.phone ?? null,
 		legalName: p?.legalName ?? null,
 		city: p?.city ?? null,
+		returnWindowDays: p?.returnWindowDays ?? 7,
 		theme: p?.theme ?? 'lotus'
 	};
 }
