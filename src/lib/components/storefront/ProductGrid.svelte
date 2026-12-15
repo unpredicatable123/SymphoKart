@@ -59,7 +59,10 @@
 	{@const off = p.mrp ? Math.floor(((p.mrp - p.minPrice) / p.mrp) * 100) : 0}
 	<a
 		href="/products/{p.slug}"
-		class="group grid h-full overflow-hidden rounded-[var(--sf-radius)] border border-line bg-surface transition-[transform,box-shadow] duration-300 ease-(--ease-spring) hover:-translate-y-1 hover:shadow-[0_24px_50px_-24px_rgb(18_22_20/0.3)] {wide
+		class="group grid h-full overflow-hidden rounded-[var(--sf-radius)] bg-surface transition-[transform,box-shadow] {theme.id ===
+		'bazaar'
+			? 'border-2 border-ink'
+			: 'border border-line'} duration-300 ease-(--ease-spring) hover:-translate-y-1 hover:shadow-[0_24px_50px_-24px_rgb(18_22_20/0.3)] {wide
 			? 'md:grid-cols-2'
 			: 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'}"
 	>
@@ -96,7 +99,7 @@
 				{p.inStock ? 'In stock now' : 'Back soon'}
 			</p>
 			<h3
-				class="leading-tight font-semibold tracking-[-0.025em] text-ink {wide
+				class="font-[family-name:var(--sf-display)] leading-tight font-semibold tracking-[-0.025em] text-ink {wide
 					? 'text-[clamp(1.5rem,3vw,2.25rem)]'
 					: 'text-xl'}"
 			>
@@ -116,7 +119,7 @@
 				{#if p.mrp}<s class="text-sm text-ink-mute">{formatINR(p.mrp)}</s>{/if}
 			</p>
 			<span
-				class="mt-2 inline-flex h-11 w-fit items-center gap-2 rounded-[var(--sf-radius-sm)] bg-brand px-5 text-sm font-semibold text-white transition-colors group-hover:bg-brand-mid"
+				class="mt-2 inline-flex h-11 w-fit items-center gap-2 rounded-[var(--sf-button)] bg-brand px-5 text-sm font-semibold text-white transition-colors group-hover:bg-brand-mid"
 			>
 				Shop now
 				<Icon

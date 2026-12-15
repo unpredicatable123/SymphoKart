@@ -6,6 +6,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Stars from '$lib/components/storefront/Stars.svelte';
+	import SectionHeading from '$lib/components/storefront/themes/SectionHeading.svelte';
 	import ProductGrid from '$lib/components/storefront/ProductGrid.svelte';
 	import { formatDate, formatINR } from '$lib/format';
 	import { formatGstRate } from '$lib/tenant/gst';
@@ -733,29 +734,12 @@
 	<!-- Related -->
 	{#if data.related.length}
 		<section class="mt-16 sm:mt-20">
-			<div class="mb-6 flex items-end justify-between gap-4" use:reveal>
-				<div>
-					{#if data.theme.headings === 'eyebrow'}
-						<p class="mb-1.5 text-xs font-semibold tracking-[0.14em] text-brand-strong uppercase">
-							Keep browsing
-						</p>
-					{/if}
-					<h2 class="text-[clamp(1.4rem,2.4vw,1.9rem)] font-semibold tracking-[-0.03em] text-ink">
-						You may also like
-					</h2>
-				</div>
-				<a
-					href={p.categorySlug ? `/products?category=${p.categorySlug}` : '/products'}
-					class="group inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-strong"
-				>
-					View all
-					<Icon
-						name="arrow_forward"
-						size={17}
-						class="transition-transform duration-300 group-hover:translate-x-0.5"
-					/>
-				</a>
-			</div>
+			<SectionHeading
+				theme={data.theme}
+				title="You may also like"
+				eyebrow="Keep browsing"
+				href={p.categorySlug ? `/products?category=${p.categorySlug}` : '/products'}
+			/>
 			<ProductGrid products={data.related} theme={data.theme} rail />
 		</section>
 	{/if}

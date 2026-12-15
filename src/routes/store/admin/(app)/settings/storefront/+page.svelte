@@ -28,7 +28,11 @@
 	]);
 </script>
 
-<svelte:head><title>Storefront · {data.store.name}</title></svelte:head>
+<svelte:head>
+	{#each THEMES as t (t.id)}<link rel="stylesheet" href={t.font.href} />{/each}<title
+		>Storefront · {data.store.name}</title
+	>
+</svelte:head>
 
 <div class="mx-auto max-w-4xl space-y-6">
 	<PageHeader
@@ -205,48 +209,65 @@
 							: 'border-line hover:border-line-2'}"
 					>
 						<input type="radio" name="theme" value={t.id} bind:group={theme} class="sr-only" />
-						<!-- A small picture of the theme, drawn with its own accent. -->
+						<!-- A small picture of the theme's home page, in its own colours and type. -->
 						<div
-							class="rounded-xl border border-line bg-canvas p-2"
+							class="relative h-36 overflow-hidden rounded-xl border border-line bg-canvas text-ink"
 							style={lightThemeStyle(t)}
 							aria-hidden="true"
 						>
-							{#if t.announcement}<div class="mb-1.5 h-1.5 rounded-full bg-brand"></div>{/if}
-							<div
-								class="flex items-center gap-1.5 {t.header === 'centered' ? 'justify-center' : ''}"
-							>
-								<div class="h-2 w-10 rounded-full bg-ink"></div>
-								{#if t.header === 'split'}<div
-										class="ml-auto h-2 w-14 rounded-full bg-line-2"
-									></div>{/if}
-							</div>
-							{#if t.hero === 'banner'}
-								<div class="mt-2 h-8 rounded-md bg-brand"></div>
-							{:else if t.hero === 'type'}
-								<div class="mx-auto mt-2 h-3 w-20 rounded-full bg-ink"></div>
-								<div class="mx-auto mt-1 h-2 w-8 rounded-full bg-brand"></div>
+							{#if t.id === 'lotus'}
+								<div class="flex h-full flex-col items-center justify-center gap-2 px-3">
+									<div
+										class="flex items-center gap-1.5 font-[family-name:var(--sf-display)] text-[1.7rem] leading-none font-light tracking-[-0.04em]"
+									>
+										<span>Lo</span>
+										<span
+											class="h-[0.8em] w-[1.9em] rounded-full bg-[radial-gradient(circle_at_30%_30%,var(--color-brand-soft),var(--color-brand))]"
+										></span>
+										<span class="text-brand italic">tus</span>
+									</div>
+									<div class="flex w-full items-center justify-between gap-2 px-1">
+										<span class="h-1 w-10 rounded-full bg-line-2"></span>
+										<span class="h-3.5 w-12 rounded-full bg-ink"></span>
+									</div>
+								</div>
+							{:else if t.id === 'studio'}
+								<div class="flex h-full flex-col p-2.5">
+									<p
+										class="font-[family-name:var(--sf-display)] text-[1.6rem] leading-[0.85] font-extrabold tracking-[-0.04em] uppercase [font-stretch:118%]"
+									>
+										Studio
+									</p>
+									<div class="mt-auto grid grid-cols-3 items-end gap-1.5">
+										<span class="h-3 w-full bg-ink"></span>
+										<span
+											class="mx-auto aspect-[4/5] w-full bg-[radial-gradient(closest-side,#9a9a96,transparent)]"
+										></span>
+										<span class="h-8 w-full bg-surface"></span>
+									</div>
+									<div class="-mx-2.5 mt-1.5 -mb-2.5 h-2 bg-ink"></div>
+								</div>
 							{:else}
-								<div class="mt-2 h-8 rounded-md border border-line bg-surface p-1.5">
-									<div class="h-2 w-12 rounded-full bg-ink"></div>
+								<div class="relative h-full bg-[#c9b8e3]">
+									<p
+										class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 font-[family-name:var(--sf-display)] text-[2.6rem] leading-none font-extrabold text-white uppercase"
+									>
+										Sale
+									</p>
+									<span
+										class="absolute top-1/2 left-1/2 h-14 w-11 -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-lg border-[3px] border-white bg-[#f5dd92] shadow-md"
+									></span>
+									<span
+										class="absolute top-3 left-4 size-6 rounded-full border-2 border-white bg-[#f4b8c6]"
+									></span>
+									<span
+										class="absolute right-5 bottom-8 size-8 rounded-full border-2 border-white bg-[#bcdc95]"
+									></span>
+									<span
+										class="absolute bottom-2 left-1/2 h-3 w-14 -translate-x-1/2 rounded-full bg-ink"
+									></span>
 								</div>
 							{/if}
-							<div
-								class="mt-2 grid gap-1 {t.columns === 3
-									? 'grid-cols-3'
-									: t.columns === 4
-										? 'grid-cols-4'
-										: 'grid-cols-5'}"
-							>
-								{#each Array(t.columns) as _, i (i)}
-									<div
-										class="{t.imageRatio === 'portrait'
-											? 'aspect-[4/5]'
-											: 'aspect-square'} rounded {t.card === 'bordered'
-											? 'border border-line bg-surface'
-											: 'bg-surface-3'}"
-									></div>
-								{/each}
-							</div>
 						</div>
 						<p class="mt-2.5 flex items-center gap-1.5 text-ui font-semibold text-ink">
 							{t.name}

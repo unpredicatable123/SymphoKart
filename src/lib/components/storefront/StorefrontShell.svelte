@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { page, navigating } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
@@ -11,7 +11,10 @@
 	 * The storefront frame for every theme (always light): offer bar, sticky
 	 * header with categories, search, account and cart, a slide-in menu on
 	 * phones, a loading bar between pages, and the footer with the seller's
-	 * details. The theme re-points the brand tokens and picks the header layout.
+	 * details. Each theme has its own header and footer: Lotus a calm pill
+	 * navigation and a big serif name, Studio a wide wordmark with a sliding
+	 * segmented menu and a black footer, Bazaar a chunky search bar with
+	 * category chips and a terracotta footer with a wavy edge.
 	 */
 	let {
 		store,
@@ -110,9 +113,48 @@
 	});
 
 	const initials = $derived(monogram(store.name));
+	const navCategories = $derived(categories.slice(0, theme.id === 'studio' ? 3 : 4));
+
+	// Studio's segmented menu: a black pill slides to the hovered or current link.
+	let segNav = $state<HTMLElement>();
+	let seg = $state<{ x: number; w: number } | null>(null);
+	let segHover = $state<string | null>(null);
+	function segTo(el: Element | null | undefined) {
+		seg = el instanceof HTMLElement ? { x: el.offsetLeft, w: el.offsetWidth } : null;
+	}
+	function segReset() {
+		segHover = null;
+		segTo(segNav?.querySelector('[aria-current="page"]'));
+	}
+	$effect(() => {
+		void path;
+		void activeCategory;
+		if (!segNav) return;
+		tick().then(segReset);
+		document.fonts?.ready.then(segReset);
+	});
+	// Footer colours: Lotus on paper, Studio on black, Bazaar on terracotta.
+	const fHead = $derived(
+		theme.id === 'lotus'
+			? 'font-[family-name:var(--sf-display)] text-lg text-ink italic'
+			: theme.id === 'studio'
+				? 'text-[10.5px] font-semibold tracking-[0.22em] text-white/50 uppercase'
+				: 'font-[family-name:var(--sf-display)] text-lg font-extrabold text-white'
+	);
+	const fMute = $derived(theme.id === 'lotus' ? 'text-ink-mute' : 'text-white/75');
+	const fLink = $derived(
+		`transition-colors duration-200 ${theme.id === 'lotus' ? 'hover:text-ink' : 'hover:text-white'}`
+	);
+	const studioWord = $derived(
+		`${Math.min(19, 94 / (Math.max(store.name.length, 4) * 0.74)).toFixed(2)}vw`
+	);
 	const firstName = $derived(customer ? customer.name.split(' ')[0] : null);
 	const loading = $derived(!!navigating.to);
 </script>
+
+<svelte:head>
+	<link rel="stylesheet" href={theme.font.href} />
+</svelte:head>
 
 <svelte:window
 	bind:scrollY
@@ -124,30 +166,48 @@
 	}}
 />
 
-{#snippet brand(size: 'md' | 'lg')}
+{#snippet brand(size: 'md' | 'lg', light = false)}
 	<a href="/" class="group flex min-w-0 items-center gap-2.5" aria-label="{store.name} home">
-		<span
-			class="grid shrink-0 place-items-center rounded-[var(--sf-radius-sm)] bg-brand font-semibold text-white transition-transform duration-300 group-hover:scale-105 {size ===
-			'lg'
-				? 'size-10 text-base'
-				: 'size-9 text-sm'}"
-			aria-hidden="true"
-		>
-			{initials}
-		</span>
-		<span
-			class="truncate font-semibold tracking-[-0.03em] text-ink {size === 'lg'
-				? 'text-xl'
-				: 'text-lg'}"
-		>
-			{store.name}
-		</span>
+		{#if theme.id === 'studio'}
+			<span
+				class="sf-wordmark truncate {light ? 'text-white' : 'text-ink'} {size === 'lg'
+					? 'text-base sm:text-[1.35rem]'
+					: 'text-lg'}"
+			>
+				{store.name}
+			</span>
+		{:else}
+			<span
+				class="grid shrink-0 place-items-center font-semibold transition-transform duration-300 group-hover:scale-105 {theme.id ===
+				'lotus'
+					? 'rounded-full bg-brand text-white'
+					: 'rounded-[0.75rem] border-2 border-ink bg-brand text-white group-hover:rotate-[-6deg]'} {size ===
+				'lg'
+					? 'size-10 text-base'
+					: 'size-9 text-sm'}"
+				aria-hidden="true"
+			>
+				{initials}
+			</span>
+			<span
+				class="truncate font-[family-name:var(--sf-display)] {light
+					? 'text-white'
+					: 'text-ink'} {theme.id === 'lotus'
+					? 'font-[420] tracking-[-0.02em]'
+					: 'font-extrabold tracking-[-0.01em]'} {size === 'lg' ? 'text-[1.4rem]' : 'text-xl'}"
+			>
+				{store.name}
+			</span>
+		{/if}
 	</a>
 {/snippet}
 
 {#snippet searchField(withRef: boolean)}
 	<label
-		class="group flex h-11 w-full items-center gap-2 rounded-full border border-line-2 bg-surface-2/70 px-4 transition-all duration-200 focus-within:border-brand focus-within:bg-surface focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-brand)_14%,transparent)] hover:border-ink-faint"
+		class="group flex h-11 w-full items-center gap-2 rounded-full px-4 transition-all {theme.id ===
+		'bazaar'
+			? 'border-2 border-ink bg-surface pr-1'
+			: 'border border-line-2 bg-surface-2/70'} duration-200 focus-within:border-brand focus-within:bg-surface focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-brand)_14%,transparent)] hover:border-ink-faint"
 	>
 		<Icon name="search" size={19} class="text-ink-mute group-focus-within:text-brand" />
 		<span class="sr-only">Search products</span>
@@ -168,6 +228,15 @@
 				placeholder="Search for products"
 				class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-ink-faint focus:ring-0"
 			/>
+		{/if}
+		{#if theme.id === 'bazaar'}
+			<button
+				type="submit"
+				class="grid size-8 shrink-0 place-items-center rounded-full bg-brand text-white hover:bg-brand-mid"
+				aria-label="Search"
+			>
+				<Icon name="arrow_forward" size={18} />
+			</button>
 		{/if}
 	</label>
 {/snippet}
@@ -191,7 +260,7 @@
 
 {#snippet actions()}
 	<nav class="flex items-center gap-0.5" aria-label="Your account and cart">
-		{#if theme.header === 'centered'}
+		{#if theme.id !== 'bazaar'}
 			{@render iconButton('search', 'Search', () => (searchOpen = !searchOpen))}
 		{/if}
 		<a
@@ -199,38 +268,53 @@
 			class="interactive hidden h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink sm:flex"
 		>
 			<Icon name="person" size={21} />
-			<span class="hidden lg:inline">{firstName ?? 'Sign in'}</span>
+			<span
+				class="hidden lg:inline {theme.id === 'studio'
+					? 'text-[11px] font-semibold tracking-[0.16em] uppercase'
+					: ''}"
+			>
+				{firstName ?? 'Sign in'}
+			</span>
 		</a>
-		<a
-			href="/cart"
-			class="interactive relative flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"
-			aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
-		>
-			<Icon name="shopping_bag" size={21} />
-			<span class="hidden lg:inline">Cart</span>
-			{#if cartCount > 0}
-				<span
-					class="absolute top-0.5 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-semibold text-white tabular-nums ring-2 ring-surface lg:static lg:ring-0 {bump
-						? 'sf-bump'
-						: ''}"
-				>
-					{cartCount > 99 ? '99+' : cartCount}
+		{#if theme.id === 'bazaar'}
+			<a
+				href="/cart"
+				class="interactive relative flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"
+				aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+			>
+				<Icon name="shopping_bag" size={21} />
+				<span class="hidden font-semibold lg:inline">Cart</span>
+				{#if cartCount > 0}
+					<span
+						class="absolute top-0.5 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-semibold text-white tabular-nums ring-2 ring-surface lg:static lg:ring-0 {bump
+							? 'sf-bump'
+							: ''}"
+					>
+						{cartCount > 99 ? '99+' : cartCount}
+					</span>
+				{/if}
+			</a>
+		{:else}
+			<a
+				href="/cart"
+				class="ml-1 flex h-10 items-center gap-2 bg-ink px-4 text-white transition-colors hover:bg-brand-mid {theme.id ===
+				'studio'
+					? 'text-[11px] font-semibold tracking-[0.16em] uppercase'
+					: 'rounded-full text-sm font-medium'}"
+				aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+			>
+				<Icon name="shopping_bag" size={19} class="sm:hidden" />
+				<span class="hidden sm:inline">Cart</span>
+				<span class="tabular-nums {bump ? 'sf-bump inline-block' : ''}">
+					{theme.id === 'studio'
+						? `(${cartCount > 99 ? '99+' : cartCount})`
+						: cartCount > 99
+							? '99+'
+							: cartCount}
 				</span>
-			{/if}
-		</a>
+			</a>
+		{/if}
 	</nav>
-{/snippet}
-
-{#snippet categoryLink(href: string, label: string, active: boolean)}
-	<a
-		{href}
-		class="sf-navlink relative shrink-0 py-3 text-sm font-medium transition-colors {active
-			? 'is-active text-ink'
-			: 'text-ink-soft hover:text-ink'}"
-		aria-current={active ? 'page' : undefined}
-	>
-		{label}
-	</a>
 {/snippet}
 
 <div
@@ -264,14 +348,20 @@
 	{/if}
 
 	{#if showBar}
-		<div class="overflow-hidden bg-brand-deep text-xs font-medium text-white">
+		<div
+			class="overflow-hidden text-xs font-medium {theme.id === 'bazaar'
+				? 'border-b-2 border-ink bg-[var(--sf-marigold)] font-bold text-ink'
+				: theme.id === 'studio'
+					? 'bg-ink tracking-[0.12em] text-white uppercase'
+					: 'bg-brand-deep text-white'}"
+		>
 			{#if theme.ticker && barMessages.length > 1}
 				<div class="sf-ticker flex w-max py-2 whitespace-nowrap">
 					{#each [0, 1] as copy (copy)}
 						<div class="flex shrink-0 gap-12 pr-12" aria-hidden={copy === 1}>
 							{#each barMessages as m (m)}
 								<span class="inline-flex items-center gap-2">
-									<span class="size-1 rounded-full bg-white/60"></span>{m}
+									<span class="size-1 rounded-full bg-current opacity-60"></span>{m}
 								</span>
 							{/each}
 						</div>
@@ -287,43 +377,16 @@
 		</div>
 	{/if}
 
-	<header
-		class="vt-header sticky top-0 z-40 border-b transition-[background-color,box-shadow,border-color] duration-300 {scrolled
-			? 'border-line bg-surface/90 shadow-[0_6px_24px_-12px_rgb(18_22_20/0.18)] backdrop-blur-md'
-			: 'border-line/70 bg-surface'}"
-	>
-		{#if theme.header === 'centered'}
-			<div
-				class="mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 transition-[height] duration-300 sm:px-8 {scrolled
-					? 'h-14'
-					: 'h-[4.5rem]'}"
-			>
-				<div class="flex items-center gap-6">
-					{@render iconButton('menu', 'Open menu', () => (menuOpen = true), '-ml-2 md:hidden')}
-					<nav class="hidden items-center gap-6 md:flex" aria-label="Shop">
-						{@render categoryLink('/products', 'Shop all', activeCategory === '')}
-						{#each categories.slice(0, 3) as c (c.id)}
-							{@render categoryLink(
-								`/products?category=${c.slug}`,
-								c.name,
-								activeCategory === c.slug
-							)}
-						{/each}
-					</nav>
-				</div>
-				<div class="col-start-2 flex min-w-0 justify-center">{@render brand('lg')}</div>
-				<div class="flex justify-end">{@render actions()}</div>
-			</div>
-			{#if searchOpen}
-				<div class="sf-drop border-t border-line bg-surface px-4 py-3 sm:px-8">
-					{@render search('mx-auto max-w-2xl', true)}
-				</div>
-			{/if}
-		{:else}
+	{#if theme.id === 'bazaar'}
+		<header
+			class="vt-header sticky top-0 z-40 border-b-2 transition-[background-color,box-shadow] duration-300 {scrolled
+				? 'border-ink bg-canvas/95 shadow-[0_6px_0_-3px_rgb(43_26_16/0.08)] backdrop-blur-md'
+				: 'border-ink bg-canvas'}"
+		>
 			<div
 				class="mx-auto flex max-w-7xl items-center gap-3 px-4 transition-[height] duration-300 sm:gap-6 sm:px-8 {scrolled
 					? 'h-14'
-					: 'h-16'}"
+					: 'h-[4.25rem]'}"
 			>
 				{@render iconButton('menu', 'Open menu', () => (menuOpen = true), '-ml-2 md:hidden')}
 				{@render brand('md')}
@@ -333,21 +396,109 @@
 			<div class="px-4 pb-3 md:hidden">{@render search('')}</div>
 			{#if categories.length}
 				<nav
-					class="sf-scroll mx-auto hidden max-w-7xl gap-7 overflow-x-auto px-4 sm:px-8 md:flex"
+					class="sf-scroll mx-auto hidden max-w-7xl gap-2 overflow-x-auto px-4 pb-3 sm:px-8 md:flex"
 					aria-label="Categories"
 				>
-					{@render categoryLink('/products', 'Shop all', activeCategory === '')}
-					{#each categories as c (c.id)}
-						{@render categoryLink(
-							`/products?category=${c.slug}`,
-							c.name,
-							activeCategory === c.slug
-						)}
+					{#each [{ href: '/products', name: 'Shop all', on: activeCategory === '' }, { href: '/products?sale=1', name: 'On sale', on: false }, ...categories.map( (c) => ({ href: `/products?category=${c.slug}`, name: c.name, on: activeCategory === c.slug }) )] as l (l.href)}
+						<a
+							href={l.href}
+							class="inline-flex h-8 shrink-0 items-center rounded-full border-2 px-3.5 text-[13px] font-bold transition-all duration-200 {l.on
+								? 'border-ink bg-ink text-white'
+								: 'border-ink/15 bg-surface text-ink-soft hover:-translate-y-0.5 hover:border-ink hover:text-ink'}"
+							aria-current={l.on ? 'page' : undefined}
+						>
+							{l.name}
+						</a>
 					{/each}
 				</nav>
 			{/if}
-		{/if}
-	</header>
+		</header>
+	{:else}
+		<header
+			class="vt-header sticky top-0 z-40 transition-[background-color,box-shadow,border-color] duration-300 {theme.id ===
+			'studio'
+				? scrolled
+					? 'border-b border-ink bg-canvas/90 backdrop-blur-md'
+					: 'border-b border-transparent bg-canvas'
+				: scrolled
+					? 'border-b border-line bg-canvas/85 shadow-[0_10px_30px_-20px_rgb(18_22_20/0.25)] backdrop-blur-md'
+					: 'border-b border-transparent bg-canvas'}"
+		>
+			<div
+				class="mx-auto grid grid-cols-[1fr_auto] items-center gap-4 px-4 transition-[height] duration-300 sm:px-8 lg:grid-cols-[1fr_auto_1fr] {theme.id ===
+				'studio'
+					? 'max-w-[110rem]'
+					: 'max-w-7xl'} {scrolled ? 'h-14' : 'h-[4.5rem]'}"
+			>
+				<div class="flex min-w-0 items-center gap-2">
+					{@render iconButton('menu', 'Open menu', () => (menuOpen = true), '-ml-2 lg:hidden')}
+					{@render brand('lg')}
+				</div>
+				{#if theme.id === 'studio'}
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<nav
+						bind:this={segNav}
+						class="relative hidden items-center rounded-full bg-surface p-1 lg:flex"
+						aria-label="Shop"
+						onpointerleave={segReset}
+					>
+						{#if seg}
+							<span
+								class="absolute top-1 bottom-1 rounded-full bg-ink transition-[left,width] duration-500 ease-(--ease-spring)"
+								style:left="{seg.x}px"
+								style:width="{seg.w}px"
+								aria-hidden="true"
+							></span>
+						{/if}
+						{#each [{ href: '/products', name: 'Shop all', on: activeCategory === '' }, ...navCategories.map( (c) => ({ href: `/products?category=${c.slug}`, name: c.name, on: activeCategory === c.slug }) )] as l (l.href)}
+							<a
+								href={l.href}
+								class="relative z-10 flex h-9 items-center rounded-full px-4 text-[11px] font-semibold tracking-[0.16em] whitespace-nowrap uppercase transition-colors duration-300 {(segHover ??
+									(l.on ? l.href : null)) === l.href
+									? 'text-white'
+									: 'text-ink-soft hover:text-ink'}"
+								aria-current={l.on ? 'page' : undefined}
+								onpointerenter={(e) => {
+									segHover = l.href;
+									segTo(e.currentTarget);
+								}}
+								onfocus={(e) => {
+									segHover = l.href;
+									segTo(e.currentTarget);
+								}}
+								onblur={segReset}
+							>
+								{l.name}
+							</a>
+						{/each}
+					</nav>
+				{:else}
+					<nav
+						class="hidden items-center gap-1 rounded-full bg-surface/70 p-1 ring-1 ring-line lg:flex"
+						aria-label="Shop"
+					>
+						{#each [{ href: '/products', name: 'Shop all', on: activeCategory === '' }, ...navCategories.map( (c) => ({ href: `/products?category=${c.slug}`, name: c.name, on: activeCategory === c.slug }) )] as l (l.href)}
+							<a
+								href={l.href}
+								class="flex h-9 items-center rounded-full px-4 text-sm whitespace-nowrap transition-colors duration-300 {l.on
+									? 'bg-brand-soft font-medium text-brand-ink'
+									: 'text-ink-soft hover:bg-surface hover:text-ink'}"
+								aria-current={l.on ? 'page' : undefined}
+							>
+								{l.name}
+							</a>
+						{/each}
+					</nav>
+				{/if}
+				<div class="flex justify-end">{@render actions()}</div>
+			</div>
+			{#if searchOpen}
+				<div class="sf-drop border-t border-line bg-canvas px-4 py-3 sm:px-8">
+					{@render search('mx-auto max-w-2xl', true)}
+				</div>
+			{/if}
+		</header>
+	{/if}
 
 	<!-- Menu drawer (phones) -->
 	{#if menuOpen}
@@ -429,13 +580,35 @@
 		{@render children()}
 	</main>
 
-	<footer class="mt-20 border-t border-line bg-surface">
+	<footer
+		class="relative mt-24 {theme.id === 'studio'
+			? 'bg-ink text-white'
+			: theme.id === 'bazaar'
+				? 'mt-28 bg-brand text-white'
+				: 'border-t border-line bg-canvas text-ink'}"
+	>
+		{#if theme.id === 'bazaar'}
+			<svg
+				class="absolute inset-x-0 -top-[23px] h-6 w-full text-brand"
+				viewBox="0 0 1200 24"
+				preserveAspectRatio="none"
+				aria-hidden="true"
+			>
+				<path
+					fill="currentColor"
+					d="M0 24V12C50 12 50 0 100 0s50 12 100 12S250 0 300 0s50 12 100 12S450 0 500 0s50 12 100 12S650 0 700 0s50 12 100 12S850 0 900 0s50 12 100 12 50-12 100-12 50 12 100 12v12Z"
+				/>
+			</svg>
+		{/if}
 		<div
-			class="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 px-4 py-14 text-sm sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]"
+			class="mx-auto grid grid-cols-2 gap-x-6 gap-y-10 px-4 pt-16 pb-12 text-sm sm:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] {theme.id ===
+			'studio'
+				? 'max-w-[110rem]'
+				: 'max-w-7xl'}"
 		>
 			<div class="col-span-2 sm:col-span-1">
-				{@render brand('md')}
-				<p class="mt-4 max-w-xs leading-relaxed text-ink-mute">
+				{@render brand('md', theme.id !== 'lotus')}
+				<p class="mt-4 max-w-xs leading-relaxed {fMute}">
 					{#if settings.legalName && settings.legalName !== store.name}
 						Sold by {settings.legalName}{settings.city ? `, ${settings.city}` : ''}.
 					{:else if settings.city}
@@ -445,24 +618,24 @@
 				</p>
 			</div>
 			<div>
-				<p class="font-semibold text-ink">Shop</p>
-				<ul class="mt-4 space-y-2.5 text-ink-mute">
-					<li><a href="/products" class="sf-link">All products</a></li>
+				<p class={fHead}>Shop</p>
+				<ul class="mt-4 space-y-2.5 {fMute}">
+					<li><a href="/products" class={fLink}>All products</a></li>
 					{#each categories.slice(0, 5) as c (c.id)}
-						<li><a href="/products?category={c.slug}" class="sf-link">{c.name}</a></li>
+						<li><a href="/products?category={c.slug}" class={fLink}>{c.name}</a></li>
 					{/each}
-					<li><a href="/products?sale=1" class="sf-link">On sale</a></li>
+					<li><a href="/products?sale=1" class={fLink}>On sale</a></li>
 				</ul>
 			</div>
 			<div>
-				<p class="font-semibold text-ink">Help</p>
-				<ul class="mt-4 space-y-2.5 text-ink-mute">
+				<p class={fHead}>Help</p>
+				<ul class="mt-4 space-y-2.5 {fMute}">
 					<li>
-						<a href={customer ? '/account' : '/account/login'} class="sf-link">Your orders</a>
+						<a href={customer ? '/account' : '/account/login'} class={fLink}>Your orders</a>
 					</li>
-					<li><a href="/cart" class="sf-link">Cart</a></li>
+					<li><a href="/cart" class={fLink}>Cart</a></li>
 					<li>
-						<a href={customer ? '/account/details' : '/account/register'} class="sf-link">
+						<a href={customer ? '/account/details' : '/account/register'} class={fLink}>
 							{customer ? 'Account details' : 'Create an account'}
 						</a>
 					</li>
@@ -472,11 +645,11 @@
 				</ul>
 			</div>
 			<div class="col-span-2 sm:col-span-1">
-				<p class="font-semibold text-ink">Contact</p>
-				<ul class="mt-4 space-y-2.5 text-ink-mute">
+				<p class={fHead}>Contact</p>
+				<ul class="mt-4 space-y-2.5 {fMute}">
 					{#if settings.phone}
 						<li>
-							<a href="tel:+91{settings.phone}" class="sf-link inline-flex items-center gap-2">
+							<a href="tel:+91{settings.phone}" class="{fLink} inline-flex items-center gap-2">
 								<Icon name="call" size={16} /> +91 {settings.phone}
 							</a>
 						</li>
@@ -485,20 +658,24 @@
 						<li>
 							<a
 								href="mailto:{settings.supportEmail}"
-								class="sf-link inline-flex max-w-full items-center gap-2"
+								class="{fLink} inline-flex max-w-full items-center gap-2"
 							>
 								<Icon name="mail" size={16} /><span class="truncate">{settings.supportEmail}</span>
 							</a>
 						</li>
 					{/if}
 				</ul>
-				<p class="mt-6 flex items-center gap-1.5 text-xs font-medium text-ink-soft">
-					<Icon name="lock" size={15} class="text-brand-strong" /> Secure payments by Razorpay
+				<p class="mt-6 flex items-center gap-1.5 text-xs font-medium {fMute}">
+					<Icon name="lock" size={15} /> Secure payments by Razorpay
 				</p>
 				<ul class="mt-2.5 flex flex-wrap gap-1.5" aria-label="Ways to pay">
 					{#each ['UPI', 'Cards', 'Netbanking', 'Wallets'] as m (m)}
 						<li
-							class="rounded-md border border-line bg-canvas px-2 py-1 text-[11px] font-semibold text-ink-soft"
+							class="px-2 py-1 text-[11px] font-semibold {theme.id === 'lotus'
+								? 'rounded-full border border-line-2 text-ink-soft'
+								: theme.id === 'studio'
+									? 'border border-white/25 text-white/75'
+									: 'rounded-md bg-white/15 text-white'}"
 						>
 							{m}
 						</li>
@@ -506,12 +683,46 @@
 				</ul>
 			</div>
 		</div>
-		<div class="border-t border-line">
+
+		<!-- The store's name, large -->
+		<div class="overflow-hidden" aria-hidden="true">
+			{#if theme.id === 'studio'}
+				<p
+					class="sf-wordmark mx-auto -mb-[0.16em] max-w-[110rem] px-4 text-center leading-[0.8] whitespace-nowrap text-white sm:px-8"
+					style:font-size="clamp(1.5rem, {studioWord}, 18rem)"
+				>
+					{store.name}
+				</p>
+			{:else if theme.id === 'lotus'}
+				<p
+					class="mx-auto max-w-7xl truncate px-4 pb-4 text-center font-[family-name:var(--sf-display)] text-[clamp(3.2rem,13vw,10.5rem)] leading-[1] font-[300] tracking-[-0.05em] text-ink sm:px-8"
+				>
+					{store.name}<em class="text-brand-strong">.</em>
+				</p>
+			{:else}
+				<p
+					class="mx-auto max-w-7xl truncate px-4 text-center font-[family-name:var(--sf-display)] text-[clamp(3rem,12vw,10rem)] leading-[1.05] font-extrabold tracking-[-0.03em] text-white/15 uppercase sm:px-8"
+				>
+					{store.name}
+				</p>
+			{/if}
+		</div>
+
+		<div class="border-t {theme.id === 'lotus' ? 'border-line' : 'border-white/15'}">
 			<div
-				class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-ink-mute sm:px-8"
+				class="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs sm:px-8 {fMute} {theme.id ===
+				'studio'
+					? 'max-w-[110rem] tracking-[0.12em] uppercase'
+					: 'max-w-7xl'}"
 			>
 				<p>© {new Date().getFullYear()} {settings.legalName || store.name}</p>
-				<p>Powered by Sympho<span class="font-semibold text-brand-strong">Kart</span></p>
+				<p>
+					Powered by Sympho<span
+						class="font-semibold {theme.id === 'lotus' ? 'text-brand-strong' : 'text-white'}"
+					>
+						Kart
+					</span>
+				</p>
 			</div>
 		</div>
 	</footer>
@@ -544,22 +755,35 @@
 		color: var(--color-ink);
 	}
 
-	/* Category links: an underline that grows from the centre. */
-	.sf-navlink::after {
-		content: '';
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 2px;
-		border-radius: 2px;
-		background: var(--color-brand);
-		transform: scaleX(0);
-		transition: transform 0.3s var(--ease-spring);
+	/* Each theme's display face on page and section titles, on every page. */
+	:global(.sf-root :is(h1, h2)) {
+		font-family: var(--sf-display);
 	}
-	.sf-navlink:hover::after,
-	.sf-navlink:global(.is-active)::after {
-		transform: scaleX(1);
+	:global([data-store-theme='lotus'] :is(h1, h2)) {
+		font-weight: 380;
+		letter-spacing: -0.025em;
+	}
+	:global([data-store-theme='studio'] :is(h1, h2)) {
+		font-weight: 720;
+		font-stretch: 112%;
+		letter-spacing: -0.035em;
+		line-height: 0.98;
+		text-transform: uppercase;
+	}
+	:global([data-store-theme='bazaar'] :is(h1, h2)) {
+		font-weight: 800;
+		letter-spacing: -0.015em;
+	}
+	/* Shared buttons (cart, checkout, product page) take the theme's shape. */
+	:global(.sf-root :is(a, button).interactive.rounded-xl) {
+		border-radius: var(--sf-button, 0.75rem);
+	}
+	.sf-wordmark {
+		font-family: var(--sf-display);
+		font-weight: 780;
+		font-stretch: 120%;
+		letter-spacing: -0.05em;
+		text-transform: uppercase;
 	}
 
 	.sf-scroll {

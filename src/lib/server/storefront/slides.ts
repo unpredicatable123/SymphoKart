@@ -270,8 +270,8 @@ type Hero = { title: string; subtitle: string | null; button: string; image: str
 
 /**
  * Slides for a store that has not added its own: its banner, its products on
- * sale and its categories, each with a different photo. Fewer than two means
- * no slider; the theme's hero shows instead.
+ * sale and its categories, each with a different photo. None at all (no
+ * photos yet) leaves the theme's hero with the store's own words.
  */
 async function builtSlides(storeId: string, storeName: string, hero: Hero) {
 	const [sale, tiles, newest] = await Promise.all([
@@ -332,7 +332,7 @@ async function builtSlides(storeId: string, storeName: string, hero: Hero) {
 			href: `/products?category=${encodeURIComponent(t.slug)}`
 		});
 	}
-	return out.length >= 2 ? out : [];
+	return out;
 }
 
 export async function renderSlides(storeId: string, storeName: string, hero: Hero) {
