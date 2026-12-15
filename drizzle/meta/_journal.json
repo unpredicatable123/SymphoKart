@@ -8,6 +8,20 @@
       "when": 1797319712341,
       "tag": "0000_phase0_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797323699046,
+      "tag": "0001_phase1_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797325482399,
+      "tag": "0002_product_images",
+      "breakpoints": true
     }
   ]
 }

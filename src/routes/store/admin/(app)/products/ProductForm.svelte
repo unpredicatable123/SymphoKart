@@ -1,0 +1,484 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { enhance } from '$app/forms';
+	import Alert from '$lib/components/Alert.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import SelectField from '$lib/components/SelectField.svelte';
+	import TextareaField from '$lib/components/TextareaField.svelte';
+	import TextField from '$lib/components/TextField.svelte';
+	import {
+		combinations,
+		comboKey,
+		LIMITS,
+		type ProductDraft,
+		type ProductErrors,
+		type VariantDraft
+	} from '$lib/commerce/product-input';
+	import { formatGstRate, GST_RATES_BP, taxCodeKind } from '$lib/tenant/gst';
+	import { slugify } from '$lib/tenant/host';
+
+	let {
+		initial,
+		errors = {},
+		categories,
+		pricesIncludeGst,
+		isNew
+	}: {
+		initial: ProductDraft;
+		errors?: ProductErrors;
+		categories: { id: string; name: string }[];
+		pricesIncludeGst: boolean;
+		isNew: boolean;
+	} = $props();
+
+	// The form owns its values after the first render.
+	const start = untrack(() => initial);
+	let name = $state(start.name);
+	let slug = $state(start.slug);
+	let slugTouched = $state(untrack(() => !isNew) || !!start.slug);
+	let status = $state(start.status || 'draft');
+	let categoryId = $state(start.categoryId);
+	let hsnSac = $state(start.hsnSac);
+	let gstRateBp = $state(start.gstRateBp);
+	let submitting = $state(false);
+
+	type OptionRow = { name: string; valuesText: string };
+	let optionRows = $state<OptionRow[]>(
+		start.options.map((o) => ({ name: o.name, valuesText: o.values.join(', ') }))
+	);
+
+	// Every variant row ever typed, by option combination, so values survive
+	// when options are edited and changed back.
+	let rows = $state<Record<string, VariantDraft>>(
+		Object.fromEntries(start.variants.map((v) => [comboKey(v.optionValues), { ...v }]))
+	);
+
+	$effect(() => {
+		if (!slugTouched) slug = slugify(name).slice(0, 80);
+	});
+
+	const options = $derived(
+		optionRows
+			.map((o) => ({
+				name: o.name.trim(),
+				values: [
+					...new Set(
+						o.valuesText
+							.split(',')
+							.map((v) => v.trim())
+							.filter(Boolean)
+					)
+				]
+			}))
+			.filter((o) => o.name && o.values.length)
+	);
+	const combos = $derived(combinations(options));
+	const tooMany = $derived(combos.length > LIMITS.variants);
+
+	// Make sure every combination has a row.
+	$effect(() => {
+		if (tooMany) return;
+		for (const c of combos) {
+			const key = comboKey(c);
+			if (!untrack(() => rows[key])) {
+				const first = untrack(() => Object.values(rows)[0]);
+				rows[key] = {
+					id: null,
+					sku: '',
+					optionValues: c,
+					price: first?.price ?? '',
+					mrp: first?.mrp ?? '',
+					stock: '0',
+					trackInventory: true
+				};
+			}
+		}
+	});
+
+	const variants = $derived(
+		tooMany ? [] : combos.map((c) => rows[comboKey(c)]).filter((v): v is VariantDraft => !!v)
+	);
+	const variantErrors = $derived(errors.variants ?? {});
+
+	function addOption() {
+		if (optionRows.length < LIMITS.options) optionRows.push({ name: '', valuesText: '' });
+	}
+
+	/** Fill empty SKUs from the product name and option values. */
+	function fillSkus() {
+		const base =
+			slugify(name).toUpperCase().split('-').filter(Boolean).slice(0, 3).join('-') || 'SKU';
+		for (const v of variants) {
+			if (v.sku) continue;
+			const suffix = v.optionValues
+				.map((x) => slugify(x).toUpperCase())
+				.filter(Boolean)
+				.join('-');
+			v.sku = (suffix ? `${base}-${suffix}` : base).slice(0, 64);
+		}
+	}
+
+	let bulk = $state({ price: '', mrp: '', stock: '' });
+	function applyBulk() {
+		for (const v of variants) {
+			if (bulk.price) v.price = bulk.price;
+			if (bulk.mrp) v.mrp = bulk.mrp;
+			if (bulk.stock) v.stock = bulk.stock;
+		}
+		bulk = { price: '', mrp: '', stock: '' };
+	}
+
+	const gstOptions = GST_RATES_BP.map((bp) => ({ value: String(bp), label: formatGstRate(bp) }));
+	const statusOptions = [
+		{ value: 'draft', label: 'Draft: only you can see it' },
+		{ value: 'active', label: 'Active: on sale when the store is live' },
+		{ value: 'archived', label: 'Archived: hidden, kept for records' }
+	];
+	const kind = $derived(/^\d{4,8}$/.test(hsnSac) ? taxCodeKind(hsnSac) : null);
+	const gstNote = $derived(
+		gstRateBp === ''
+			? ''
+			: `${pricesIncludeGst ? 'Prices include' : 'GST is added on top:'} ${formatGstRate(Number(gstRateBp))} GST.`
+	);
+
+	const cell =
+		'h-8 w-full min-w-0 rounded-lg border bg-surface px-2 text-ui text-ink focus:border-brand focus:ring-0';
+</script>
+
+<form
+	method="POST"
+	action="?/save"
+	class="space-y-6"
+	use:enhance={() => {
+		submitting = true;
+		return async ({ update }) => {
+			await update({ reset: false });
+			submitting = false;
+		};
+	}}
+>
+	<input type="hidden" name="options" value={JSON.stringify(options)} />
+	<input type="hidden" name="variants" value={JSON.stringify(variants)} />
+
+	{#if errors.form}<Alert tone="danger">{errors.form}</Alert>{/if}
+	{#if Object.keys(errors).length && !errors.form}
+		<Alert tone="danger">Some details need fixing. They are marked below.</Alert>
+	{/if}
+
+	<div class="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+		<div class="space-y-6">
+			<!-- Details -->
+			<section class="card space-y-4 p-5 sm:p-6">
+				<h2 class="section-title">Details</h2>
+				<TextField
+					label="Product name"
+					name="name"
+					bind:value={name}
+					required
+					maxlength={120}
+					placeholder="Assam black tea"
+					error={errors.name}
+				/>
+				<TextField
+					label="URL name"
+					name="slug"
+					bind:value={slug}
+					oninput={() => (slugTouched = true)}
+					maxlength={80}
+					spellcheck={false}
+					autocapitalize="none"
+					class="font-mono"
+					hint="Part of the product’s web address. Letters, numbers and hyphens."
+					error={errors.slug}
+				>
+					{#snippet prefix()}<span class="font-mono">/products/</span>{/snippet}
+				</TextField>
+				<TextareaField
+					label="Description"
+					name="description"
+					value={start.description}
+					rows={6}
+					maxlength={5000}
+					hint="What it is, what it is made of, sizes and care. Plain text."
+					error={errors.description}
+				/>
+			</section>
+
+			<!-- Options and variants -->
+			<section class="card overflow-hidden">
+				<div class="space-y-4 p-5 sm:p-6">
+					<div class="flex flex-wrap items-start justify-between gap-3">
+						<div>
+							<h2 class="section-title">Variants</h2>
+							<p class="section-sub mt-1">
+								Add options such as Size or Colour if the product comes in more than one version.
+							</p>
+						</div>
+						{#if optionRows.length < LIMITS.options}
+							<Button variant="secondary" size="sm" icon="add" onclick={addOption}>
+								Add option
+							</Button>
+						{/if}
+					</div>
+
+					{#each optionRows as o, i (i)}
+						<div class="grid items-end gap-2 sm:grid-cols-[11rem_1fr_auto]">
+							<TextField
+								label="Option {i + 1}"
+								name="option-name-{i}"
+								bind:value={o.name}
+								placeholder="Size"
+								maxlength={30}
+							/>
+							<TextField
+								label="Values, separated by commas"
+								name="option-values-{i}"
+								bind:value={o.valuesText}
+								placeholder="250 g, 500 g, 1 kg"
+							/>
+							<Button
+								variant="ghost"
+								icon="delete"
+								aria-label="Remove option {i + 1}"
+								title="Remove option"
+								onclick={() => optionRows.splice(i, 1)}
+							/>
+						</div>
+					{/each}
+					{#if errors.options}<p class="text-xs text-danger-strong">{errors.options}</p>{/if}
+					{#if tooMany}
+						<Alert tone="warning">
+							These options make {combos.length} variants. The limit is {LIMITS.variants}. Remove
+							some values.
+						</Alert>
+					{/if}
+				</div>
+
+				{#if variants.length > 1}
+					<div
+						class="flex flex-wrap items-end gap-2 border-t border-line bg-surface-2 px-5 py-3 sm:px-6"
+					>
+						<p class="mr-auto self-center text-xs font-medium text-ink-soft">
+							Set for all {variants.length} variants
+						</p>
+						<input
+							class="{cell} w-24! border-line-2"
+							placeholder="Price"
+							inputmode="decimal"
+							aria-label="Price for all"
+							bind:value={bulk.price}
+						/>
+						<input
+							class="{cell} w-24! border-line-2"
+							placeholder="MRP"
+							inputmode="decimal"
+							aria-label="MRP for all"
+							bind:value={bulk.mrp}
+						/>
+						<input
+							class="{cell} w-20! border-line-2"
+							placeholder="Stock"
+							inputmode="numeric"
+							aria-label="Stock for all"
+							bind:value={bulk.stock}
+						/>
+						<Button variant="secondary" size="sm" onclick={applyBulk}>Apply</Button>
+					</div>
+				{/if}
+
+				{#if variants.length}
+					<div class="overflow-x-auto border-t border-line">
+						<table class="w-full text-left">
+							<thead>
+								<tr class="bg-surface-2">
+									{#each [options.length ? 'Variant' : '', 'SKU', 'Price ₹', 'MRP ₹', 'Stock', ''] as h, i (i)}
+										<th
+											scope="col"
+											class="px-3 py-2 text-2xs font-semibold tracking-[0.05em] whitespace-nowrap text-ink-mute uppercase"
+										>
+											{h}
+										</th>
+									{/each}
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-line">
+								{#each variants as v, i (comboKey(v.optionValues))}
+									{@const e = variantErrors[i] ?? {}}
+									<tr class="align-top">
+										<td class="px-3 py-2 text-ui font-medium whitespace-nowrap text-ink">
+											{#if v.optionValues.length}{v.optionValues.join(' / ')}{:else}<span
+													class="text-ink-mute"
+												>
+													Default
+												</span>{/if}
+											{#if e.row}<p class="text-xs font-normal text-danger-strong">{e.row}</p>{/if}
+										</td>
+										<td class="min-w-36 px-3 py-2">
+											<input
+												class="{cell} font-mono {e.sku ? 'border-danger' : 'border-line-2'}"
+												aria-label="SKU"
+												bind:value={v.sku}
+												maxlength={64}
+												spellcheck="false"
+											/>
+											{#if e.sku}<p class="mt-1 text-xs text-danger-strong">{e.sku}</p>{/if}
+										</td>
+										<td class="min-w-24 px-3 py-2">
+											<input
+												class="{cell} tabular-nums {e.price ? 'border-danger' : 'border-line-2'}"
+												aria-label="Price in rupees"
+												inputmode="decimal"
+												bind:value={v.price}
+												placeholder="0"
+											/>
+											{#if e.price}<p class="mt-1 text-xs text-danger-strong">{e.price}</p>{/if}
+										</td>
+										<td class="min-w-24 px-3 py-2">
+											<input
+												class="{cell} tabular-nums {e.mrp ? 'border-danger' : 'border-line-2'}"
+												aria-label="MRP in rupees (optional)"
+												inputmode="decimal"
+												bind:value={v.mrp}
+												placeholder="Optional"
+											/>
+											{#if e.mrp}<p class="mt-1 text-xs text-danger-strong">{e.mrp}</p>{/if}
+										</td>
+										<td class="min-w-20 px-3 py-2">
+											{#if v.trackInventory}
+												<input
+													class="{cell} tabular-nums {e.stock ? 'border-danger' : 'border-line-2'}"
+													aria-label="Stock"
+													inputmode="numeric"
+													bind:value={v.stock}
+												/>
+												{#if e.stock}<p class="mt-1 text-xs text-danger-strong">{e.stock}</p>{/if}
+											{:else}
+												<span class="inline-flex h-8 items-center text-xs text-ink-mute">
+													Always available
+												</span>
+											{/if}
+										</td>
+										<td class="px-3 py-2">
+											<label
+												class="inline-flex h-8 items-center gap-1.5 text-xs whitespace-nowrap text-ink-mute"
+												title="Count stock for this variant"
+											>
+												<input
+													type="checkbox"
+													class="rounded accent-brand"
+													bind:checked={v.trackInventory}
+												/> Track
+											</label>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+					<div
+						class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 sm:px-6"
+					>
+						<p class="text-xs text-ink-mute">
+							{gstNote || 'Prices are per unit, in rupees.'} MRP is optional and shown struck through.
+						</p>
+						<Button variant="ghost" size="sm" icon="auto_fix_high" onclick={fillSkus}>
+							Fill empty SKUs
+						</Button>
+					</div>
+				{/if}
+			</section>
+		</div>
+
+		<!-- Side column -->
+		<div class="space-y-6 lg:sticky lg:top-20">
+			<section class="card space-y-4 p-5">
+				<h2 class="section-title">Status</h2>
+				<SelectField
+					label="Visibility"
+					name="status"
+					bind:value={status}
+					options={statusOptions}
+					error={errors.status}
+				/>
+			</section>
+
+			<section class="card space-y-4 p-5">
+				<h2 class="section-title">GST</h2>
+				<TextField
+					label="HSN or SAC code"
+					name="hsnSac"
+					bind:value={hsnSac}
+					required
+					inputmode="numeric"
+					maxlength={8}
+					class="font-mono tabular-nums"
+					hint={kind === 'SAC'
+						? 'SAC code: a service.'
+						: kind === 'HSN'
+							? 'HSN code: goods.'
+							: '4, 6 or 8 digits for goods (HSN), 6 for services (SAC).'}
+					error={errors.hsnSac}
+				/>
+				<SelectField
+					label="GST rate"
+					name="gstRateBp"
+					bind:value={gstRateBp}
+					options={gstOptions}
+					placeholder="Choose a rate"
+					required
+					hint="The rate for this HSN/SAC code."
+					error={errors.gstRateBp}
+				/>
+			</section>
+
+			<section class="card space-y-4 p-5">
+				<h2 class="section-title">Organise</h2>
+				<SelectField
+					label="Category"
+					name="categoryId"
+					bind:value={categoryId}
+					options={[
+						{ value: '', label: 'No category' },
+						...categories.map((c) => ({ value: c.id, label: c.name }))
+					]}
+					error={errors.categoryId}
+				/>
+				{#if !categories.length}
+					<p class="-mt-2 text-xs text-ink-mute">
+						<a href="/admin/categories" class="link-underline">Add categories</a> to group products.
+					</p>
+				{/if}
+				<TextField
+					label="Tags"
+					name="tags"
+					value={start.tags}
+					placeholder="organic, gift, bestseller"
+					hint="Separate with commas. Used for search."
+					error={errors.tags}
+				/>
+				<TextField
+					label="Minimum order quantity"
+					name="moq"
+					value={start.moq || '1'}
+					type="number"
+					min={1}
+					max={100000}
+					step={1}
+					class="tabular-nums"
+					hint="Smallest quantity a customer can buy of each variant."
+					error={errors.moq}
+				/>
+			</section>
+		</div>
+	</div>
+
+	<div
+		class="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6"
+	>
+		<Button href="/admin/products" variant="secondary">Cancel</Button>
+		<Button type="submit" icon="check" loading={submitting} disabled={tooMany}>
+			{isNew ? 'Save product' : 'Save changes'}
+		</Button>
+	</div>
+</form>

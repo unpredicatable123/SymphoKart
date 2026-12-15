@@ -1,0 +1,138 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { requireMerchant } from '$lib/server/identity/guards';
+import { categoryOptions } from '$lib/server/commerce/categories';
+import {
+	deleteProduct,
+	getProduct,
+	saveProduct,
+	setProductStatus
+} from '$lib/server/commerce/products';
+import { getProfile } from '$lib/server/tenant/profile';
+import {
+	addImages,
+	deleteImage,
+	listImages,
+	makeMainImage,
+	setImageAlt,
+	type UploadFile
+} from '$lib/server/commerce/images';
+import { storageMode } from '$lib/server/storage/objects';
+import { imageFileProblem, MAX_IMAGES_PER_PRODUCT, sniffImage } from '$lib/commerce/images';
+import {
+	PRODUCT_STATUSES,
+	readProductForm,
+	toDraft,
+	validateProduct,
+	type ProductStatus
+} from '$lib/commerce/product-input';
+import type { Actions, PageServerLoad } from './$types';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const load: PageServerLoad = async ({ locals, params }) => {
+	const { store } = requireMerchant(locals);
+	// Always looked up together with this store's id: another store's product is a 404.
+	const found = UUID.test(params.id) ? await getProduct(store.id, params.id) : null;
+	if (!found) error(404, 'This product does not exist.');
+	const [categories, profile, images] = await Promise.all([
+		categoryOptions(store.id),
+		getProfile(store.id),
+		listImages(store.id, params.id)
+	]);
+	return {
+		images,
+		storage: storageMode(),
+		maxImages: MAX_IMAGES_PER_PRODUCT,
+		product: {
+			id: found.product.id,
+			name: found.product.name,
+			status: found.product.status,
+			updatedAt: found.product.updatedAt
+		},
+		draft: toDraft(found.product, found.variants),
+		categories,
+		pricesIncludeGst: profile?.pricesIncludeGst ?? true
+	};
+};
+
+export const actions: Actions = {
+	save: async ({ request, locals, params }) => {
+		const { store, user } = requireMerchant(locals);
+		if (!UUID.test(params.id)) error(404, 'This product does not exist.');
+		const draft = readProductForm(await request.formData());
+		const { value, errors } = validateProduct(draft);
+		if (!value) return fail(400, { values: draft, errors });
+
+		const result = await saveProduct(store.id, user.id, params.id, value);
+		if (!result.ok) return fail(400, { values: draft, errors: result.errors });
+		return { saved: true };
+	},
+
+	status: async ({ request, locals, params }) => {
+		const { store, user } = requireMerchant(locals);
+		const status = String((await request.formData()).get('status') ?? '');
+		if (!UUID.test(params.id) || !(PRODUCT_STATUSES as readonly string[]).includes(status))
+			return fail(400, { message: 'Choose a valid status.' });
+		await setProductStatus(store.id, user.id, params.id, status as ProductStatus);
+		return { statusChanged: status };
+	},
+
+	uploadImages: async ({ request, locals, params }) => {
+		const { store, user } = requireMerchant(locals);
+		if (!UUID.test(params.id)) error(404, 'This product does not exist.');
+		if (storageMode() === 'off')
+			return fail(503, {
+				imageError: 'Photo uploads are not available yet. Please contact SymphoKart support.'
+			});
+
+		const files = (await request.formData())
+			.getAll('images')
+			.filter((f): f is File => f instanceof File && f.size > 0);
+		if (!files.length) return fail(400, { imageError: 'Choose one or more photos to upload.' });
+		if (files.length > MAX_IMAGES_PER_PRODUCT)
+			return fail(400, { imageError: `Upload up to ${MAX_IMAGES_PER_PRODUCT} photos at a time.` });
+
+		const uploads: UploadFile[] = [];
+		for (const f of files) {
+			const bytes = new Uint8Array(await f.arrayBuffer());
+			const kind = sniffImage(bytes);
+			const problem = imageFileProblem(f.name, f.size, kind);
+			if (problem) return fail(400, { imageError: problem });
+			uploads.push({ bytes, kind: kind! });
+		}
+		const result = await addImages(store.id, user.id, params.id, uploads);
+		if (!result.ok) return fail(400, { imageError: result.error });
+		return { imagesAdded: result.added };
+	},
+
+	mainImage: async ({ request, locals }) => {
+		const { store } = requireMerchant(locals);
+		const imageId = String((await request.formData()).get('imageId') ?? '');
+		if (UUID.test(imageId)) await makeMainImage(store.id, imageId);
+		return { imageUpdated: true };
+	},
+
+	imageAlt: async ({ request, locals }) => {
+		const { store } = requireMerchant(locals);
+		const form = await request.formData();
+		const imageId = String(form.get('imageId') ?? '');
+		const alt = String(form.get('alt') ?? '')
+			.trim()
+			.slice(0, 200);
+		if (UUID.test(imageId)) await setImageAlt(store.id, imageId, alt);
+		return { imageUpdated: true };
+	},
+
+	deleteImage: async ({ request, locals }) => {
+		const { store, user } = requireMerchant(locals);
+		const imageId = String((await request.formData()).get('imageId') ?? '');
+		if (UUID.test(imageId)) await deleteImage(store.id, user.id, imageId);
+		return { imageUpdated: true };
+	},
+
+	delete: async ({ locals, params }) => {
+		const { store, user } = requireMerchant(locals);
+		if (UUID.test(params.id)) await deleteProduct(store.id, user.id, params.id);
+		redirect(303, '/admin/products?deleted=1');
+	}
+};

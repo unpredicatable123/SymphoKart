@@ -92,7 +92,7 @@ These rules apply to every part of the product.
 | **5** | Customer experience and offers | Customer profile, home page sections, search filters and sort, reviews, offers and coupons, referral, remaining 4 themes                                                     | Better conversion                                       |
 | **6** | Growth and AI                  | AI engine, WhatsApp notifications, more payment gateways, advanced analytics                                                                                                 | Competitive edge                                        |
 
-**Current phase:** Phase 0
+**Current phase:** Phase 1 (merchant side). Sympho Admin is handled separately by the platform team.
 
 The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Plan.pdf).
 
@@ -116,6 +116,9 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 | Auth                  | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store                                                                                            |
 | Design language       | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme                                                                                                                                   |
 | Email provider        | Resend. For now sent from `team@symphozen.com` (already verified); move to a verified `mail.symphokart.com` subdomain before public launch. Transactional email only on that sender; any future marketing email uses a separate one so it cannot hurt inbox placement |
+| Money and tax storage | Prices in integer paise; GST rates in basis points; prices include GST by default (a per-store setting)                                                                                                                                                               |
+| Gateway secrets       | Merchant Razorpay key secrets are encrypted with AES-256-GCM (`GATEWAY_SECRETS_KEY`), bound to their store, checked with Razorpay before saving, and only the store owner can change them                                                                             |
+| File storage          | Cloudflare R2. One bucket, files under `stores/{store_id}/`, served from a public custom domain. Uploads go through the server, one file per request (Vercel's 4.5 MB limit)                                                                                          |
 
 ---
 
@@ -144,6 +147,7 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 | Database             | Neon Postgres, via Drizzle ORM and the Neon HTTP driver                                                                                  |
 | Auth                 | Our own session layer: one user table, session table and cookie per login type. Passwords use argon2id, and only token hashes are stored |
 | Email                | [Resend](https://resend.com) HTTP API. Without `RESEND_API_KEY` in local dev, emails are written to `./.mail`                            |
+| Files                | Cloudflare R2 (S3 API, signed with `aws4fetch`). Without R2 in local dev, uploads are saved to `./.uploads`                              |
 | Hosting              | Vercel (`@sveltejs/adapter-vercel`, Node 22)                                                                                             |
 | Tests                | Vitest                                                                                                                                   |
 
@@ -207,18 +211,24 @@ src/
 │  └─ unknown/                 every other host: 404
 ├─ lib/
 │  ├─ navigation.ts            the section map for each console, tagged by phase
-│  ├─ components/              shared UI (design.md): Button, TextField, ConsoleShell…
-│  ├─ tenant/                  host and store-name rules (server and browser)
+│  ├─ components/              shared UI (design.md): Button, TextField, SelectField, ConsoleShell…
+│  │  └─ merchant/             merchant admin form pieces (business details, address)
+│  ├─ tenant/                  host and store-name rules, GST rules (GSTIN, HSN/SAC, rates)
+│  ├─ commerce/                product form rules shared by the editor and the server
+│  ├─ money.ts                 rupees ↔ paise
 │  └─ server/                  server-only, grouped by module
-│     ├─ db/                   Drizzle schema and Neon client
+│     ├─ db/                   Drizzle schema (schema.ts platform + identity, schema-store.ts store-owned) and Neon client
 │     ├─ identity/             sessions, passwords and guards for each login type
-│     ├─ tenant/               stores, onboarding, store URLs
+│     ├─ tenant/               stores, onboarding, store URLs, business profile
+│     ├─ commerce/             categories, products, variants, stock
+│     ├─ payment/              merchant's Razorpay connection, secret encryption
+│     ├─ storage/              file uploads: Cloudflare R2, local folder in dev
 │     ├─ communication/        email and templates
 │     └─ platform-ops/         audit log and activity
 └─ static/brand/               logo files
 ```
 
-New modules (`commerce/`, `payment/`, `billing/`, `shipping/`, `offers/`, `storefront/`, `ai/`) get a folder under `src/lib/server/` when their phase starts.
+New modules (`billing/`, `shipping/`, `offers/`, `storefront/`, `ai/`) get a folder under `src/lib/server/` when their phase starts.
 
 ### Sympho Admin sections
 
@@ -242,12 +252,34 @@ Every section is listed in `platformNav` (`src/lib/navigation.ts`) with the phas
 2. Create its folder under `src/routes/platform/(app)/`. Until its phase starts, the page renders `<PlannedPage>`.
 3. When the phase starts, replace `<PlannedPage>` with the real page, and put its server code in that module's folder.
 
-`npm test` fails if a navigation item has no page. The merchant admin (`merchantNav`, Phase 1) and the storefront (Phase 2) follow the same pattern.
+`npm test` fails if a navigation item has no page. The storefront (Phase 2) follows the same pattern.
+
+### Merchant admin sections
+
+Listed in `merchantNav` (`src/lib/navigation.ts`); pages live in `src/routes/store/admin/(app)/`.
+
+| Group      | Section                                 | Path                                                             | Phase |
+| ---------- | --------------------------------------- | ---------------------------------------------------------------- | ----- |
+| Store      | Home (setup checklist, catalog counts)  | `/admin`                                                         | 1 ✅  |
+| Store      | Setup wizard (business, GSTIN, address) | `/admin/setup`                                                   | 1 ✅  |
+| Catalog    | Products, add / edit product, photos    | `/admin/products`, `/admin/products/new`, `/admin/products/[id]` | 1 ✅  |
+| Catalog    | Categories                              | `/admin/categories`                                              | 1 ✅  |
+| Catalog    | Inventory                               | `/admin/inventory`                                               | 1 ✅  |
+| Sales      | Orders                                  | `/admin/orders`                                                  | 2     |
+| Sales      | Customers                               | `/admin/customers`                                               | 3     |
+| Sales      | Offers                                  | `/admin/offers`                                                  | 5     |
+| Fulfilment | Shipping, Returns                       | `/admin/shipping`, `/admin/returns`                              | 3     |
+| Settings   | Business details                        | `/admin/settings/business`                                       | 1 ✅  |
+| Settings   | Payments (Razorpay)                     | `/admin/settings/payments`                                       | 1 ✅  |
+| Settings   | Storefront                              | `/admin/settings/storefront`                                     | 2     |
+| Settings   | Staff                                   | `/admin/settings/staff`                                          | 4     |
+
+Catalog rules: every product has at least one variant (one per combination of up to 3 options). Money is stored as integer paise, GST rates as basis points (1800 = 18%). SKUs are unique per store. Up to 10 photos per product (JPEG, PNG or WebP, 4 MB each, type checked from the file's bytes), stored under `stores/{store_id}/` in R2. HSN codes have 4, 6 or 8 digits, SAC codes 6 digits starting with 99. A GSTIN is checked with its checksum and must match the business address's state.
 
 ### Deploying to Vercel
 
 - Add `symphokart.com` and `*.symphokart.com` to the Vercel project. Wildcard domains need the domain's nameservers to point at Vercel.
-- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `RESEND_API_KEY`, `MAIL_FROM` and `MAIL_REPLY_TO`.
+- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO`, the `R2_*` variables and `GATEWAY_SECRETS_KEY` (a separate random key per environment; never change it once merchants have connected Razorpay, or their saved secrets can no longer be read).
 - Email deliverability (so invites reach the inbox, not Spam or Promotions):
   - Verify `mail.symphokart.com` in Resend and add its SPF, DKIM and MX records to DNS.
   - Add a DMARC record for the domain, e.g. `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:dmarc@symphokart.com`, and tighten to `p=quarantine` once reports look clean.

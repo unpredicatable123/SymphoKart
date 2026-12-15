@@ -16,7 +16,8 @@
 		module,
 		description,
 		points,
-		rules = []
+		rules = [],
+		consoleName = 'Sympho Admin'
 	}: {
 		nav: NavGroup[];
 		/** The section's href in the navigation map. */
@@ -29,13 +30,15 @@
 		points: string[];
 		/** README core rules the section must respect, in plain words. */
 		rules?: string[];
+		/** Shown in the browser tab title after the section name. */
+		consoleName?: string;
 	} = $props();
 
 	const found = $derived(findItem(nav, href));
 	const item = $derived(found?.item);
 </script>
 
-<svelte:head><title>{item?.name ?? 'Planned'} · Sympho Admin</title></svelte:head>
+<svelte:head><title>{item?.name ?? 'Planned'} · {consoleName}</title></svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
