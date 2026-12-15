@@ -16,6 +16,8 @@ declare global {
 			} | null;
 			/** Signed-in Sympho Admin user (admin.* host only). */
 			platformUser: PlatformSessionUser | null;
+			/** The current Sympho Admin session's id (the token's hash), for the sessions list. */
+			platformSessionId: string | null;
 			/** Signed-in merchant (store host, /admin only), always of `store`. */
 			merchantUser: MerchantSessionUser | null;
 		}

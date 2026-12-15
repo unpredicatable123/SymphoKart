@@ -16,6 +16,7 @@ import {
 	bigserial,
 	foreignKey,
 	index,
+	integer,
 	jsonb,
 	pgEnum,
 	pgTable,
@@ -44,7 +45,16 @@ export const platformUsers = pgTable(
 		role: platformRole('role').notNull().default('admin'),
 		createdAt: createdAt(),
 		lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
-		disabledAt: timestamp('disabled_at', { withTimezone: true })
+		disabledAt: timestamp('disabled_at', { withTimezone: true }),
+		/**
+		 * Two-step login (TOTP). The secret is AES-256-GCM encrypted with
+		 * ENCRYPTION_KEY, never stored in clear. A secret without
+		 * totp_enabled_at is a setup that was started but not yet confirmed.
+		 */
+		totpSecret: text('totp_secret'),
+		totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
+		/** The last 30-second step a code was accepted for, so a code works only once. */
+		totpLastStep: integer('totp_last_step')
 	},
 	(t) => [uniqueIndex('platform_users_email_key').on(sql`lower(${t.email})`)]
 );
@@ -58,9 +68,76 @@ export const platformSessions = pgTable(
 			.notNull()
 			.references(() => platformUsers.id, { onDelete: 'cascade' }),
 		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		/** Updated at most every few minutes; a session idle too long ends. */
+		lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+		userAgent: text('user_agent'),
+		ip: text('ip'),
 		createdAt: createdAt()
 	},
 	(t) => [index('platform_sessions_user_idx').on(t.userId)]
+);
+
+/** One-time codes for when the authenticator app is lost. HMAC of the code only. */
+export const platformBackupCodes = pgTable(
+	'platform_backup_codes',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => platformUsers.id, { onDelete: 'cascade' }),
+		codeHash: text('code_hash').notNull(),
+		usedAt: timestamp('used_at', { withTimezone: true }),
+		createdAt: createdAt()
+	},
+	(t) => [unique('platform_backup_codes_user_code_key').on(t.userId, t.codeHash)]
+);
+
+export const platformPasswordResets = pgTable(
+	'platform_password_resets',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => platformUsers.id, { onDelete: 'cascade' }),
+		/** SHA-256 of the reset token. The token itself is only in the email. */
+		tokenHash: text('token_hash').notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		usedAt: timestamp('used_at', { withTimezone: true }),
+		ip: text('ip'),
+		createdAt: createdAt()
+	},
+	(t) => [
+		unique('platform_password_resets_token_hash_key').on(t.tokenHash),
+		index('platform_password_resets_user_idx').on(t.userId)
+	]
+);
+
+/**
+ * Sign-in throttling for Sympho Admin. One row per failed password, failed
+ * two-step code, or password reset request. Counted over a short window by
+ * email and by IP; rows older than a day are deleted.
+ */
+export const platformAttemptKind = pgEnum('platform_attempt_kind', [
+	'password',
+	'two_step',
+	'reset_request'
+]);
+
+export const platformAuthAttempts = pgTable(
+	'platform_auth_attempts',
+	{
+		id: bigserial('id', { mode: 'number' }).primaryKey(),
+		kind: platformAttemptKind('kind').notNull(),
+		/** Lowercased email as typed; it may not belong to any account. */
+		email: text('email').notNull(),
+		ip: text('ip'),
+		createdAt: createdAt()
+	},
+	(t) => [
+		index('platform_auth_attempts_email_idx').on(t.kind, t.email, t.createdAt),
+		index('platform_auth_attempts_ip_idx').on(t.kind, t.ip, t.createdAt),
+		index('platform_auth_attempts_created_idx').on(t.createdAt)
+	]
 );
 
 // ---------------------------------------------------------------------------

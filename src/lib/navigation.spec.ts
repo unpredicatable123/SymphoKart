@@ -30,7 +30,13 @@ describe.each([
 describe('Sympho Admin structure', () => {
 	it('has the Phase 0 sections built', () => {
 		const built = platformNav.flatMap((g) => g.items).filter((i) => !isPlanned(i));
-		expect(built.map((i) => i.href)).toEqual(['/', '/stores', '/stores/new', '/activity']);
+		expect(built.map((i) => i.href)).toEqual([
+			'/',
+			'/stores',
+			'/stores/new',
+			'/activity',
+			'/account'
+		]);
 	});
 
 	it('picks the most specific item for the breadcrumb', () => {

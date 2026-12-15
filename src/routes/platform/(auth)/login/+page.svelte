@@ -6,7 +6,7 @@
 	import Alert from '$lib/components/Alert.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 
-	let { form } = $props();
+	let { data, form } = $props();
 	let submitting = $state(false);
 </script>
 
@@ -31,6 +31,8 @@
 	>
 		{#if form?.error}
 			<Alert tone="danger">{form.error}</Alert>
+		{:else if data.notice}
+			<Alert tone="success">{data.notice}</Alert>
 		{/if}
 		<TextField
 			label="Work email"
@@ -51,6 +53,9 @@
 		/>
 		<Button type="submit" size="lg" block loading={submitting} class="mt-2">Sign in</Button>
 	</form>
+	<p class="mt-5 text-center text-ui">
+		<a href="/forgot" class="link-underline font-medium text-brand-strong">Forgot your password?</a>
+	</p>
 
 	{#snippet aside()}
 		<div class="card p-5">

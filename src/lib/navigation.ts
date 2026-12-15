@@ -158,6 +158,13 @@ export const platformNav: NavGroup[] = [
 				phase: 0
 			},
 			{
+				name: 'Your account',
+				href: '/account',
+				icon: 'manage_accounts',
+				hint: 'Password, two-step and sessions',
+				phase: 0
+			},
+			{
 				name: 'Team',
 				href: '/team',
 				icon: 'group',

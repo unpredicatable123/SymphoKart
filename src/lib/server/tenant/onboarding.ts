@@ -3,10 +3,10 @@
  * an invite, and email the invite. The Phase 4 website signup form feeds into
  * the same flow.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { merchantInvites, merchantUsers, stores } from '$lib/server/db/schema';
-import { auditInsert } from '$lib/server/platform-ops/audit';
+import { audit, auditInsert } from '$lib/server/platform-ops/audit';
 import { DAY_MS, generateToken, hashToken, INVITE_TTL_MS } from '$lib/server/identity/tokens';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
 import { merchantInviteEmail } from '$lib/server/communication/templates';
@@ -116,6 +116,39 @@ export async function resendOwnerInvite(storeId: string, actorId: string, curren
 	return { ok: true as const, delivery };
 }
 
+/**
+ * Deletes a store whose owner never accepted the invite: the store, the
+ * owner's account and the invites go together. Nothing else can exist yet,
+ * so no merchant data is lost. Refused once anyone from the store has joined.
+ */
+export async function deletePendingStore(storeId: string, actorId: string) {
+	const [deleted] = await db
+		.delete(stores)
+		.where(
+			and(
+				eq(stores.id, storeId),
+				eq(stores.status, 'setup'),
+				sql`not exists (select 1 from ${merchantUsers} where ${merchantUsers.storeId} = ${stores.id} and ${merchantUsers.status} <> 'invited')`
+			)
+		)
+		.returning({ slug: stores.slug, name: stores.name });
+
+	if (!deleted) {
+		return {
+			ok: false as const,
+			reason: 'Only a store whose owner has not accepted the invite can be deleted.'
+		};
+	}
+	// The store row is gone, so the entry keeps its name and address in metadata.
+	await audit({
+		actorType: 'platform',
+		actorId,
+		action: 'store.deleted',
+		metadata: { name: deleted.name, slug: deleted.slug }
+	});
+	return { ok: true as const, name: deleted.name };
+}
+
 async function emailInvite(args: {
 	storeId: string;
 	slug: string;
@@ -140,6 +173,12 @@ async function emailInvite(args: {
 	} catch (err) {
 		// Log the failure, never the token or the link.
 		console.error(`[email] Invite for store ${args.storeId} failed:`, (err as Error).message);
+		// Recorded so the Sympho Admin dashboard can flag it until the invite is re-sent.
+		await audit({
+			storeId: args.storeId,
+			actorType: 'system',
+			action: 'store.invite_email_failed'
+		}).catch(() => {});
 		return 'failed';
 	}
 }

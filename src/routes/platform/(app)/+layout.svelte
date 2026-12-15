@@ -5,6 +5,12 @@
 	let { data, children } = $props();
 </script>
 
-<ConsoleShell nav={platformNav} logoSubtitle="Sympho Admin" user={data.user} logoutAction="/logout">
+<ConsoleShell
+	nav={platformNav}
+	logoSubtitle="Sympho Admin"
+	user={data.user}
+	logoutAction="/logout"
+	accountHref="/account"
+>
 	{@render children()}
 </ConsoleShell>

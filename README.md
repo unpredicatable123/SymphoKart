@@ -114,6 +114,9 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 | Tech stack            | TypeScript, SvelteKit, Tailwind CSS, Neon Postgres (Drizzle)                                                                                                                                                                                                          |
 | Hosting               | Vercel                                                                                                                                                                                                                                                                |
 | Auth                  | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store                                                                                            |
+| Sympho Admin sign-in  | Password, plus optional two-step login (app codes, 10 backup codes). 5 wrong tries in 15 min blocks that email for 15 min. Sessions end after 8 h idle or 30 days. Reset links last 30 min                                                                            |
+| Store goes offline    | Only automatically, when the merchant's subscription ends (Billing, Phase 4). No manual suspend in Sympho Admin                                                                                                                                                       |
+| Renewal reminders     | Email to the merchant 5 days and 3 days before their subscription ends, asking them to renew. The store goes offline on the end date                                                                                                                                  |
 | Design language       | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme                                                                                                                                   |
 | Email provider        | Resend. For now sent from `team@symphozen.com` (already verified); move to a verified `mail.symphokart.com` subdomain before public launch. Transactional email only on that sender; any future marketing email uses a separate one so it cannot hurt inbox placement |
 
@@ -247,7 +250,7 @@ Every section is listed in `platformNav` (`src/lib/navigation.ts`) with the phas
 ### Deploying to Vercel
 
 - Add `symphokart.com` and `*.symphokart.com` to the Vercel project. Wildcard domains need the domain's nameservers to point at Vercel.
-- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `RESEND_API_KEY`, `MAIL_FROM` and `MAIL_REPLY_TO`.
+- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO` and `ENCRYPTION_KEY` (32 random bytes, base64, a different one per environment; it encrypts secrets such as two-step login keys, and losing it makes them unreadable).
 - Email deliverability (so invites reach the inbox, not Spam or Promotions):
   - Verify `mail.symphokart.com` in Resend and add its SPF, DKIM and MX records to DNS.
   - Add a DMARC record for the domain, e.g. `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:dmarc@symphokart.com`, and tighten to `p=quarantine` once reports look clean.

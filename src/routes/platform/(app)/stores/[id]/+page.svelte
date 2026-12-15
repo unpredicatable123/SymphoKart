@@ -7,12 +7,20 @@
 	import StoreStatusBadge from '$lib/components/StoreStatusBadge.svelte';
 	import ActivityList from '$lib/components/ActivityList.svelte';
 	import { formatDate, formatDateTime, relativeTime } from '$lib/format';
+	import { inviteState } from '$lib/invite';
 
 	let { data, form } = $props();
 
 	const owner = $derived(data.team.find((m) => m.role === 'owner'));
 	const pending = $derived(owner?.status === 'invited');
-	let confirmingSuspend = $state(false);
+	const invite = $derived(
+		inviteState(
+			owner?.status ?? null,
+			data.latestInvite && !data.latestInvite.acceptedAt ? data.latestInvite.expiresAt : null,
+			data.now
+		)
+	);
+	let confirmingDelete = $state(false);
 </script>
 
 <svelte:head><title>{data.store.name} · Sympho Admin</title></svelte:head>
@@ -44,9 +52,20 @@
 				Open storefront
 			</Button>
 			{#if pending}
-				<form method="POST" action="?/resendInvite" use:enhance>
-					<Button type="submit" icon="forward_to_inbox">Resend invite</Button>
-				</form>
+				{#if confirmingDelete}
+					<span class="text-ui text-ink-mute">Delete this store and its invite?</span>
+					<Button variant="secondary" onclick={() => (confirmingDelete = false)}>Cancel</Button>
+					<form method="POST" action="?/deleteStore" use:enhance>
+						<Button type="submit" variant="destructive" icon="delete">Yes, delete</Button>
+					</form>
+				{:else}
+					<form method="POST" action="?/resendInvite" use:enhance>
+						<Button type="submit" icon="forward_to_inbox">Resend link</Button>
+					</form>
+					<Button variant="destructive" icon="delete" onclick={() => (confirmingDelete = true)}>
+						Delete
+					</Button>
+				{/if}
 			{/if}
 		</div>
 	</header>
@@ -67,7 +86,7 @@
 		</Alert>
 	{:else if data.onboarded === 'failed'}
 		<Alert tone="danger">
-			Store created, but the invite email could not be sent. Use “Resend invite” to try again.
+			Store created, but the invite email could not be sent. Use “Resend link” to try again.
 		</Alert>
 	{/if}
 
@@ -108,8 +127,10 @@
 									<td class="px-3.5 py-3">
 										{#if m.status === 'active'}
 											<Badge tone="success">Active</Badge>
+										{:else if m.status === 'invited' && m.role === 'owner' && invite === 'active'}
+											<Badge tone="warning">Pending (active)</Badge>
 										{:else if m.status === 'invited'}
-											<Badge tone="warning">Invited</Badge>
+											<Badge tone="danger">Pending (inactive)</Badge>
 										{:else}
 											<Badge tone="neutral">Disabled</Badge>
 										{/if}
@@ -184,39 +205,17 @@
 			<section class="card p-5">
 				<h2 class="section-title">Store status</h2>
 				{#if data.store.status === 'suspended'}
-					<p class="section-sub mt-1">The storefront is offline. The merchant can still sign in.</p>
+					<p class="section-sub mt-1">The storefront is offline because the subscription ended.</p>
 					<form method="POST" action="?/reinstate" use:enhance class="mt-4">
 						<Button type="submit" variant="secondary" block icon="restart_alt">
-							Reinstate store
+							Bring store back online
 						</Button>
 					</form>
 				{:else}
-					<p class="section-sub mt-1">Suspending takes the storefront offline straight away.</p>
-					{#if confirmingSuspend}
-						<form
-							method="POST"
-							action="?/suspend"
-							use:enhance={() =>
-								async ({ update }) => {
-									confirmingSuspend = false;
-									await update();
-								}}
-							class="mt-4 flex gap-2"
-						>
-							<Button variant="secondary" onclick={() => (confirmingSuspend = false)}>Keep</Button>
-							<Button type="submit" variant="destructive" class="flex-1">Yes, suspend</Button>
-						</form>
-					{:else}
-						<Button
-							variant="destructive"
-							block
-							icon="block"
-							class="mt-4"
-							onclick={() => (confirmingSuspend = true)}
-						>
-							Suspend store
-						</Button>
-					{/if}
+					<p class="section-sub mt-1">
+						A store goes offline only automatically, when its subscription ends. Subscriptions
+						arrive with Billing (Phase 4).
+					</p>
 				{/if}
 			</section>
 		</aside>

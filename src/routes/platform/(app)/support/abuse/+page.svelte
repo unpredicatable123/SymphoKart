@@ -11,8 +11,8 @@
 	description="Reports about stores that may break the rules."
 	points={[
 		'Collect reports from customers and the public, such as fraud or prohibited goods.',
-		'Review a report, warn the merchant or suspend the store.',
+		'Review a report and contact the merchant.',
 		'Keep a record of every decision and its reason.'
 	]}
-	rules={['Suspending a store takes its storefront offline but keeps the merchant’s data intact.']}
+	rules={['A store goes offline only automatically, when its subscription ends.']}
 />

@@ -2,10 +2,11 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Alert from '$lib/components/Alert.svelte';
 	import StoresTable from './StoresTable.svelte';
 	import { formatNumber } from '$lib/format';
 
-	let { data } = $props();
+	let { data, form } = $props();
 </script>
 
 <svelte:head><title>Stores · Sympho Admin</title></svelte:head>
@@ -23,6 +24,12 @@
 			<Button href="/stores/new" icon="add_business">Onboard merchant</Button>
 		{/snippet}
 	</PageHeader>
+
+	{#if form?.message}
+		<Alert tone={form.tone}>{form.message}</Alert>
+	{:else if data.deleted}
+		<Alert tone="success">The store was deleted. Its address is free again.</Alert>
+	{/if}
 
 	{#if data.stores.length}
 		<StoresTable stores={data.stores} now={data.now} />

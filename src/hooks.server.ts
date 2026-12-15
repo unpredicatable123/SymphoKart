@@ -3,7 +3,7 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/public';
 import { resolveHost, routePrefixFor } from '$lib/tenant/host';
 import { findStoreBySlug } from '$lib/server/tenant/stores';
-import { validatePlatformSession } from '$lib/server/identity/platform';
+import { requestMeta, validatePlatformSession } from '$lib/server/identity/platform';
 import { validateMerchantSession } from '$lib/server/identity/merchant';
 import {
 	clearSessionCookie,
@@ -32,6 +32,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.host = target;
 	event.locals.store = null;
 	event.locals.platformUser = null;
+	event.locals.platformSessionId = null;
 	event.locals.merchantUser = null;
 
 	// The route must belong to this host's folder. `reroute` guarantees it;
@@ -84,13 +85,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 async function loadPlatformUser(event: RequestEvent) {
 	const token = readSessionCookie(event.cookies, 'platform');
 	if (!token) return;
-	const session = await validatePlatformSession(token);
+	const session = await validatePlatformSession(token, requestMeta(event));
 	if (!session) {
 		clearSessionCookie(event.cookies, 'platform');
 		return;
 	}
 	setSessionCookie(event.cookies, 'platform', token, session.expiresAt);
 	event.locals.platformUser = session.user;
+	event.locals.platformSessionId = session.sessionId;
 }
 
 async function loadMerchantUser(event: RequestEvent, storeId: string) {

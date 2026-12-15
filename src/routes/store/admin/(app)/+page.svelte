@@ -63,7 +63,8 @@
 
 	{#if data.store.status === 'suspended'}
 		<Alert tone="warning">
-			Your store is suspended and its storefront is offline. Please contact SymphoKart support.
+			Your store is offline because your SymphoKart subscription has ended. Renew it to bring the
+			storefront back.
 		</Alert>
 	{/if}
 

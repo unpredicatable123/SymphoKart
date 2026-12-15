@@ -16,6 +16,7 @@
 		logoSubtitle,
 		user,
 		logoutAction,
+		accountHref,
 		headerExtra,
 		children
 	}: {
@@ -23,6 +24,8 @@
 		logoSubtitle: string;
 		user: { name: string; email: string };
 		logoutAction: string;
+		/** Where the user card links to (their own account page), if anywhere. */
+		accountHref?: string;
 		headerExtra?: Snippet;
 		children: Snippet;
 	} = $props();
@@ -132,10 +135,15 @@
 		>
 			{initials}
 		</span>
-		<div class="min-w-0 flex-1">
+		<svelte:element
+			this={accountHref ? 'a' : 'div'}
+			href={accountHref}
+			title={accountHref ? 'Your account' : undefined}
+			class="min-w-0 flex-1 {accountHref ? 'rounded-lg hover:text-brand-strong' : ''}"
+		>
 			<p class="truncate text-ui font-semibold text-ink">{user.name}</p>
 			<p class="truncate text-meta text-ink-mute">{user.email}</p>
-		</div>
+		</svelte:element>
 		<form method="POST" action={logoutAction}>
 			<button
 				type="submit"

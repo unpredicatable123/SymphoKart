@@ -76,6 +76,18 @@ export async function listStores(limit = 100) {
 		.groupBy(merchantUsers.storeId)
 		.as('owner');
 
+	// Newest open (not accepted, not revoked) invite: tells "Pending (active)"
+	// from "Pending (inactive)".
+	const invite = db
+		.select({
+			storeId: merchantInvites.storeId,
+			inviteExpiresAt: max(merchantInvites.expiresAt).as('invite_expires_at')
+		})
+		.from(merchantInvites)
+		.where(and(isNull(merchantInvites.acceptedAt), isNull(merchantInvites.revokedAt)))
+		.groupBy(merchantInvites.storeId)
+		.as('invite');
+
 	return db
 		.select({
 			id: stores.id,
@@ -86,10 +98,12 @@ export async function listStores(limit = 100) {
 			ownerName: owner.ownerName,
 			ownerEmail: owner.ownerEmail,
 			ownerStatus: owner.ownerStatus,
-			lastLoginAt: owner.lastLoginAt
+			lastLoginAt: owner.lastLoginAt,
+			inviteExpiresAt: invite.inviteExpiresAt
 		})
 		.from(stores)
 		.leftJoin(owner, eq(owner.storeId, stores.id))
+		.leftJoin(invite, eq(invite.storeId, stores.id))
 		.orderBy(desc(stores.createdAt))
 		.limit(limit);
 }

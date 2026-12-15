@@ -106,3 +106,70 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 		tag: 'merchant_invite'
 	};
 }
+
+// ---------------------------------------------------------------------------
+// Sympho Admin password reset
+// ---------------------------------------------------------------------------
+
+export type PlatformPasswordResetInput = Brand & {
+	to: string;
+	name: string;
+	resetUrl: string;
+	expiresInMinutes: number;
+	/** The IP the request came from, so the user can spot one that was not them. */
+	ip: string | null;
+};
+
+export function platformPasswordResetEmail(i: PlatformPasswordResetInput): Email {
+	const firstName = firstNameOf(i.name);
+	const minutes = `${i.expiresInMinutes} minutes`;
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: 'Choose a new password for Sympho Admin. The link works once.',
+		heading: 'Reset your Sympho Admin password',
+		footerReason:
+			'You are receiving this because someone asked to reset the password of this Sympho Admin account. If it was not you, ignore this email: your password stays the same.',
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				'We received a request to reset the password for your Sympho Admin account. Choose a new one with the button below.'
+			),
+			details([
+				{ label: 'Account', value: i.to },
+				...(i.ip ? [{ label: 'Requested from', value: i.ip, mono: true }] : [])
+			]),
+			button(i.resetUrl, 'Choose a new password'),
+			note(
+				`This link works once and expires in <strong>${e(minutes)}</strong>. Choosing a new password signs you out on every device. If you use two-step login, you will still need your code.`
+			),
+			divider(),
+			linkFallback(i.resetUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		'We received a request to reset the password for your Sympho Admin account.',
+		'',
+		`Account: ${i.to}`,
+		...(i.ip ? [`Requested from: ${i.ip}`] : []),
+		'',
+		'Choose a new password:',
+		i.resetUrl,
+		'',
+		`This link works once and expires in ${minutes}.`,
+		'If it was not you, ignore this email: your password stays the same.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: 'Reset your Sympho Admin password',
+		html,
+		text,
+		tag: 'platform_password_reset'
+	};
+}
