@@ -1,4 +1,4 @@
-import { requirePlatformUser } from '$lib/server/guards';
+import { requirePlatformUser } from '$lib/server/identity/guards';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ locals }) => {

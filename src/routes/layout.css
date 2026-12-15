@@ -340,6 +340,18 @@
 		background: color-mix(in oklab, var(--color-brand) 22%, transparent);
 		color: inherit;
 	}
+
+	/* Browser autofill paints its own pale blue/yellow box over inputs.
+	   Keep the theme's surface and ink instead, in light and dark mode. */
+	input:-webkit-autofill,
+	input:-webkit-autofill:hover,
+	input:-webkit-autofill:focus {
+		-webkit-text-fill-color: var(--color-ink);
+		-webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset;
+		box-shadow: 0 0 0 1000px var(--color-surface) inset;
+		caret-color: var(--color-ink);
+		transition: background-color 9999s ease-out 0s;
+	}
 }
 
 /* ==========================================================================

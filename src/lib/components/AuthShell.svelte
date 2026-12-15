@@ -25,7 +25,7 @@
 
 <div class="grid min-h-dvh bg-surface lg:grid-cols-[minmax(28rem,1fr)_1.1fr]">
 	<main id="main-content" class="flex flex-col px-6 py-8 sm:px-10">
-		<Logo subtitle={logoSubtitle} />
+		<Logo height={36} subtitle={logoSubtitle} />
 		<div class="flex flex-1 items-center justify-center py-10">
 			<div class="reveal w-full max-w-[360px]">
 				{#if eyebrow}

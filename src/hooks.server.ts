@@ -1,10 +1,15 @@
-import { redirect, type Handle, type RequestEvent } from '@sveltejs/kit';
+import { redirect, type Handle, type HandleServerError, type RequestEvent } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { env } from '$env/dynamic/public';
 import { resolveHost, routePrefixFor } from '$lib/tenant/host';
-import { findStoreBySlug } from '$lib/server/stores';
-import { validatePlatformSession } from '$lib/server/auth/platform';
-import { validateMerchantSession } from '$lib/server/auth/merchant';
-import { clearSessionCookie, readSessionCookie, setSessionCookie } from '$lib/server/auth/cookies';
+import { findStoreBySlug } from '$lib/server/tenant/stores';
+import { validatePlatformSession } from '$lib/server/identity/platform';
+import { validateMerchantSession } from '$lib/server/identity/merchant';
+import {
+	clearSessionCookie,
+	readSessionCookie,
+	setSessionCookie
+} from '$lib/server/identity/cookies';
 
 /** Route groups that need a signed-in user. Checked here, not in layouts,
  *  because form actions run before layout loads. */
@@ -106,3 +111,42 @@ function loginRedirect(loginPath: string, url: URL): string {
 		? loginPath
 		: `${loginPath}?next=${encodeURIComponent(next)}`;
 }
+
+/**
+ * Unexpected errors. In production people see a plain sentence and the
+ * details stay in the server log. In development the page shows the real
+ * cause, with a setup hint for the most common one.
+ */
+export const handleError: HandleServerError = ({ error, status, message }) => {
+	if (status === 404) return { message };
+	// Drizzle wraps driver errors ("Failed query: …"); the cause says what went wrong.
+	const cause = error instanceof Error && error.cause instanceof Error ? error.cause : null;
+	const detail = cause?.message ?? (error instanceof Error ? error.message : String(error));
+	console.error(error);
+
+	if (!dev) return { message: 'Something went wrong. Please try again in a moment.' };
+
+	if (detail.includes('DATABASE_URL')) {
+		return {
+			message:
+				'The database is not set up: DATABASE_URL is missing. Copy .env.example to .env, add your Neon connection string, run npm run db:migrate, then restart npm run dev.'
+		};
+	}
+	if (/Error connecting to database|fetch failed|ENOTFOUND|getaddrinfo/.test(detail)) {
+		return {
+			message: `Cannot reach the database (${detail}). Check that DATABASE_URL in .env is your real Neon connection string, not the example placeholder. A DATABASE_URL set in your terminal overrides .env.`
+		};
+	}
+	if (/password authentication failed/.test(detail)) {
+		return {
+			message:
+				'The database rejected the username or password in DATABASE_URL. Copy a fresh connection string from the Neon console.'
+		};
+	}
+	if (/relation "[^"]+" does not exist/.test(detail)) {
+		return {
+			message: `The database tables are missing (${detail}). Run npm run db:migrate, then try again.`
+		};
+	}
+	return { message: detail };
+};

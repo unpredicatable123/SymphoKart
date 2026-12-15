@@ -15,7 +15,7 @@
 
 <div class="mx-auto flex min-h-dvh max-w-5xl flex-col px-6 py-8 sm:px-10">
 	<header class="flex items-center justify-between">
-		<Logo />
+		<Logo height={44} />
 	</header>
 
 	<main id="main-content" class="flex flex-1 flex-col justify-center py-16">

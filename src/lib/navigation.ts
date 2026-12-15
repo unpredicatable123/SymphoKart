@@ -1,19 +1,39 @@
 /**
- * One navigation map per console. It feeds the sidebar and the breadcrumb
- * (and later the ⌘K palette) so they never disagree (design.md §5.1).
- * Only Phase 0 pages are listed; add items as phases land.
+ * One navigation map per console. It feeds the sidebar, the breadcrumb and
+ * the "planned" pages (and later the ⌘K palette) so they never disagree
+ * (design.md §5.1).
+ *
+ * Every section of a console is listed from day one, tagged with the phase
+ * that builds it (README phase plan). Sections not built yet show a planned
+ * page that says what they will do, so the whole structure is visible and
+ * each phase fills in its own folders.
  */
+export type Phase = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
 export type NavItem = {
 	name: string;
 	href: string;
+	/** Material Symbols name */
 	icon: string;
 	/** 3–5 word verb phrase */
 	hint: string;
-	/** Match only the exact path (for the dashboard). */
+	/** The phase that builds this section. */
+	phase: Phase;
+	/** Match only the exact path (for dashboards and "new" pages). */
 	exact?: boolean;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
+
+/** The phase being built now. Sections from later phases show as planned. */
+export const CURRENT_PHASE: Phase = 0;
+
+export const isPlanned = (item: NavItem) => item.phase > CURRENT_PHASE;
+
+// ---------------------------------------------------------------------------
+// Sympho Admin (admin.symphokart.com): the SymphoKart platform team
+// Routes live in src/routes/platform/(app)/<href>
+// ---------------------------------------------------------------------------
 
 export const platformNav: NavGroup[] = [
 	{
@@ -24,6 +44,7 @@ export const platformNav: NavGroup[] = [
 				href: '/',
 				icon: 'space_dashboard',
 				hint: 'See the platform at a glance',
+				phase: 0,
 				exact: true
 			}
 		]
@@ -31,17 +52,133 @@ export const platformNav: NavGroup[] = [
 	{
 		label: 'Merchants',
 		items: [
-			{ name: 'Stores', href: '/stores', icon: 'storefront', hint: 'Monitor every store' },
+			{
+				name: 'Stores',
+				href: '/stores',
+				icon: 'storefront',
+				hint: 'Monitor every store',
+				phase: 0
+			},
 			{
 				name: 'Onboard merchant',
 				href: '/stores/new',
 				icon: 'add_business',
 				hint: 'Create a store and invite its owner',
+				phase: 0,
 				exact: true
+			},
+			{
+				name: 'Signup requests',
+				href: '/signups',
+				icon: 'how_to_reg',
+				hint: 'Review merchants who signed up',
+				phase: 4
+			}
+		]
+	},
+	{
+		label: 'Billing',
+		items: [
+			{
+				name: 'Subscriptions',
+				href: '/billing/subscriptions',
+				icon: 'autorenew',
+				hint: 'Track each store’s plan',
+				phase: 4
+			},
+			{
+				name: 'Plans',
+				href: '/billing/plans',
+				icon: 'sell',
+				hint: 'Set prices, trials and limits',
+				phase: 4
+			},
+			{
+				name: 'Invoices',
+				href: '/billing/invoices',
+				icon: 'receipt_long',
+				hint: 'Bill merchants every month',
+				phase: 4
+			}
+		]
+	},
+	{
+		label: 'Support',
+		items: [
+			{
+				name: 'Support access',
+				href: '/support/access',
+				icon: 'admin_panel_settings',
+				hint: 'Enter a store with approval',
+				phase: 4
+			},
+			{
+				name: 'Tickets',
+				href: '/support/tickets',
+				icon: 'support_agent',
+				hint: 'Help merchants with problems',
+				phase: 4
+			},
+			{
+				name: 'Abuse reports',
+				href: '/support/abuse',
+				icon: 'report',
+				hint: 'Review reported stores',
+				phase: 4
+			}
+		]
+	},
+	{
+		label: 'Insights',
+		items: [
+			{
+				name: 'Analytics',
+				href: '/insights/analytics',
+				icon: 'monitoring',
+				hint: 'See growth across stores',
+				phase: 4
+			},
+			{
+				name: 'Reports',
+				href: '/insights/reports',
+				icon: 'lab_profile',
+				hint: 'Export platform reports',
+				phase: 4
+			}
+		]
+	},
+	{
+		label: 'Platform',
+		items: [
+			{
+				name: 'Activity',
+				href: '/activity',
+				icon: 'history',
+				hint: 'Who did what, when',
+				phase: 0
+			},
+			{
+				name: 'Team',
+				href: '/team',
+				icon: 'group',
+				hint: 'Manage platform staff and roles',
+				phase: 4
+			},
+			{
+				name: 'Settings',
+				href: '/settings',
+				icon: 'settings',
+				hint: 'Reserved names and defaults',
+				phase: 4
 			}
 		]
 	}
 ];
+
+// ---------------------------------------------------------------------------
+// Merchant admin ({store}.symphokart.com/admin): built out from Phase 1
+// Routes live in src/routes/store/admin/(app)/<href minus /admin>
+// ---------------------------------------------------------------------------
 
 export const merchantNav: NavGroup[] = [
 	{
@@ -52,11 +189,14 @@ export const merchantNav: NavGroup[] = [
 				href: '/admin',
 				icon: 'space_dashboard',
 				hint: 'Your store at a glance',
+				phase: 0,
 				exact: true
 			}
 		]
 	}
 ];
+
+// ---------------------------------------------------------------------------
 
 export function isActive(item: NavItem, pathname: string): boolean {
 	if (item.exact) return pathname === item.href;
@@ -74,4 +214,13 @@ export function findCurrent(nav: NavGroup[], pathname: string) {
 		}
 	}
 	return best;
+}
+
+/** Look up an item by its exact href (used by planned pages). */
+export function findItem(nav: NavGroup[], href: string) {
+	for (const group of nav) {
+		const item = group.items.find((i) => i.href === href);
+		if (item) return { group, item };
+	}
+	return null;
 }

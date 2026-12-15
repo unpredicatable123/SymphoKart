@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { authenticatePlatformUser, createPlatformSession } from '$lib/server/auth/platform';
-import { setSessionCookie } from '$lib/server/auth/cookies';
-import { audit } from '$lib/server/audit';
-import { safeNext } from '$lib/server/guards';
+import { authenticatePlatformUser, createPlatformSession } from '$lib/server/identity/platform';
+import { setSessionCookie } from '$lib/server/identity/cookies';
+import { audit } from '$lib/server/platform-ops/audit';
+import { safeNext } from '$lib/server/identity/guards';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {

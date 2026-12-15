@@ -16,8 +16,9 @@
 		prefix,
 		suffix,
 		id,
+		class: inputClass = '',
 		...rest
-	}: Omit<HTMLInputAttributes, 'size' | 'prefix'> & {
+	}: Omit<HTMLInputAttributes, 'size' | 'prefix' | 'class'> & {
 		label: string;
 		name: string;
 		hint?: string;
@@ -26,6 +27,8 @@
 		value?: string;
 		prefix?: Snippet;
 		suffix?: Snippet;
+		/** Extra classes for the <input> itself (added, never replacing the base ones). */
+		class?: string;
 	} = $props();
 
 	const uid = $props.id();
@@ -46,16 +49,16 @@
 			</span>
 		{/if}
 		<input
+			{...rest}
 			id={inputId}
 			{name}
 			bind:value
 			aria-invalid={error ? 'true' : undefined}
 			aria-describedby={describedBy}
-			class="min-w-0 flex-1 border-0 bg-transparent px-2.5 text-ink focus:ring-0 focus:outline-none {size ===
+			class="min-w-0 flex-1 border-0 bg-transparent px-2.5 text-ink read-only:cursor-default read-only:text-ink-mute focus:ring-0 focus:outline-none {size ===
 			'lg'
 				? 'text-[14.5px]'
-				: 'text-ui'}"
-			{...rest}
+				: 'text-ui'} {inputClass}"
 		/>
 		{#if suffix}
 			<span class="flex items-center border-l border-line bg-surface-2 px-3 text-ui text-ink-mute">

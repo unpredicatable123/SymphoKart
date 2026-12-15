@@ -1,6 +1,6 @@
 import type { HostTarget } from '$lib/tenant/host';
-import type { PlatformSessionUser } from '$lib/server/auth/platform';
-import type { MerchantSessionUser } from '$lib/server/auth/merchant';
+import type { PlatformSessionUser } from '$lib/server/identity/platform';
+import type { MerchantSessionUser } from '$lib/server/identity/merchant';
 
 declare global {
 	namespace App {

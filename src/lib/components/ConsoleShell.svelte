@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
-	import { findCurrent, isActive, type NavGroup } from '$lib/navigation';
+	import { findCurrent, isActive, isPlanned, type NavGroup } from '$lib/navigation';
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
@@ -81,7 +81,7 @@
 >
 	<div class="flex h-16 shrink-0 items-center px-5">
 		<a href={nav[0]?.items[0]?.href ?? '/'} class="rounded-lg">
-			<Logo size="sm" subtitle={logoSubtitle} />
+			<Logo height={30} subtitle={logoSubtitle} />
 		</a>
 	</div>
 
@@ -91,14 +91,17 @@
 			<ul class="flex flex-col gap-0.5">
 				{#each group.items as item (item.href)}
 					{@const active = isActive(item, page.url.pathname) && current?.item === item}
+					{@const planned = isPlanned(item)}
 					<li>
 						<a
 							href={item.href}
-							title={item.hint}
+							title={planned ? `${item.hint} (planned for Phase ${item.phase})` : item.hint}
 							aria-current={active ? 'page' : undefined}
 							class="interactive flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-nav {active
 								? 'bg-surface-3 font-semibold text-ink'
-								: 'font-medium text-ink-soft hover:bg-surface-2 hover:text-ink'}"
+								: planned
+									? 'font-medium text-ink-mute hover:bg-surface-2 hover:text-ink-soft'
+									: 'font-medium text-ink-soft hover:bg-surface-2 hover:text-ink'}"
 						>
 							<Icon
 								name={item.icon}
@@ -106,7 +109,15 @@
 								filled={active}
 								class={active ? 'text-brand-strong' : 'text-ink-mute'}
 							/>
-							{item.name}
+							<span class="min-w-0 flex-1 truncate">{item.name}</span>
+							{#if planned}
+								<span
+									class="rounded-md bg-surface-2 px-1.5 py-px font-mono text-2xs text-ink-mute"
+									aria-label="Planned for Phase {item.phase}"
+								>
+									P{item.phase}
+								</span>
+							{/if}
 						</a>
 					</li>
 				{/each}

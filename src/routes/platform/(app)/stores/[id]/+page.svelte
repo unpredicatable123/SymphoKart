@@ -5,6 +5,7 @@
 	import Alert from '$lib/components/Alert.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import StoreStatusBadge from '$lib/components/StoreStatusBadge.svelte';
+	import ActivityList from '$lib/components/ActivityList.svelte';
 	import { formatDate, formatDateTime, relativeTime } from '$lib/format';
 
 	let { data, form } = $props();
@@ -56,7 +57,15 @@
 		<Alert tone="success">
 			Store created. An invite is on its way to <strong>{owner?.email}</strong>.
 		</Alert>
-	{:else if data.onboarded === 'unsent'}
+	{:else if data.onboarded === 'saved'}
+		<Alert tone="info">
+			Store created. Resend is not set up (no RESEND_API_KEY), so the invite to <strong>
+				{owner?.email}
+			</strong>
+			was saved to the dev mailbox instead of being sent. Open the newest <code>.html</code> file in
+			<code>.mail/</code> in your browser and click “Set up my store”.
+		</Alert>
+	{:else if data.onboarded === 'failed'}
 		<Alert tone="danger">
 			Store created, but the invite email could not be sent. Use “Resend invite” to try again.
 		</Alert>
@@ -112,6 +121,22 @@
 							{/each}
 						</tbody>
 					</table>
+				</div>
+			</section>
+
+			<section class="card overflow-hidden">
+				<div class="px-5 py-4 sm:px-6">
+					<h2 class="section-title">Recent activity</h2>
+					<p class="section-sub">
+						Onboarding, invites, sign-ins and status changes for this store.
+					</p>
+				</div>
+				<div class="border-t border-line">
+					{#if data.activity.length}
+						<ActivityList entries={data.activity} now={data.now} showStore={false} />
+					{:else}
+						<p class="px-5 py-6 text-ui text-ink-mute sm:px-6">Nothing recorded yet.</p>
+					{/if}
 				</div>
 			</section>
 

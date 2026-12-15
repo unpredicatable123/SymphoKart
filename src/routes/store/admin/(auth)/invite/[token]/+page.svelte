@@ -44,7 +44,6 @@
 				size="lg"
 				value={data.invite.email}
 				readonly
-				class="text-ink-mute"
 			/>
 			<TextField
 				label="Your name"

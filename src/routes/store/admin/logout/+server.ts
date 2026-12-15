@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
-import { invalidateMerchantSession } from '$lib/server/auth/merchant';
-import { clearSessionCookie, readSessionCookie } from '$lib/server/auth/cookies';
-import { requireStore } from '$lib/server/guards';
+import { invalidateMerchantSession } from '$lib/server/identity/merchant';
+import { clearSessionCookie, readSessionCookie } from '$lib/server/identity/cookies';
+import { requireStore } from '$lib/server/identity/guards';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ cookies, locals }) => {

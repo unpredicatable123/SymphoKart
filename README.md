@@ -22,11 +22,11 @@ SymphoKart is a **multi-tenant e-commerce platform** for businesses in India. An
 
 SymphoKart has three separate types of user. Each has its own accounts, its own login and its own sessions. A login for one never works for another.
 
-| Login | Who uses it | URL | Purpose |
-|---|---|---|---|
-| **Sympho Admin** | SymphoKart platform team | `admin.symphokart.com` | Onboard merchants, monitor every store, billing, abuse, support |
+| Login              | Who uses it                 | URL                              | Purpose                                                                       |
+| ------------------ | --------------------------- | -------------------------------- | ----------------------------------------------------------------------------- |
+| **Sympho Admin**   | SymphoKart platform team    | `admin.symphokart.com`           | Onboard merchants, monitor every store, billing, abuse, support               |
 | **Merchant login** | Store owner and their staff | `storename.symphokart.com/admin` | Merchant's own space: products, orders, payments, customers, shipping, offers |
-| **Customer login** | Shoppers | `storename.symphokart.com` | Buy from that one store: cart, checkout, orders, profile |
+| **Customer login** | Shoppers                    | `storename.symphokart.com`       | Buy from that one store: cart, checkout, orders, profile                      |
 
 - **Sympho Admin accounts** belong to the platform, not to any store.
 - **Merchant and customer accounts** belong to exactly one store (`store_id`). A customer who shops at two stores has two separate accounts.
@@ -35,12 +35,12 @@ SymphoKart has three separate types of user. Each has its own accounts, its own 
 
 ## Domains
 
-| Domain | What it serves |
-|---|---|
-| `symphokart.com` | Marketing site, pricing, merchant signup form |
-| `admin.symphokart.com` | Sympho Admin (platform team only) |
-| `storename.symphokart.com` | A merchant's storefront and customer login |
-| `storename.symphokart.com/admin` | That merchant's admin space |
+| Domain                                | What it serves                                                      |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| `symphokart.com`                      | Marketing site, pricing, merchant signup form                       |
+| `admin.symphokart.com`                | Sympho Admin (platform team only)                                   |
+| `storename.symphokart.com`            | A merchant's storefront and customer login                          |
+| `storename.symphokart.com/admin`      | That merchant's admin space                                         |
 | `mystore.com` and `mystore.com/admin` | Merchant's own custom domain, which works the same as the subdomain |
 
 **Reserved subdomains:** `admin`, `www`, `api` and other platform names can never be used as a store name.
@@ -51,19 +51,19 @@ SymphoKart has three separate types of user. Each has its own accounts, its own 
 
 The platform is split into these modules:
 
-| Module | Covers |
-|---|---|
-| **Identity** | Auth for all three logins, roles (RBAC), sessions, merchant staff |
-| **Tenant** | Business, store, subdomains, custom domains, plans, limits |
-| **Commerce** | Products, categories, inventory, cart, checkout, orders, customers |
-| **Storefront** | 5 themes, customization, domain routing, responsive UI |
-| **Payment** | Razorpay (first), later PayU, BillDesk, PayGlocal. Webhooks, refunds |
-| **Shipping** | Shipping partners, AWB, tracking, returns and exchanges |
-| **Offers** | Offers, discount coupons, eligible products |
-| **Billing** | SymphoKart's own subscriptions: trials, plans, invoices, renewals |
-| **Communication** | Email, WhatsApp, notifications |
-| **AI** | Product descriptions, SEO, recommendations, WhatsApp AI |
-| **Platform Ops** | Sympho Admin, CRM, analytics, support, reports |
+| Module            | Covers                                                               |
+| ----------------- | -------------------------------------------------------------------- |
+| **Identity**      | Auth for all three logins, roles (RBAC), sessions, merchant staff    |
+| **Tenant**        | Business, store, subdomains, custom domains, plans, limits           |
+| **Commerce**      | Products, categories, inventory, cart, checkout, orders, customers   |
+| **Storefront**    | 5 themes, customization, domain routing, responsive UI               |
+| **Payment**       | Razorpay (first), later PayU, BillDesk, PayGlocal. Webhooks, refunds |
+| **Shipping**      | Shipping partners, AWB, tracking, returns and exchanges              |
+| **Offers**        | Offers, discount coupons, eligible products                          |
+| **Billing**       | SymphoKart's own subscriptions: trials, plans, invoices, renewals    |
+| **Communication** | Email, WhatsApp, notifications                                       |
+| **AI**            | Product descriptions, SEO, recommendations, WhatsApp AI              |
+| **Platform Ops**  | Sympho Admin, CRM, analytics, support, reports                       |
 
 ---
 
@@ -82,15 +82,15 @@ These rules apply to every part of the product.
 
 ## Phase plan
 
-| Phase | Name | Includes | Milestone |
-|---|---|---|---|
-| **0** | Foundation | Multi-tenant data model, subdomain routing, reserved names, Sympho Admin login, merchant onboarding and basic monitoring, merchant login with invite, transactional email | Sympho Admin onboards a merchant into an isolated store |
-| **1** | Catalog setup | Onboarding wizard (store details, GSTIN), dashboard shell, inventory (products, variants, SKU, MOQ, stock, images, categories, tags), HSN/SAC and GST rate, connect Razorpay | Merchant store fully configured |
-| **2** | Storefront and checkout | 1 theme, product pages, basic search, customer login, cart, checkout, Razorpay payment and webhooks, orders, GST invoice, order emails, publish store | First real order |
-| **3** | Order operations | Orders workflow, payments and refunds, customers, shipping partners, AWB, tracking, returns and exchanges, dashboard with real data | Pilot merchants |
-| **4** | Monetization and launch | Subscription billing, custom domains with SSL, staff roles for merchants and the SymphoKart team, full Sympho Admin, marketing site with signup | Public launch (paid) |
-| **5** | Customer experience and offers | Customer profile, home page sections, search filters and sort, reviews, offers and coupons, referral, remaining 4 themes | Better conversion |
-| **6** | Growth and AI | AI engine, WhatsApp notifications, more payment gateways, advanced analytics | Competitive edge |
+| Phase | Name                           | Includes                                                                                                                                                                     | Milestone                                               |
+| ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| **0** | Foundation                     | Multi-tenant data model, subdomain routing, reserved names, Sympho Admin login, merchant onboarding and basic monitoring, merchant login with invite, transactional email    | Sympho Admin onboards a merchant into an isolated store |
+| **1** | Catalog setup                  | Onboarding wizard (store details, GSTIN), dashboard shell, inventory (products, variants, SKU, MOQ, stock, images, categories, tags), HSN/SAC and GST rate, connect Razorpay | Merchant store fully configured                         |
+| **2** | Storefront and checkout        | 1 theme, product pages, basic search, customer login, cart, checkout, Razorpay payment and webhooks, orders, GST invoice, order emails, publish store                        | First real order                                        |
+| **3** | Order operations               | Orders workflow, payments and refunds, customers, shipping partners, AWB, tracking, returns and exchanges, dashboard with real data                                          | Pilot merchants                                         |
+| **4** | Monetization and launch        | Subscription billing, custom domains with SSL, staff roles for merchants and the SymphoKart team, full Sympho Admin, marketing site with signup                              | Public launch (paid)                                    |
+| **5** | Customer experience and offers | Customer profile, home page sections, search filters and sort, reviews, offers and coupons, referral, remaining 4 themes                                                     | Better conversion                                       |
+| **6** | Growth and AI                  | AI engine, WhatsApp notifications, more payment gateways, advanced analytics                                                                                                 | Competitive edge                                        |
 
 **Current phase:** Phase 0
 
@@ -100,51 +100,52 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 
 ## Product decisions
 
-| Decision | Choice |
-|---|---|
-| Product name | SymphoKart |
-| Revenue model | Monthly merchant subscription, no commission |
-| Who holds payments | The merchant, through their own gateway account |
-| First payment gateway | Razorpay |
-| Merchant onboarding | Done by the SymphoKart team in Sympho Admin. The Phase 4 signup form feeds into the same flow |
-| Sympho Admin URL | `admin.symphokart.com` |
-| Merchant admin URL | `storename.symphokart.com/admin` |
-| Customer accounts | One account per store |
-| Market | India (INR, GST) |
-| Tech stack | TypeScript, SvelteKit, Tailwind CSS, Neon Postgres (Drizzle) |
-| Hosting | Vercel |
-| Auth | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store |
-| Design language | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme |
+| Decision              | Choice                                                                                                                                                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product name          | SymphoKart                                                                                                                                                                                                                                                            |
+| Revenue model         | Monthly merchant subscription, no commission                                                                                                                                                                                                                          |
+| Who holds payments    | The merchant, through their own gateway account                                                                                                                                                                                                                       |
+| First payment gateway | Razorpay                                                                                                                                                                                                                                                              |
+| Merchant onboarding   | Done by the SymphoKart team in Sympho Admin. The Phase 4 signup form feeds into the same flow                                                                                                                                                                         |
+| Sympho Admin URL      | `admin.symphokart.com`                                                                                                                                                                                                                                                |
+| Merchant admin URL    | `storename.symphokart.com/admin`                                                                                                                                                                                                                                      |
+| Customer accounts     | One account per store                                                                                                                                                                                                                                                 |
+| Market                | India (INR, GST)                                                                                                                                                                                                                                                      |
+| Tech stack            | TypeScript, SvelteKit, Tailwind CSS, Neon Postgres (Drizzle)                                                                                                                                                                                                          |
+| Hosting               | Vercel                                                                                                                                                                                                                                                                |
+| Auth                  | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store                                                                                            |
+| Design language       | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme                                                                                                                                   |
+| Email provider        | Resend. For now sent from `team@symphozen.com` (already verified); move to a verified `mail.symphokart.com` subdomain before public launch. Transactional email only on that sender; any future marketing email uses a separate one so it cannot hurt inbox placement |
 
 ---
 
 ## Glossary
 
-| Term | Meaning |
-|---|---|
-| **Tenant** | One merchant's store and everything in it |
-| **SKU** | Stock Keeping Unit: a unique code for each product or variant |
-| **MOQ** | Minimum Order Quantity |
-| **GST** | Goods and Services Tax (India) |
-| **GSTIN** | A business's GST registration number |
-| **HSN** | Tax classification code for goods |
-| **SAC** | Tax classification code for services |
-| **AWB** | Air Waybill: the courier's shipment tracking number |
+| Term       | Meaning                                                       |
+| ---------- | ------------------------------------------------------------- |
+| **Tenant** | One merchant's store and everything in it                     |
+| **SKU**    | Stock Keeping Unit: a unique code for each product or variant |
+| **MOQ**    | Minimum Order Quantity                                        |
+| **GST**    | Goods and Services Tax (India)                                |
+| **GSTIN**  | A business's GST registration number                          |
+| **HSN**    | Tax classification code for goods                             |
+| **SAC**    | Tax classification code for services                          |
+| **AWB**    | Air Waybill: the courier's shipment tracking number           |
 
 ---
 
 ## Tech stack
 
-| Layer | Choice |
-|---|---|
-| Language | TypeScript |
-| Frontend and backend | Svelte 5 (runes) and SvelteKit 2 |
-| Styling | Tailwind CSS 4, tokens from [`design.md`](design.md) in [`src/routes/layout.css`](src/routes/layout.css) |
-| Database | Neon Postgres, via Drizzle ORM and the Neon HTTP driver |
-| Auth | Our own session layer: one user table, session table and cookie per login type. Passwords use argon2id, and only token hashes are stored |
-| Email | SMTP through Nodemailer. Without SMTP in local dev, emails are written to `./.mail` |
-| Hosting | Vercel (`@sveltejs/adapter-vercel`, Node 22) |
-| Tests | Vitest |
+| Layer                | Choice                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Language             | TypeScript                                                                                                                               |
+| Frontend and backend | Svelte 5 (runes) and SvelteKit 2                                                                                                         |
+| Styling              | Tailwind CSS 4, tokens from [`design.md`](design.md) in [`src/routes/layout.css`](src/routes/layout.css)                                 |
+| Database             | Neon Postgres, via Drizzle ORM and the Neon HTTP driver                                                                                  |
+| Auth                 | Our own session layer: one user table, session table and cookie per login type. Passwords use argon2id, and only token hashes are stored |
+| Email                | [Resend](https://resend.com) HTTP API. Without `RESEND_API_KEY` in local dev, emails are written to `./.mail`                            |
+| Hosting              | Vercel (`@sveltejs/adapter-vercel`, Node 22)                                                                                             |
+| Tests                | Vitest                                                                                                                                   |
 
 ### Getting started
 
@@ -158,25 +159,25 @@ npm run dev
 
 Browsers resolve `*.localhost` on their own, so every host works locally with no hosts-file changes:
 
-| URL | Serves |
-|---|---|
-| `http://localhost:5173` | Marketing site |
-| `http://admin.localhost:5173` | Sympho Admin |
-| `http://{store}.localhost:5173` | That store's storefront |
+| URL                                   | Serves                      |
+| ------------------------------------- | --------------------------- |
+| `http://localhost:5173`               | Marketing site              |
+| `http://admin.localhost:5173`         | Sympho Admin                |
+| `http://{store}.localhost:5173`       | That store's storefront     |
 | `http://{store}.localhost:5173/admin` | That store's merchant admin |
 
 ### Commands
 
-| Command | Does |
-|---|---|
-| `npm run dev` | Dev server |
-| `npm run build` | Production build (Vercel output) |
-| `npm run check` | Type-check Svelte and TypeScript |
-| `npm test` | Unit tests |
-| `npm run db:generate` | Write a SQL migration from changes to `src/lib/server/db/schema.ts` |
-| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
-| `npm run db:studio` | Browse the database |
-| `npm run platform:seed` | Create a Sympho Admin account or reset its password |
+| Command                 | Does                                                                |
+| ----------------------- | ------------------------------------------------------------------- |
+| `npm run dev`           | Dev server                                                          |
+| `npm run build`         | Production build (Vercel output)                                    |
+| `npm run check`         | Type-check Svelte and TypeScript                                    |
+| `npm test`              | Unit tests                                                          |
+| `npm run db:generate`   | Write a SQL migration from changes to `src/lib/server/db/schema.ts` |
+| `npm run db:migrate`    | Apply migrations to `DATABASE_URL`                                  |
+| `npm run db:studio`     | Browse the database                                                 |
+| `npm run platform:seed` | Create a Sympho Admin account or reset its password                 |
 
 ### How a request finds its store
 
@@ -186,9 +187,71 @@ Browsers resolve `*.localhost` on their own, so every host works locally with no
 
 The host rules live in `src/lib/tenant/host.ts`, and the reserved subdomains in `src/lib/tenant/reserved.ts`.
 
+### Code layout
+
+Each login type gets its own route folder, and server code is grouped by the modules in [Architecture](#architecture).
+
+```
+src/
+├─ hooks.ts                    host → route folder (reroute)
+├─ hooks.server.ts             store from host, sessions, sign-in guard, headers
+├─ routes/
+│  ├─ site/                    symphokart.com: marketing (Phase 4 signup)
+│  ├─ platform/                admin.symphokart.com: Sympho Admin
+│  │  ├─ (auth)/login
+│  │  ├─ (app)/                signed-in pages, one folder per section
+│  │  └─ logout
+│  ├─ store/                   {store}.symphokart.com
+│  │  ├─ (storefront)/         customer-facing store (Phase 2 onwards)
+│  │  └─ admin/                merchant admin: (auth)/login, (auth)/invite, (app)/…
+│  └─ unknown/                 every other host: 404
+├─ lib/
+│  ├─ navigation.ts            the section map for each console, tagged by phase
+│  ├─ components/              shared UI (design.md): Button, TextField, ConsoleShell…
+│  ├─ tenant/                  host and store-name rules (server and browser)
+│  └─ server/                  server-only, grouped by module
+│     ├─ db/                   Drizzle schema and Neon client
+│     ├─ identity/             sessions, passwords and guards for each login type
+│     ├─ tenant/               stores, onboarding, store URLs
+│     ├─ communication/        email and templates
+│     └─ platform-ops/         audit log and activity
+└─ static/brand/               logo files
+```
+
+New modules (`commerce/`, `payment/`, `billing/`, `shipping/`, `offers/`, `storefront/`, `ai/`) get a folder under `src/lib/server/` when their phase starts.
+
+### Sympho Admin sections
+
+Every section is listed in `platformNav` (`src/lib/navigation.ts`) with the phase that builds it. A section from a later phase opens a planned page saying what it will do and which core rules it must follow, so the whole structure is visible now.
+
+| Group     | Section                                | Path                      | Phase                       |
+| --------- | -------------------------------------- | ------------------------- | --------------------------- |
+| Overview  | Dashboard                              | `/`                       | 0 ✅                        |
+| Merchants | Stores, store detail                   | `/stores`, `/stores/[id]` | 0 ✅                        |
+| Merchants | Onboard merchant                       | `/stores/new`             | 0 ✅                        |
+| Merchants | Signup requests                        | `/signups`                | 4                           |
+| Billing   | Subscriptions, Plans, Invoices         | `/billing/…`              | 4                           |
+| Support   | Support access, Tickets, Abuse reports | `/support/…`              | 4                           |
+| Insights  | Analytics, Reports                     | `/insights/…`             | 4 (advanced analytics in 6) |
+| Platform  | Activity                               | `/activity`               | 0 ✅                        |
+| Platform  | Team, Settings                         | `/team`, `/settings`      | 4                           |
+
+**Adding or building a section:**
+
+1. Add it to the navigation map with its phase.
+2. Create its folder under `src/routes/platform/(app)/`. Until its phase starts, the page renders `<PlannedPage>`.
+3. When the phase starts, replace `<PlannedPage>` with the real page, and put its server code in that module's folder.
+
+`npm test` fails if a navigation item has no page. The merchant admin (`merchantNav`, Phase 1) and the storefront (Phase 2) follow the same pattern.
+
 ### Deploying to Vercel
 
 - Add `symphokart.com` and `*.symphokart.com` to the Vercel project. Wildcard domains need the domain's nameservers to point at Vercel.
-- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `SMTP_URL` and `MAIL_FROM`.
+- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `RESEND_API_KEY`, `MAIL_FROM` and `MAIL_REPLY_TO`.
+- Email deliverability (so invites reach the inbox, not Spam or Promotions):
+  - Verify `mail.symphokart.com` in Resend and add its SPF, DKIM and MX records to DNS.
+  - Add a DMARC record for the domain, e.g. `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:dmarc@symphokart.com`, and tighten to `p=quarantine` once reports look clean.
+  - Turn off open and click tracking for the domain in Resend. Click tracking rewrites invite links through another domain, which spam filters distrust.
+  - Templates in `src/lib/server/communication/` stay transactional: text wordmark, no remote images, one call to action, a plain-text part, factual subjects.
 - Preview deployments on `*.vercel.app` don't match the root domain, so they show a 404. To use previews, give them a wildcard preview domain and set `PUBLIC_ROOT_DOMAIN` for the Preview environment.
 - Run `npm run db:migrate` against each Neon branch before deploying code that needs it.

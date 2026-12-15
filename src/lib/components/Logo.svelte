@@ -1,39 +1,62 @@
 <script lang="ts">
 	/**
-	 * Sympho + Kart wordmark, the product half in brand-strong (design.md §6 Logo).
-	 * The lotus mark is drawn inline until the final PNG is added to /static.
+	 * SymphoKart logo lockup: lotus-cart mark + wordmark (design.md §6 Logo).
+	 *
+	 * By default it follows the theme: the dark-wordmark image on light pages,
+	 * the white-wordmark image in dark mode. Pages locked to light (storefront,
+	 * marketing) always get the dark wordmark. `light` forces the white-wordmark
+	 * variant for always-dark panels. `tagline` uses the lockup with
+	 * "Building Smart eCommerce Ecosystems" (marketing, large sizes only).
 	 */
-	let { size = 'md', subtitle }: { size?: 'sm' | 'md' | 'lg'; subtitle?: string } = $props();
+	let {
+		height = 40,
+		light = false,
+		tagline = false,
+		subtitle
+	}: { height?: number; light?: boolean; tagline?: boolean; subtitle?: string } = $props();
 
-	const dims = { sm: [28, 'text-base'], md: [32, 'text-lg'], lg: [40, 'text-2xl'] } as const;
-	const [mark, text] = $derived(dims[size]);
+	// Intrinsic sizes of the files in /static/brand.
+	const RATIO = { logo: 825 / 224, tagline: 1031 / 280 };
+
+	const width = $derived(Math.round(height * (tagline ? RATIO.tagline : RATIO.logo)));
+	const darkSrc = $derived(
+		tagline ? '/brand/symphokart-logo-tagline.png' : '/brand/symphokart-logo.png'
+	);
+	const imgClass = 'w-auto select-none';
 </script>
 
-<span class="inline-flex items-center gap-2.5">
-	<span
-		class="grid shrink-0 place-items-center rounded-lg border border-line bg-surface"
-		style="width: {mark}px; height: {mark}px"
-		aria-hidden="true"
-	>
-		<svg viewBox="0 0 24 24" width={mark * 0.62} height={mark * 0.62} fill="none">
-			<path
-				d="M12 4c1.9 2 2.9 4.2 2.9 6.6S13.9 15.2 12 17c-1.9-1.8-2.9-4-2.9-6.4S10.1 6 12 4Z"
-				class="fill-brand"
-			/>
-			<path
-				d="M4 9.5c2.6.2 4.7 1.1 6.2 2.8 1.2 1.4 1.8 3 1.8 4.7-2.6-.1-4.7-1-6.2-2.7C4.6 12.9 4 11.3 4 9.5Zm16 0c-2.6.2-4.7 1.1-6.2 2.8-1.2 1.4-1.8 3-1.8 4.7 2.6-.1 4.7-1 6.2-2.7 1.2-1.4 1.8-3 1.8-4.8Z"
-				class="fill-brand-deep"
-				opacity="0.75"
-			/>
-			<path d="M6 19.5h12" class="stroke-brand" stroke-width="1.6" stroke-linecap="round" />
-		</svg>
-	</span>
-	<span class="flex flex-col leading-none">
-		<span class="{text} font-bold tracking-tight text-ink">
-			Sympho<span class="text-brand-strong">Kart</span>
-		</span>
-		{#if subtitle}
-			<span class="mt-1 text-2xs font-medium text-ink-mute">{subtitle}</span>
-		{/if}
-	</span>
+<span class="inline-flex flex-col items-start gap-1">
+	{#if light || tagline}
+		<img
+			class="block {imgClass}"
+			src={light ? '/brand/symphokart-logo-light.png' : darkSrc}
+			alt="SymphoKart"
+			{width}
+			{height}
+			style:height="{height}px"
+			draggable="false"
+		/>
+	{:else}
+		<img
+			class="block dark:hidden {imgClass}"
+			src={darkSrc}
+			alt="SymphoKart"
+			{width}
+			{height}
+			style:height="{height}px"
+			draggable="false"
+		/>
+		<img
+			class="hidden dark:block {imgClass}"
+			src="/brand/symphokart-logo-light.png"
+			alt="SymphoKart"
+			{width}
+			{height}
+			style:height="{height}px"
+			draggable="false"
+		/>
+	{/if}
+	{#if subtitle}
+		<span class="text-2xs leading-none font-medium text-ink-mute">{subtitle}</span>
+	{/if}
 </span>

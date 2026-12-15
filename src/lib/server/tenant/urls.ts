@@ -22,6 +22,11 @@ export function platformUrl(current: URL, pathname = '/'): string {
 	return base(current, `${PLATFORM_SUBDOMAIN}.${root()}`) + pathname;
 }
 
+/** The marketing site (symphokart.com). */
+export function rootUrl(current: URL, pathname = '/'): string {
+	return base(current, root()) + pathname;
+}
+
 export function storeDisplayHost(slug: string): string {
 	return `${slug}.${root()}`;
 }

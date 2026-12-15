@@ -1,8 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/public';
-import { requirePlatformUser } from '$lib/server/guards';
+import { requirePlatformUser } from '$lib/server/identity/guards';
 import { isUniqueViolation } from '$lib/server/db';
-import { isSlugTaken, onboardMerchant } from '$lib/server/stores';
+import { isSlugTaken } from '$lib/server/tenant/stores';
+import { onboardMerchant } from '$lib/server/tenant/onboarding';
 import { slugProblem } from '$lib/tenant/host';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -59,6 +60,6 @@ export const actions: Actions = {
 			throw err;
 		}
 
-		redirect(303, `/stores/${result.storeId}?onboarded=${result.emailed ? 'sent' : 'unsent'}`);
+		redirect(303, `/stores/${result.storeId}?onboarded=${result.delivery}`);
 	}
 };

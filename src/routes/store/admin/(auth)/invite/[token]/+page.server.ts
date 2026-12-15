@@ -2,11 +2,11 @@ import { fail, redirect } from '@sveltejs/kit';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { merchantInvites, merchantUsers } from '$lib/server/db/schema';
-import { createMerchantSession, findOpenInvite } from '$lib/server/auth/merchant';
-import { setSessionCookie } from '$lib/server/auth/cookies';
-import { hashPassword, passwordProblem } from '$lib/server/auth/password';
-import { auditInsert } from '$lib/server/audit';
-import { requireStore } from '$lib/server/guards';
+import { createMerchantSession, findOpenInvite } from '$lib/server/identity/merchant';
+import { setSessionCookie } from '$lib/server/identity/cookies';
+import { hashPassword, passwordProblem } from '$lib/server/identity/password';
+import { auditInsert } from '$lib/server/platform-ops/audit';
+import { requireStore } from '$lib/server/identity/guards';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {

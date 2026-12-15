@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
-import { invalidatePlatformSession } from '$lib/server/auth/platform';
-import { clearSessionCookie, readSessionCookie } from '$lib/server/auth/cookies';
+import { invalidatePlatformSession } from '$lib/server/identity/platform';
+import { clearSessionCookie, readSessionCookie } from '$lib/server/identity/cookies';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ cookies, locals }) => {

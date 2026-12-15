@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { authenticateMerchant, createMerchantSession } from '$lib/server/auth/merchant';
-import { setSessionCookie } from '$lib/server/auth/cookies';
-import { audit } from '$lib/server/audit';
-import { requireStore, safeNext } from '$lib/server/guards';
+import { authenticateMerchant, createMerchantSession } from '$lib/server/identity/merchant';
+import { setSessionCookie } from '$lib/server/identity/cookies';
+import { audit } from '$lib/server/platform-ops/audit';
+import { requireStore, safeNext } from '$lib/server/identity/guards';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {

@@ -1,5 +1,5 @@
-import { listStores, storeCounts } from '$lib/server/stores';
-import { storeDisplayHost } from '$lib/server/urls';
+import { listStores, storeCounts } from '$lib/server/tenant/stores';
+import { storeDisplayHost } from '$lib/server/tenant/urls';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
