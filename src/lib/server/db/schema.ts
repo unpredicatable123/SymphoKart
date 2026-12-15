@@ -14,11 +14,14 @@
 import { sql } from 'drizzle-orm';
 import {
 	bigserial,
+	boolean,
+	check,
 	foreignKey,
 	index,
 	integer,
 	jsonb,
 	pgEnum,
+	smallint,
 	pgTable,
 	text,
 	timestamp,
@@ -262,6 +265,61 @@ export const merchantInvites = pgTable(
 // ---------------------------------------------------------------------------
 
 /**
+ * The plans merchants can buy, edited in Sympho Admin (Billing → Plans).
+ * Editing a plan changes only new payment requests: each subscription keeps
+ * its own copy of the name, length and price it was sold at. A plan that is
+ * no longer offered is retired (active = false), never deleted once used.
+ */
+export const plans = pgTable(
+	'plans',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		name: text('name').notNull(),
+		months: integer('months').notNull(),
+		/** Before GST, in paise. */
+		pricePaise: integer('price_paise').notNull(),
+		active: boolean('active').notNull().default(true),
+		createdAt: createdAt(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		unique('plans_name_key').on(t.name),
+		check('plans_months_check', sql`${t.months} between 1 and 36`),
+		check('plans_price_check', sql`${t.pricePaise} > 0`)
+	]
+);
+
+/**
+ * SymphoKart's own business details, printed on every invoice and used for
+ * the UPI QR code. A single row (id = 1).
+ */
+export const billingSettings = pgTable(
+	'billing_settings',
+	{
+		id: smallint('id').primaryKey().default(1),
+		legalName: text('legal_name').notNull().default(''),
+		gstin: text('gstin').notNull().default(''),
+		address: text('address').notNull().default(''),
+		city: text('city').notNull().default(''),
+		pincode: text('pincode').notNull().default(''),
+		/** GST state code, e.g. "29" for Karnataka. Decides CGST+SGST or IGST. */
+		stateCode: text('state_code').notNull().default(''),
+		sacCode: text('sac_code').notNull().default(''),
+		upiId: text('upi_id').notNull().default(''),
+		upiName: text('upi_name').notNull().default(''),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedByPlatformUserId: uuid('updated_by_platform_user_id').references(
+			() => platformUsers.id,
+			{ onDelete: 'set null' }
+		)
+	},
+	(t) => [check('billing_settings_single_row', sql`${t.id} = 1`)]
+);
+
+export type Plan = typeof plans.$inferSelect;
+export type BillingSettings = typeof billingSettings.$inferSelect;
+
+/**
  * awaiting_payment: payment requested, not yet confirmed
  * active:           paid; runs from starts_at to ends_at
  * expired:          the period ended (set by the renewal job, Phase 4)
@@ -283,6 +341,9 @@ export const subscriptions = pgTable(
 		storeId: uuid('store_id')
 			.notNull()
 			.references(() => stores.id, { onDelete: 'cascade' }),
+		/** The plan it was sold from; the columns below are its copy at that time. */
+		planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
+		planName: text('plan_name'),
 		months: integer('months').notNull(),
 		pricePaise: integer('price_paise').notNull(),
 		gstPaise: integer('gst_paise').notNull(),

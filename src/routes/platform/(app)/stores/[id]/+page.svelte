@@ -7,6 +7,7 @@
 	import StoreStatusBadge from '$lib/components/StoreStatusBadge.svelte';
 	import ActivityList from '$lib/components/ActivityList.svelte';
 	import TextField from '$lib/components/TextField.svelte';
+	import { formatPhone } from '$lib/phone';
 	import { formatDate, formatDateTime, formatINR, relativeTime } from '$lib/format';
 	import { inviteState } from '$lib/invite';
 
@@ -255,7 +256,7 @@
 									<td class="py-3 pr-3.5 pl-5 sm:pl-6">
 										<div class="font-semibold text-ink">{m.name}</div>
 										<div class="text-meta text-ink-mute">
-											{m.email}{#if m.phone}<span> · +91 {m.phone}</span>{/if}
+											{m.email}{#if m.phone}<span> · {formatPhone(m.phone)}</span>{/if}
 										</div>
 									</td>
 									<td class="px-3.5 py-3 capitalize">{m.role}</td>

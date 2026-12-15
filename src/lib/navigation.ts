@@ -92,8 +92,8 @@ export const platformNav: NavGroup[] = [
 				name: 'Plans',
 				href: '/billing/plans',
 				icon: 'sell',
-				hint: 'Set prices, trials and limits',
-				phase: 4
+				hint: 'Set plan lengths and prices',
+				phase: 0
 			},
 			{
 				name: 'Invoices',
@@ -101,6 +101,13 @@ export const platformNav: NavGroup[] = [
 				icon: 'receipt_long',
 				hint: 'Bill merchants every month',
 				phase: 4
+			},
+			{
+				name: 'Billing settings',
+				href: '/billing/settings',
+				icon: 'tune',
+				hint: 'GSTIN, address and UPI ID',
+				phase: 0
 			}
 		]
 	},

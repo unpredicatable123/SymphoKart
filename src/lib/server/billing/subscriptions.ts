@@ -8,6 +8,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { desc, eq } from 'drizzle-orm';
+import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { stores, subscriptions } from '$lib/server/db/schema';
@@ -15,7 +16,8 @@ import { audit } from '$lib/server/platform-ops/audit';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
 import { paymentRequestEmail } from '$lib/server/communication/templates';
 import { rootUrl } from '$lib/server/tenant/urls';
-import { findPlan, GST_RATE_PERCENT } from '$lib/plans';
+import { durationLabel, GST_RATE_PERCENT } from '$lib/plans';
+import { getBillingSettings } from './settings';
 
 // ---------------------------------------------------------------------------
 // UPI
@@ -23,14 +25,34 @@ import { findPlan, GST_RATE_PERCENT } from '$lib/plans';
 
 export class MissingUpiConfigError extends Error {
 	constructor() {
-		super('SYMPHOKART_UPI_ID is not set: cannot ask merchants for payment.');
+		super('No UPI ID in Billing settings: cannot ask merchants for payment.');
 	}
 }
 
-/** SymphoKart's UPI ID and payee name, from the environment. Not a secret. */
-export function upiConfig() {
-	const upiId = env.SYMPHOKART_UPI_ID?.trim();
-	return upiId ? { upiId, payeeName: env.SYMPHOKART_UPI_NAME?.trim() || 'SymphoKart' } : null;
+/**
+ * Demo UPI ID for local development when SYMPHOKART_UPI_ID is not set. The
+ * ".invalid" handle belongs to no bank, so a UPI app refuses to pay it and no
+ * money can reach a stranger by mistake. Never used in production.
+ */
+export const DEMO_UPI_ID = 'symphokart.demo@invalid';
+
+/**
+ * SymphoKart's UPI ID and payee name: from Billing settings, else the
+ * SYMPHOKART_UPI_ID / SYMPHOKART_UPI_NAME environment variables. Not secret.
+ * In `npm run dev` with neither, falls back to the demo ID (demo: true) so
+ * onboarding can be tried end to end.
+ */
+export async function upiConfig(): Promise<{
+	upiId: string;
+	payeeName: string;
+	demo: boolean;
+} | null> {
+	const settings = await getBillingSettings();
+	const payeeName =
+		settings.upiName || env.SYMPHOKART_UPI_NAME?.trim() || settings.legalName || 'SymphoKart';
+	const upiId = settings.upiId || env.SYMPHOKART_UPI_ID?.trim();
+	if (upiId) return { upiId, payeeName, demo: false };
+	return dev ? { upiId: DEMO_UPI_ID, payeeName, demo: true } : null;
 }
 
 /** e.g. "kaveri-silks" → "SK-KAVERISIL-7F3K". Random part so it cannot be guessed. */
@@ -84,6 +106,7 @@ export async function findSubscriptionByReference(reference: string) {
 	const [row] = await db
 		.select({
 			reference: subscriptions.paymentReference,
+			planName: subscriptions.planName,
 			months: subscriptions.months,
 			pricePaise: subscriptions.pricePaise,
 			gstPaise: subscriptions.gstPaise,
@@ -112,6 +135,7 @@ export async function emailPaymentRequest(args: {
 	ownerName: string;
 	ownerEmail: string;
 	subscription: {
+		planName: string | null;
 		months: number;
 		pricePaise: number;
 		gstPaise: number;
@@ -120,8 +144,7 @@ export async function emailPaymentRequest(args: {
 	};
 	current: URL;
 }): Promise<Delivery | 'failed'> {
-	const upi = upiConfig();
-	const plan = findPlan(args.subscription.months);
+	const upi = await upiConfig();
 	try {
 		if (!upi) throw new MissingUpiConfigError();
 		const payUrl = paymentPageUrl(args.current, args.subscription.paymentReference);
@@ -131,7 +154,7 @@ export async function emailPaymentRequest(args: {
 				to: args.ownerEmail,
 				name: args.ownerName,
 				storeName: args.storeName,
-				planLabel: plan?.label ?? `${args.subscription.months} months`,
+				planLabel: args.subscription.planName ?? durationLabel(args.subscription.months),
 				pricePaise: args.subscription.pricePaise,
 				gstPaise: args.subscription.gstPaise,
 				gstRatePercent: GST_RATE_PERCENT,

@@ -1,21 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { PLANS, addMonths, findPlan, planSaving, priceBreakdown } from './plans';
+import { addMonths, durationLabel, monthlyPaise, planSaving, priceBreakdown } from './plans';
+
+const PLANS = [
+	{ months: 1, pricePaise: 5_000_00 },
+	{ months: 3, pricePaise: 13_500_00 },
+	{ months: 6, pricePaise: 25_000_00 },
+	{ months: 12, pricePaise: 50_000_00 }
+];
 
 describe('plans', () => {
 	it('adds 18% GST on top', () => {
 		const totals = PLANS.map((p) => priceBreakdown(p));
 		expect(totals.map((t) => t.totalPaise)).toEqual([5_900_00, 15_930_00, 29_500_00, 59_000_00]);
-		expect(priceBreakdown(findPlan(3)!).gstPaise).toBe(2_430_00);
+		expect(priceBreakdown(PLANS[1]!).gstPaise).toBe(2_430_00);
 	});
 
-	it('works out the saving against monthly', () => {
-		expect(planSaving(findPlan(1)!)).toEqual({ paise: 0, percent: 0 });
-		expect(planSaving(findPlan(3)!)).toEqual({ paise: 1_500_00, percent: 10 });
-		expect(planSaving(findPlan(12)!).percent).toBe(17);
+	it('works out the saving against the monthly plan', () => {
+		expect(planSaving(PLANS[0]!, PLANS)).toEqual({ paise: 0, percent: 0 });
+		expect(planSaving(PLANS[1]!, PLANS)).toEqual({ paise: 1_500_00, percent: 10 });
+		expect(planSaving(PLANS[3]!, PLANS).percent).toBe(17);
 	});
 
-	it('only knows the four plans', () => {
-		expect(findPlan(2)).toBeNull();
+	it('shows no saving without a monthly plan, or when dearer', () => {
+		expect(planSaving(PLANS[1]!, PLANS.slice(1))).toEqual({ paise: 0, percent: 0 });
+		expect(planSaving({ months: 3, pricePaise: 20_000_00 }, PLANS).percent).toBe(0);
+	});
+
+	it('names durations and monthly prices', () => {
+		expect([1, 3, 12, 18, 24].map(durationLabel)).toEqual([
+			'1 month',
+			'3 months',
+			'1 year',
+			'18 months',
+			'2 years'
+		]);
+		expect(monthlyPaise(PLANS[3]!)).toBe(4_167_00);
 	});
 });
 

@@ -43,6 +43,8 @@ export async function onboardMerchant(input: OnboardInput, actorId: string, curr
 	const storeId = crypto.randomUUID();
 	const price = priceBreakdown(input.plan);
 	const subscription = {
+		planId: input.plan.id,
+		planName: input.plan.name,
 		months: input.plan.months,
 		...price,
 		paymentReference: newPaymentReference(input.slug)
@@ -77,6 +79,7 @@ export async function onboardMerchant(input: OnboardInput, actorId: string, curr
 			metadata: {
 				slug: input.slug,
 				ownerEmail: input.ownerEmail,
+				plan: input.plan.name,
 				months: input.plan.months,
 				totalPaise: price.totalPaise
 			}

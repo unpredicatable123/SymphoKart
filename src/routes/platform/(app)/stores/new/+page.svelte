@@ -9,7 +9,8 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import { slugify } from '$lib/tenant/host';
 	import { formatINR } from '$lib/format';
-	import { PLANS, planSaving, priceBreakdown } from '$lib/plans';
+	import { durationLabel, planSaving, priceBreakdown } from '$lib/plans';
+	import { COUNTRIES, DEFAULT_COUNTRY, findCountry } from '$lib/phone';
 
 	let { data, form } = $props();
 
@@ -20,6 +21,8 @@
 	// Follow the store name until the subdomain is edited by hand.
 	let slugTouched = $state(!!initial?.slug);
 	let plan = $state(initial?.plan ?? '');
+	let country = $state(initial?.ownerCountry ?? DEFAULT_COUNTRY);
+	const dial = $derived(findCountry(country)?.dial ?? '91');
 	let submitting = $state(false);
 
 	$effect(() => {
@@ -37,8 +40,15 @@
 
 	{#if !data.upiReady}
 		<Alert tone="warning">
-			<code>SYMPHOKART_UPI_ID</code> is not set on the server, so payment emails cannot be sent. Add SymphoKart's
-			UPI ID to the environment and restart the server.
+			SymphoKart’s UPI ID is not set, so payment emails cannot be sent. Add it in
+			<a href="/billing/settings" class="font-semibold underline">Billing settings</a>.
+		</Alert>
+	{:else if data.upiDemo}
+		<Alert tone="info">
+			Demo mode: payment QR codes use the made-up UPI ID <code>symphokart.demo@invalid</code>, so
+			nobody can actually pay them. Use “Mark as paid” with any 8+ character transaction ID to
+			continue. Add the real UPI ID in
+			<a href="/billing/settings" class="font-semibold underline">Billing settings</a> before going live.
 		</Alert>
 	{/if}
 	{#if form && 'message' in form && form.message}
@@ -125,11 +135,28 @@
 					inputmode="tel"
 					value={form?.values?.ownerPhone ?? ''}
 					autocomplete="off"
-					placeholder="98765 43210"
+					placeholder={country === 'IN' ? '98765 43210' : 'Number without the country code'}
 					required
 					error={form?.errors?.ownerPhone}
 				>
-					{#snippet prefix()}+91{/snippet}
+					{#snippet prefix()}
+						<!-- The visible code; the transparent select on top opens the full country list. -->
+						<span class="relative -mx-3 flex h-full items-center gap-1 px-3 text-ink-soft">
+							<span class="font-mono text-[11px] text-ink-mute">{country}</span>
+							+{dial}
+							<Icon name="expand_more" size={16} />
+							<select
+								name="ownerCountry"
+								bind:value={country}
+								aria-label="Country of the mobile number"
+								class="absolute inset-0 cursor-pointer opacity-0"
+							>
+								{#each COUNTRIES as c (c.code)}
+									<option value={c.code}>{c.name} (+{c.dial})</option>
+								{/each}
+							</select>
+						</span>
+					{/snippet}
 				</TextField>
 			</div>
 		</section>
@@ -144,27 +171,30 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="sr-only">Subscription plan</legend>
 				<div class="grid gap-3 sm:grid-cols-2">
-					{#each PLANS as p (p.months)}
+					{#each data.plans as p (p.id)}
 						{@const price = priceBreakdown(p)}
-						{@const saving = planSaving(p)}
+						{@const saving = planSaving(p, data.plans)}
 						<label
 							class="interactive flex cursor-pointer items-start gap-3 rounded-2xl border border-line-2 bg-surface p-4 hover:border-ink-faint has-[:checked]:border-brand has-[:checked]:bg-brand-soft/40"
 						>
 							<input
 								type="radio"
 								name="plan"
-								value={p.months}
+								value={p.id}
 								bind:group={plan}
 								required
 								class="mt-1 accent-brand"
 							/>
 							<span class="min-w-0 flex-1">
 								<span class="flex flex-wrap items-center gap-2">
-									<span class="text-ui font-semibold text-ink">{p.label}</span>
+									<span class="text-ui font-semibold text-ink">{p.name}</span>
 									{#if saving.percent > 0}
 										<Badge tone="success" dot={false}>Save {saving.percent}%</Badge>
 									{/if}
 								</span>
+								{#if p.name !== durationLabel(p.months)}
+									<span class="block text-xs text-ink-mute">{durationLabel(p.months)}</span>
+								{/if}
 								<span class="mt-1 block text-ui text-ink-soft tabular-nums">
 									{formatINR(p.pricePaise)} + GST {formatINR(price.gstPaise)}
 								</span>
@@ -177,6 +207,13 @@
 						</label>
 					{/each}
 				</div>
+				{#if !data.plans.length}
+					<p class="text-ui text-ink-mute">
+						No plan is on offer. <a href="/billing/plans" class="link-underline text-brand-strong">
+							Add one in Plans
+						</a>.
+					</p>
+				{/if}
 				{#if form?.errors?.plan}
 					<p class="text-xs text-danger-strong">{form.errors.plan}</p>
 				{/if}

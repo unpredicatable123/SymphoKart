@@ -8,7 +8,7 @@ import {
 	resendPayment
 } from '$lib/server/tenant/pending-store-actions';
 import { paymentPageUrl } from '$lib/server/billing/subscriptions';
-import { findPlan } from '$lib/plans';
+import { durationLabel } from '$lib/plans';
 import { listActivity } from '$lib/server/platform-ops/activity';
 import { storeDisplayHost, storeUrl } from '$lib/server/tenant/urls';
 import type { Actions, PageServerLoad } from './$types';
@@ -29,7 +29,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		storefrontUrl: storeUrl(url, detail.store.slug),
 		onboarded: url.searchParams.get('onboarded'),
 		planLabel: detail.subscription
-			? (findPlan(detail.subscription.months)?.label ?? `${detail.subscription.months} months`)
+			? (detail.subscription.planName ?? durationLabel(detail.subscription.months))
 			: null,
 		paymentPageUrl: detail.subscription
 			? paymentPageUrl(url, detail.subscription.paymentReference)

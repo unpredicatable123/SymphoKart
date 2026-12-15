@@ -13,7 +13,7 @@ const REFERENCE = /^SK-[A-Z0-9]{1,8}-[A-Z0-9]{4}$/;
 export const GET: RequestHandler = async ({ params }) => {
 	if (!REFERENCE.test(params.reference)) error(404, 'Not found');
 	const sub = await findSubscriptionByReference(params.reference);
-	const upi = upiConfig();
+	const upi = await upiConfig();
 	if (!sub || !upi || sub.status !== 'awaiting_payment') error(404, 'Not found');
 
 	const png = await QRCode.toBuffer(

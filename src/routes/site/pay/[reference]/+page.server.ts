@@ -5,7 +5,7 @@ import {
 	upiConfig,
 	upiPayUri
 } from '$lib/server/billing/subscriptions';
-import { findPlan } from '$lib/plans';
+import { durationLabel } from '$lib/plans';
 import type { PageServerLoad } from './$types';
 
 /** SK-KAVERISI-7F3K: the shape newPaymentReference makes. */
@@ -19,14 +19,14 @@ const REFERENCE = /^SK-[A-Z0-9]{1,8}-[A-Z0-9]{4}$/;
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
 	if (!REFERENCE.test(params.reference)) error(404, 'This payment link is not valid.');
 	const sub = await findSubscriptionByReference(params.reference);
-	const upi = upiConfig();
+	const upi = await upiConfig();
 	if (!sub || !upi) error(404, 'This payment link is not valid.');
 
 	setHeaders({ 'cache-control': 'private, no-store' });
 	const uri = upiPayUri({ ...upi, totalPaise: sub.totalPaise, reference: sub.reference });
 	return {
 		storeName: sub.storeName,
-		planLabel: findPlan(sub.months)?.label ?? `${sub.months} months`,
+		planLabel: sub.planName ?? durationLabel(sub.months),
 		pricePaise: sub.pricePaise,
 		gstPaise: sub.gstPaise,
 		totalPaise: sub.totalPaise,

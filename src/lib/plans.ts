@@ -1,37 +1,49 @@
 /**
- * SymphoKart subscription plans (what merchants pay SymphoKart).
- * Amounts are in paise. GST is added on top of the price (README product
- * decisions). Change prices here; every page and email reads from this list.
+ * SymphoKart subscription plans (what merchants pay SymphoKart). The plans
+ * themselves live in the database and are edited in Billing → Plans; this
+ * file holds the arithmetic every page and email shares. Amounts are in
+ * paise. GST is added on top of the price (README product decisions).
  */
 export const GST_RATE_PERCENT = 18;
 
-export type PlanMonths = 1 | 3 | 6 | 12;
+/** Longest plan the form accepts, in months. */
+export const MAX_PLAN_MONTHS = 36;
 
-export type Plan = { months: PlanMonths; label: string; pricePaise: number };
-
-export const PLANS: readonly Plan[] = [
-	{ months: 1, label: '1 month', pricePaise: 5_000_00 },
-	{ months: 3, label: '3 months', pricePaise: 13_500_00 },
-	{ months: 6, label: '6 months', pricePaise: 25_000_00 },
-	{ months: 12, label: '1 year', pricePaise: 50_000_00 }
-];
-
-export function findPlan(months: number): Plan | null {
-	return PLANS.find((p) => p.months === months) ?? null;
-}
+export type Plan = { id: string; name: string; months: number; pricePaise: number };
 
 export type PriceBreakdown = { pricePaise: number; gstPaise: number; totalPaise: number };
 
-export function priceBreakdown(plan: Plan): PriceBreakdown {
+export function priceBreakdown(plan: { pricePaise: number }): PriceBreakdown {
 	const gstPaise = Math.round((plan.pricePaise * GST_RATE_PERCENT) / 100);
 	return { pricePaise: plan.pricePaise, gstPaise, totalPaise: plan.pricePaise + gstPaise };
 }
 
-/** What the plan saves against paying month by month, before GST. */
-export function planSaving(plan: Plan): { paise: number; percent: number } {
-	const monthly = PLANS[0]!.pricePaise * plan.months;
+/** "1 month", "3 months", "1 year", "18 months", "2 years". */
+export function durationLabel(months: number): string {
+	if (months % 12 === 0) return months === 12 ? '1 year' : `${months / 12} years`;
+	return months === 1 ? '1 month' : `${months} months`;
+}
+
+/** Price per month, rounded to the rupee. */
+export function monthlyPaise(plan: { months: number; pricePaise: number }): number {
+	return Math.round(plan.pricePaise / plan.months / 100) * 100;
+}
+
+/**
+ * What the plan saves against paying month by month, before GST. Compared
+ * with the cheapest 1-month plan among `plans`; no saving without one.
+ */
+export function planSaving(
+	plan: { months: number; pricePaise: number },
+	plans: readonly { months: number; pricePaise: number }[]
+): { paise: number; percent: number } {
+	const monthlyPlans = plans.filter((p) => p.months === 1).map((p) => p.pricePaise);
+	if (!monthlyPlans.length || plan.months === 1) return { paise: 0, percent: 0 };
+	const monthly = Math.min(...monthlyPlans) * plan.months;
 	const paise = monthly - plan.pricePaise;
-	return { paise, percent: paise > 0 ? Math.round((paise / monthly) * 100) : 0 };
+	return paise > 0
+		? { paise, percent: Math.round((paise / monthly) * 100) }
+		: { paise: 0, percent: 0 };
 }
 
 /**
