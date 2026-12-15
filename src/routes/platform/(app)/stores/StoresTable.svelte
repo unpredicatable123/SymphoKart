@@ -11,7 +11,7 @@
 		slug: string;
 		name: string;
 		host: string;
-		status: 'setup' | 'live' | 'suspended';
+		status: 'setup' | 'live' | 'suspended' | 'awaiting_payment';
 		createdAt: Date;
 		ownerName: string | null;
 		ownerEmail: string | null;
@@ -21,8 +21,9 @@
 	};
 
 	/**
-	 * Stores with their invite state. Rows whose owner has not accepted get
-	 * "Resend link" and "Delete"; the page must offer the resendInvite and
+	 * Stores with their invite state. Unpaid stores get "Resend payment email"
+	 * and "Delete"; rows whose owner has not accepted get "Resend link" and
+	 * "Delete". The page must offer the resendPayment, resendInvite and
 	 * deleteStore actions (see pending-store-actions.ts).
 	 */
 	let { stores, now }: { stores: Row[]; now: number } = $props();
@@ -60,7 +61,8 @@
 			</thead>
 			<tbody class="divide-y divide-line">
 				{#each stores as s (s.id)}
-					{@const invite = inviteState(s.ownerStatus, s.inviteExpiresAt, now)}
+					{@const unpaid = s.status === 'awaiting_payment'}
+					{@const invite = unpaid ? 'none' : inviteState(s.ownerStatus, s.inviteExpiresAt, now)}
 					<tr class="group relative text-ui text-ink-soft hover:bg-surface-2">
 						<td class="px-3.5 py-3">
 							<a href="/stores/{s.id}" class="font-semibold text-ink after:absolute after:inset-0">
@@ -74,7 +76,9 @@
 						</td>
 						<td class="px-3.5 py-3"><StoreStatusBadge status={s.status} /></td>
 						<td class="px-3.5 py-3">
-							{#if invite === 'accepted'}
+							{#if unpaid}
+								<Badge tone="neutral">After payment</Badge>
+							{:else if invite === 'accepted'}
 								<Badge tone="success">Accepted</Badge>
 							{:else if invite === 'active'}
 								<Badge tone="warning">Pending (active)</Badge>
@@ -89,7 +93,7 @@
 							{s.lastLoginAt ? relativeTime(s.lastLoginAt, now) : 'Never'}
 						</td>
 						<td class="px-3.5 py-3 text-right">
-							{#if invite === 'active' || invite === 'inactive'}
+							{#if unpaid || invite === 'active' || invite === 'inactive'}
 								<!-- relative z-10: above the row-wide link -->
 								<div class="relative z-10 flex items-center justify-end gap-1.5">
 									{#if confirmDelete === s.id}
@@ -108,6 +112,29 @@
 												Yes, delete
 											</Button>
 										</form>
+									{:else if unpaid}
+										<form method="POST" action="?/resendPayment" use:enhance={track(`pay-${s.id}`)}>
+											<input type="hidden" name="storeId" value={s.id} />
+											<Button
+												type="submit"
+												size="sm"
+												variant="secondary"
+												icon="qr_code_2"
+												loading={busy === `pay-${s.id}`}
+											>
+												Resend payment email
+											</Button>
+										</form>
+										<Button
+											size="sm"
+											variant="destructive"
+											icon="delete"
+											aria-label="Delete {s.name}"
+											title="Delete this unpaid store"
+											onclick={() => (confirmDelete = s.id)}
+										>
+											Delete
+										</Button>
 									{:else}
 										<form method="POST" action="?/resendInvite" use:enhance={track(`re-${s.id}`)}>
 											<input type="hidden" name="storeId" value={s.id} />

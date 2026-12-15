@@ -2,9 +2,16 @@
  * Sympho Admin dashboard: invite health, growth and the "Needs attention"
  * alerts. Store-level metadata only, never a store's own data (core rule 5).
  */
-import { and, count, desc, eq, gt, gte, inArray, isNull, max, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, isNull, max, ne, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { auditLog, merchantInvites, merchantUsers, stores } from '$lib/server/db/schema';
+import {
+	auditLog,
+	merchantInvites,
+	merchantUsers,
+	stores,
+	subscriptions
+} from '$lib/server/db/schema';
+import { formatINR } from '$lib/format';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -24,7 +31,7 @@ export type DashboardAlert = {
 	storeId: string | null;
 	storeName: string | null;
 	text: string;
-	action: 'resend' | 'open' | 'activity';
+	action: 'resend' | 'open' | 'activity' | 'payment';
 };
 
 // ---------------------------------------------------------------------------
@@ -97,7 +104,14 @@ async function openOwnerInvites() {
 				isNull(merchantInvites.revokedAt)
 			)
 		)
-		.where(and(eq(merchantUsers.role, 'owner'), eq(merchantUsers.status, 'invited')))
+		.where(
+			and(
+				eq(merchantUsers.role, 'owner'),
+				eq(merchantUsers.status, 'invited'),
+				// Unpaid stores have no invite yet by design; they get their own alert.
+				ne(stores.status, 'awaiting_payment')
+			)
+		)
 		.groupBy(stores.id, stores.name);
 }
 
@@ -112,6 +126,7 @@ async function failedInviteEmails(storeIds: string[]) {
 				inArray(auditLog.storeId, storeIds),
 				inArray(auditLog.action, [
 					'store.onboarded',
+					'store.invite_sent',
 					'store.invite_resent',
 					'store.invite_email_failed'
 				])
@@ -123,6 +138,49 @@ async function failedInviteEmails(storeIds: string[]) {
 	return new Set(
 		[...latest].filter(([, a]) => a === 'store.invite_email_failed').map(([id]) => id)
 	);
+}
+
+/** Stores waiting for their first payment, and whether the latest payment email failed. */
+async function awaitingPayment() {
+	const rows = await db
+		.select({
+			storeId: stores.id,
+			storeName: stores.name,
+			since: subscriptions.createdAt,
+			totalPaise: subscriptions.totalPaise
+		})
+		.from(stores)
+		.innerJoin(
+			subscriptions,
+			and(eq(subscriptions.storeId, stores.id), eq(subscriptions.status, 'awaiting_payment'))
+		)
+		.where(eq(stores.status, 'awaiting_payment'))
+		.orderBy(subscriptions.createdAt);
+	if (!rows.length) return [];
+
+	const events = await db
+		.select({ storeId: auditLog.storeId, action: auditLog.action })
+		.from(auditLog)
+		.where(
+			and(
+				inArray(
+					auditLog.storeId,
+					rows.map((r) => r.storeId)
+				),
+				inArray(auditLog.action, [
+					'store.onboarded',
+					'store.payment_email_resent',
+					'store.payment_email_failed'
+				])
+			)
+		)
+		.orderBy(desc(auditLog.id));
+	const latest = new Map<string, string>();
+	for (const e of events) if (e.storeId && !latest.has(e.storeId)) latest.set(e.storeId, e.action);
+	return rows.map((r) => ({
+		...r,
+		emailFailed: latest.get(r.storeId) === 'store.payment_email_failed'
+	}));
 }
 
 /** Setup stores whose owner joined long ago but nobody from the store signed in lately. */
@@ -182,10 +240,11 @@ function timeLeft(ms: number) {
 }
 
 export async function dashboardHealth(now: number) {
-	const [invites, stuck, failedSignIns] = await Promise.all([
+	const [invites, stuck, failedSignIns, unpaid] = await Promise.all([
 		openOwnerInvites(),
 		stuckStores(now),
-		failedSignInsLastDay(now)
+		failedSignInsLastDay(now),
+		awaitingPayment()
 	]);
 	const failedEmails = await failedInviteEmails(invites.map((i) => i.storeId));
 
@@ -235,6 +294,30 @@ export async function dashboardHealth(now: number) {
 		}
 	}
 
+	for (const u of unpaid) {
+		alerts.push(
+			u.emailFailed
+				? {
+						key: `payemail-${u.storeId}`,
+						tone: 'danger',
+						icon: 'unsubscribe',
+						storeId: u.storeId,
+						storeName: u.storeName,
+						text: 'The payment email could not be sent.',
+						action: 'payment'
+					}
+				: {
+						key: `unpaid-${u.storeId}`,
+						tone: 'warning',
+						icon: 'payments',
+						storeId: u.storeId,
+						storeName: u.storeName,
+						text: `Waiting for payment of ${formatINR(u.totalPaise)} for ${plural(days(now - new Date(u.since).getTime()), 'day')}. Confirm it once it arrives.`,
+						action: 'payment'
+					}
+		);
+	}
+
 	for (const s of stuck) {
 		const since = s.lastLoginAt ? new Date(s.lastLoginAt).getTime() : null;
 		alerts.push({
@@ -265,5 +348,5 @@ export async function dashboardHealth(now: number) {
 
 	// Most urgent first: red before amber.
 	alerts.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'danger' ? -1 : 1));
-	return { invites: { pending, expired }, alerts };
+	return { invites: { pending, expired }, awaitingPayment: unpaid.length, alerts };
 }

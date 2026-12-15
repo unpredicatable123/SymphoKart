@@ -4,16 +4,25 @@ import { requirePlatformUser } from '$lib/server/identity/guards';
 import { isUniqueViolation } from '$lib/server/db';
 import { isSlugTaken } from '$lib/server/tenant/stores';
 import { onboardMerchant } from '$lib/server/tenant/onboarding';
+import { upiConfig } from '$lib/server/billing/subscriptions';
 import { slugProblem } from '$lib/tenant/host';
+import { findPlan } from '$lib/plans';
 import type { Actions, PageServerLoad } from './$types';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-type Field = 'storeName' | 'slug' | 'ownerName' | 'ownerEmail';
+/** Indian mobile: 10 digits starting 6–9, with an optional +91 / 0 in front. */
+function normalisePhone(raw: string): string | null {
+	const digits = raw.replace(/[\s()-]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, '');
+	return /^[6-9]\d{9}$/.test(digits) ? digits : null;
+}
+
+type Field = 'storeName' | 'slug' | 'ownerName' | 'ownerEmail' | 'ownerPhone' | 'plan';
 type Errors = Partial<Record<Field, string>>;
 
 export const load: PageServerLoad = () => ({
-	rootDomain: env.PUBLIC_ROOT_DOMAIN || 'localhost'
+	rootDomain: env.PUBLIC_ROOT_DOMAIN || 'localhost',
+	upiReady: !!upiConfig()
 });
 
 export const actions: Actions = {
@@ -29,7 +38,9 @@ export const actions: Actions = {
 			ownerName: String(form.get('ownerName') ?? '').trim(),
 			ownerEmail: String(form.get('ownerEmail') ?? '')
 				.trim()
-				.toLowerCase()
+				.toLowerCase(),
+			ownerPhone: String(form.get('ownerPhone') ?? '').trim(),
+			plan: String(form.get('plan') ?? '')
 		};
 
 		const errors: Errors = {};
@@ -39,16 +50,27 @@ export const actions: Actions = {
 		if (slugIssue) errors.slug = slugIssue;
 		if (values.ownerName.length < 2) errors.ownerName = 'Enter the owner’s name.';
 		if (!EMAIL.test(values.ownerEmail)) errors.ownerEmail = 'Enter a valid email address.';
+		const phone = normalisePhone(values.ownerPhone);
+		if (!phone) errors.ownerPhone = 'Enter a 10-digit Indian mobile number.';
+		const plan = findPlan(Number(values.plan));
+		if (!plan) errors.plan = 'Choose a subscription plan.';
 
 		if (!errors.slug && (await isSlugTaken(values.slug))) {
 			errors.slug = 'Another store already uses this address.';
 		}
 
-		if (Object.keys(errors).length) return fail(400, { values, errors });
+		if (Object.keys(errors).length || !plan || !phone) return fail(400, { values, errors });
+		if (!upiConfig()) {
+			return fail(500, {
+				values,
+				errors: {} as Errors,
+				message: 'SYMPHOKART_UPI_ID is not set on the server, so no payment can be requested.'
+			});
+		}
 
 		let result;
 		try {
-			result = await onboardMerchant(values, user.id, url);
+			result = await onboardMerchant({ ...values, ownerPhone: phone, plan }, user.id, url);
 		} catch (err) {
 			// A race on the unique slug is the one failure worth explaining.
 			if (isUniqueViolation(err, 'stores_slug_key')) {

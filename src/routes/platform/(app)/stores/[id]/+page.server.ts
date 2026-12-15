@@ -1,7 +1,14 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requirePlatformUser } from '$lib/server/identity/guards';
 import { getStoreForPlatform, setStoreStatus } from '$lib/server/tenant/stores';
-import { deleteStore, resendLink } from '$lib/server/tenant/pending-store-actions';
+import {
+	deleteStore,
+	markPaid,
+	resendLink,
+	resendPayment
+} from '$lib/server/tenant/pending-store-actions';
+import { paymentPageUrl } from '$lib/server/billing/subscriptions';
+import { findPlan } from '$lib/plans';
 import { listActivity } from '$lib/server/platform-ops/activity';
 import { storeDisplayHost, storeUrl } from '$lib/server/tenant/urls';
 import type { Actions, PageServerLoad } from './$types';
@@ -21,12 +28,20 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		host: storeDisplayHost(detail.store.slug),
 		storefrontUrl: storeUrl(url, detail.store.slug),
 		onboarded: url.searchParams.get('onboarded'),
+		planLabel: detail.subscription
+			? (findPlan(detail.subscription.months)?.label ?? `${detail.subscription.months} months`)
+			: null,
+		paymentPageUrl: detail.subscription
+			? paymentPageUrl(url, detail.subscription.paymentReference)
+			: null,
 		activity: activity.entries
 	};
 };
 
 export const actions: Actions = {
 	resendInvite: (event) => resendLink(event, event.params.id),
+	resendPayment: (event) => resendPayment(event, event.params.id),
+	markPaid: (event) => markPaid(event, event.params.id),
 
 	deleteStore: async (event) => {
 		const result = await deleteStore(event, event.params.id);

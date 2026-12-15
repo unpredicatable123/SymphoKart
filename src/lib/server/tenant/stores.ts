@@ -10,6 +10,7 @@ import { and, count, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { merchantInvites, merchantUsers, stores } from '$lib/server/db/schema';
 import { auditInsert } from '$lib/server/platform-ops/audit';
+import { latestSubscription } from '$lib/server/billing/subscriptions';
 
 export async function isSlugTaken(slug: string): Promise<boolean> {
 	const [row] = await db
@@ -50,6 +51,7 @@ export async function storeCounts() {
 		setup: by.setup ?? 0,
 		live: by.live ?? 0,
 		suspended: by.suspended ?? 0,
+		awaitingPayment: by.awaiting_payment ?? 0,
 		pendingInvites: pending?.n ?? 0
 	};
 }
@@ -117,6 +119,7 @@ export async function getStoreForPlatform(storeId: string) {
 			id: merchantUsers.id,
 			name: merchantUsers.name,
 			email: merchantUsers.email,
+			phone: merchantUsers.phone,
 			role: merchantUsers.role,
 			status: merchantUsers.status,
 			createdAt: merchantUsers.createdAt,
@@ -137,7 +140,8 @@ export async function getStoreForPlatform(storeId: string) {
 		.orderBy(desc(merchantInvites.createdAt))
 		.limit(1);
 
-	return { store, team, latestInvite: invite ?? null };
+	const subscription = await latestSubscription(storeId);
+	return { store, team, latestInvite: invite ?? null, subscription };
 }
 
 export async function setStoreStatus(

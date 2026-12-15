@@ -145,11 +145,18 @@ export const platformAuthAttempts = pgTable(
 // ---------------------------------------------------------------------------
 
 /**
- * setup:     onboarded, merchant setting up (Phase 1); storefront shows "coming soon"
- * live:      published (Phase 2)
- * suspended: switched off by the platform team
+ * awaiting_payment: onboarded, waiting for the first subscription payment;
+ *                   the owner's invite is sent once it is confirmed
+ * setup:            paid, merchant setting up (Phase 1); storefront shows "coming soon"
+ * live:             published (Phase 2)
+ * suspended:        offline because the subscription ended (only ever automatic)
  */
-export const storeStatus = pgEnum('store_status', ['setup', 'live', 'suspended']);
+export const storeStatus = pgEnum('store_status', [
+	'setup',
+	'live',
+	'suspended',
+	'awaiting_payment'
+]);
 
 export const stores = pgTable(
 	'stores',
@@ -185,6 +192,8 @@ export const merchantUsers = pgTable(
 			.references(() => stores.id, { onDelete: 'cascade' }),
 		email: text('email').notNull(),
 		name: text('name').notNull(),
+		/** Mobile number, digits only (e.g. 9876543210). */
+		phone: text('phone'),
 		/** Null until the invite is accepted and a password chosen. */
 		passwordHash: text('password_hash'),
 		role: merchantRole('role').notNull().default('owner'),
@@ -249,6 +258,62 @@ export const merchantInvites = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Billing: SymphoKart's own subscriptions (what merchants pay SymphoKart)
+// ---------------------------------------------------------------------------
+
+/**
+ * awaiting_payment: payment requested, not yet confirmed
+ * active:           paid; runs from starts_at to ends_at
+ * expired:          the period ended (set by the renewal job, Phase 4)
+ */
+export const subscriptionStatus = pgEnum('subscription_status', [
+	'awaiting_payment',
+	'active',
+	'expired'
+]);
+
+/**
+ * One row per paid period. Amounts in paise; GST is added on top of the
+ * price. Paid by UPI to SymphoKart's own account and confirmed by the team.
+ */
+export const subscriptions = pgTable(
+	'subscriptions',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id')
+			.notNull()
+			.references(() => stores.id, { onDelete: 'cascade' }),
+		months: integer('months').notNull(),
+		pricePaise: integer('price_paise').notNull(),
+		gstPaise: integer('gst_paise').notNull(),
+		totalPaise: integer('total_paise').notNull(),
+		status: subscriptionStatus('status').notNull().default('awaiting_payment'),
+		/** Shown on the payment email and put in the UPI note, e.g. SK-KAVERI-7F3K. */
+		paymentReference: text('payment_reference').notNull(),
+		/** The UPI transaction ID (UTR) the team entered when confirming. */
+		upiTransactionId: text('upi_transaction_id'),
+		paidAt: timestamp('paid_at', { withTimezone: true }),
+		startsAt: timestamp('starts_at', { withTimezone: true }),
+		endsAt: timestamp('ends_at', { withTimezone: true }),
+		confirmedByPlatformUserId: uuid('confirmed_by_platform_user_id').references(
+			() => platformUsers.id,
+			{ onDelete: 'set null' }
+		),
+		createdByPlatformUserId: uuid('created_by_platform_user_id').references(
+			() => platformUsers.id,
+			{ onDelete: 'set null' }
+		),
+		createdAt: createdAt()
+	},
+	(t) => [
+		unique('subscriptions_payment_reference_key').on(t.paymentReference),
+		// One UPI transaction can confirm only one subscription.
+		unique('subscriptions_upi_transaction_id_key').on(t.upiTransactionId),
+		index('subscriptions_store_idx').on(t.storeId, t.createdAt)
+	]
+);
+
+// ---------------------------------------------------------------------------
 // Audit log
 // ---------------------------------------------------------------------------
 
@@ -278,3 +343,5 @@ export const auditLog = pgTable(
 export type PlatformUser = typeof platformUsers.$inferSelect;
 export type Store = typeof stores.$inferSelect;
 export type MerchantUser = typeof merchantUsers.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type StoreStatus = (typeof storeStatus.enumValues)[number];

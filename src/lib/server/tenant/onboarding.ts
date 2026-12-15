@@ -1,55 +1,72 @@
 /**
- * Merchant onboarding (Sympho Admin): create a store, its owner account and
- * an invite, and email the invite. The Phase 4 website signup form feeds into
- * the same flow.
+ * Merchant onboarding (Sympho Admin):
+ *
+ *   1. onboardMerchant: create the store ("awaiting payment"), its owner
+ *      account and a subscription for the chosen plan, then email the owner
+ *      the payment request (UPI QR). No invite yet.
+ *   2. confirmPayment: the team has seen the money arrive. The subscription
+ *      starts today, the store moves to "setup", and the owner's invite
+ *      link is emailed.
+ *
+ * The Phase 4 website signup form feeds into the same flow.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { merchantInvites, merchantUsers, stores } from '$lib/server/db/schema';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { db, isUniqueViolation } from '$lib/server/db';
+import { merchantInvites, merchantUsers, stores, subscriptions } from '$lib/server/db/schema';
 import { audit, auditInsert } from '$lib/server/platform-ops/audit';
 import { DAY_MS, generateToken, hashToken, INVITE_TTL_MS } from '$lib/server/identity/tokens';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
 import { merchantInviteEmail } from '$lib/server/communication/templates';
 import { rootUrl, storeUrl } from '$lib/server/tenant/urls';
+import {
+	emailPaymentRequest,
+	latestSubscription,
+	newPaymentReference
+} from '$lib/server/billing/subscriptions';
+import { addMonths, priceBreakdown, type Plan } from '$lib/plans';
 
 export type OnboardInput = {
 	storeName: string;
 	slug: string;
 	ownerName: string;
 	ownerEmail: string;
+	ownerPhone: string;
+	plan: Plan;
 };
 
 /**
- * Creates the store, its owner account and an invite in one transaction,
- * then emails the invite. If the email fails the store still exists and the
- * invite can be re-sent from the store page.
+ * Creates the store, owner and subscription in one transaction, then emails
+ * the payment request. If the email fails the store still exists and the
+ * request can be re-sent from the store page.
  */
 export async function onboardMerchant(input: OnboardInput, actorId: string, current: URL) {
 	const storeId = crypto.randomUUID();
-	const merchantUserId = crypto.randomUUID();
-	const token = generateToken();
-	const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+	const price = priceBreakdown(input.plan);
+	const subscription = {
+		months: input.plan.months,
+		...price,
+		paymentReference: newPaymentReference(input.slug)
+	};
 
 	await db.batch([
 		db.insert(stores).values({
 			id: storeId,
 			slug: input.slug,
 			name: input.storeName,
+			status: 'awaiting_payment',
 			createdByPlatformUserId: actorId
 		}),
 		db.insert(merchantUsers).values({
-			id: merchantUserId,
 			storeId,
 			email: input.ownerEmail,
 			name: input.ownerName,
+			phone: input.ownerPhone,
 			role: 'owner',
 			status: 'invited'
 		}),
-		db.insert(merchantInvites).values({
+		db.insert(subscriptions).values({
 			storeId,
-			merchantUserId,
-			tokenHash: hashToken(token),
-			expiresAt,
+			...subscription,
 			createdByPlatformUserId: actorId
 		}),
 		auditInsert({
@@ -57,37 +74,166 @@ export async function onboardMerchant(input: OnboardInput, actorId: string, curr
 			actorType: 'platform',
 			actorId,
 			action: 'store.onboarded',
-			metadata: { slug: input.slug, ownerEmail: input.ownerEmail }
+			metadata: {
+				slug: input.slug,
+				ownerEmail: input.ownerEmail,
+				months: input.plan.months,
+				totalPaise: price.totalPaise
+			}
 		})
 	]);
 
-	const delivery = await emailInvite({ ...input, storeId, token, current });
+	const delivery = await emailPaymentRequest({
+		storeId,
+		storeName: input.storeName,
+		ownerName: input.ownerName,
+		ownerEmail: input.ownerEmail,
+		subscription,
+		current
+	});
 	return { storeId, delivery };
 }
 
-/** Revokes any open invite for the store's pending owner and sends a fresh one. */
-export async function resendOwnerInvite(storeId: string, actorId: string, current: URL) {
+/** The store's owner, for emails. */
+async function ownerOf(storeId: string) {
 	const [row] = await db
 		.select({
 			slug: stores.slug,
 			storeName: stores.name,
+			storeStatus: stores.status,
 			merchantUserId: merchantUsers.id,
 			ownerName: merchantUsers.name,
-			ownerEmail: merchantUsers.email
+			ownerEmail: merchantUsers.email,
+			ownerStatus: merchantUsers.status
 		})
 		.from(stores)
 		.innerJoin(
 			merchantUsers,
-			and(
-				eq(merchantUsers.storeId, stores.id),
-				eq(merchantUsers.role, 'owner'),
-				eq(merchantUsers.status, 'invited')
-			)
+			and(eq(merchantUsers.storeId, stores.id), eq(merchantUsers.role, 'owner'))
 		)
 		.where(eq(stores.id, storeId))
 		.limit(1);
+	return row ?? null;
+}
 
-	if (!row) return { ok: false as const, reason: 'The owner has already accepted the invite.' };
+// ---------------------------------------------------------------------------
+// Payment
+// ---------------------------------------------------------------------------
+
+/** Sends the payment request again (same amount and reference). */
+export async function resendPaymentRequest(storeId: string, actorId: string, current: URL) {
+	const [owner, sub] = await Promise.all([ownerOf(storeId), latestSubscription(storeId)]);
+	if (!owner || owner.storeStatus !== 'awaiting_payment' || sub?.status !== 'awaiting_payment') {
+		return { ok: false as const, reason: 'This store is not waiting for a payment.' };
+	}
+	await audit({ storeId, actorType: 'platform', actorId, action: 'store.payment_email_resent' });
+	const delivery = await emailPaymentRequest({
+		storeId,
+		storeName: owner.storeName,
+		ownerName: owner.ownerName,
+		ownerEmail: owner.ownerEmail,
+		subscription: sub,
+		current
+	});
+	return { ok: true as const, delivery };
+}
+
+/**
+ * The team saw the payment arrive. Starts the subscription today, moves the
+ * store to "setup" and emails the owner's invite link.
+ */
+export async function confirmPayment(
+	storeId: string,
+	upiTransactionId: string,
+	actorId: string,
+	current: URL
+) {
+	const now = new Date();
+	let claimed;
+	try {
+		// Claim first: only one request can move it out of awaiting_payment.
+		claimed = await db
+			.update(subscriptions)
+			.set({
+				status: 'active',
+				upiTransactionId,
+				paidAt: now,
+				startsAt: now,
+				confirmedByPlatformUserId: actorId
+			})
+			.where(and(eq(subscriptions.storeId, storeId), eq(subscriptions.status, 'awaiting_payment')))
+			.returning({
+				id: subscriptions.id,
+				months: subscriptions.months,
+				totalPaise: subscriptions.totalPaise
+			});
+	} catch (err) {
+		if (isUniqueViolation(err, 'subscriptions_upi_transaction_id_key')) {
+			return {
+				ok: false as const,
+				reason: 'This UPI transaction ID was already used to confirm another payment.'
+			};
+		}
+		throw err;
+	}
+	const [sub] = claimed;
+	if (!sub) return { ok: false as const, reason: 'There is no payment waiting for this store.' };
+
+	// The subscription runs from the day the payment is confirmed.
+	const endsAt = addMonths(now, sub.months);
+	await db.batch([
+		db.update(subscriptions).set({ endsAt }).where(eq(subscriptions.id, sub.id)),
+		db
+			.update(stores)
+			.set({ status: 'setup', updatedAt: now })
+			.where(and(eq(stores.id, storeId), eq(stores.status, 'awaiting_payment'))),
+		auditInsert({
+			storeId,
+			actorType: 'platform',
+			actorId,
+			action: 'subscription.paid',
+			metadata: {
+				months: sub.months,
+				totalPaise: sub.totalPaise,
+				upiTransactionId,
+				endsAt: endsAt.toISOString()
+			}
+		})
+	]);
+
+	const invite = await sendOwnerInvite(storeId, actorId, current, 'store.invite_sent');
+	return {
+		ok: true as const,
+		endsAt,
+		inviteDelivery: invite.ok ? invite.delivery : ('failed' as const)
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Invites
+// ---------------------------------------------------------------------------
+
+/** Revokes any open invite for the store's pending owner and sends a fresh one. */
+export async function resendOwnerInvite(storeId: string, actorId: string, current: URL) {
+	return sendOwnerInvite(storeId, actorId, current, 'store.invite_resent');
+}
+
+async function sendOwnerInvite(
+	storeId: string,
+	actorId: string,
+	current: URL,
+	action: 'store.invite_sent' | 'store.invite_resent'
+) {
+	const row = await ownerOf(storeId);
+	if (!row || row.ownerStatus !== 'invited') {
+		return { ok: false as const, reason: 'The owner has already accepted the invite.' };
+	}
+	if (row.storeStatus === 'awaiting_payment') {
+		return {
+			ok: false as const,
+			reason: 'The invite is sent once the payment is confirmed. Resend the payment email instead.'
+		};
+	}
 
 	const token = generateToken();
 	await db.batch([
@@ -109,7 +255,7 @@ export async function resendOwnerInvite(storeId: string, actorId: string, curren
 			expiresAt: new Date(Date.now() + INVITE_TTL_MS),
 			createdByPlatformUserId: actorId
 		}),
-		auditInsert({ storeId, actorType: 'platform', actorId, action: 'store.invite_resent' })
+		auditInsert({ storeId, actorType: 'platform', actorId, action })
 	]);
 
 	const delivery = await emailInvite({ ...row, storeId, token, current });
@@ -117,9 +263,9 @@ export async function resendOwnerInvite(storeId: string, actorId: string, curren
 }
 
 /**
- * Deletes a store whose owner never accepted the invite: the store, the
- * owner's account and the invites go together. Nothing else can exist yet,
- * so no merchant data is lost. Refused once anyone from the store has joined.
+ * Deletes a store whose owner never accepted the invite (or that was never
+ * paid for): the store, owner account, invites and unpaid subscription go
+ * together. Refused once anyone from the store has joined.
  */
 export async function deletePendingStore(storeId: string, actorId: string) {
 	const [deleted] = await db
@@ -127,7 +273,7 @@ export async function deletePendingStore(storeId: string, actorId: string) {
 		.where(
 			and(
 				eq(stores.id, storeId),
-				eq(stores.status, 'setup'),
+				inArray(stores.status, ['setup', 'awaiting_payment']),
 				sql`not exists (select 1 from ${merchantUsers} where ${merchantUsers.storeId} = ${stores.id} and ${merchantUsers.status} <> 'invited')`
 			)
 		)

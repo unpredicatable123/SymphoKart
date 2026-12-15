@@ -5,6 +5,7 @@
  */
 import type { Email } from './email';
 import { escapeHtml as e } from './html';
+import { formatINR } from '$lib/format';
 import {
 	button,
 	details,
@@ -14,6 +15,7 @@ import {
 	note,
 	paragraph,
 	steps,
+	C,
 	type Brand
 } from './layout';
 
@@ -171,5 +173,105 @@ export function platformPasswordResetEmail(i: PlatformPasswordResetInput): Email
 		html,
 		text,
 		tag: 'platform_password_reset'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Subscription payment request: sent when Sympho Admin onboards a merchant
+// ---------------------------------------------------------------------------
+
+export type PaymentRequestInput = Brand & {
+	to: string;
+	name: string;
+	storeName: string;
+	planLabel: string;
+	pricePaise: number;
+	gstPaise: number;
+	gstRatePercent: number;
+	totalPaise: number;
+	upiId: string;
+	payeeName: string;
+	reference: string;
+	/** Page with the QR and a "Pay with a UPI app" button. */
+	payUrl: string;
+	/** PNG of the UPI QR code. */
+	qrUrl: string;
+};
+
+/**
+ * The one email that carries a remote image: the QR has to be scannable.
+ * If the image is blocked, the payment page and the typed-out UPI ID and
+ * reference still work.
+ */
+export function paymentRequestEmail(i: PaymentRequestInput): Email {
+	const firstName = firstNameOf(i.name);
+	const total = formatINR(i.totalPaise);
+
+	const qr = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px"><tr><td align="center">
+<img src="${e(i.qrUrl)}" width="220" height="220" alt="UPI QR code to pay ${e(total)} to ${e(i.payeeName)}" style="display:block;width:220px;height:220px;border:1px solid ${C.line};border-radius:12px;padding:10px;background:#ffffff">
+<p style="margin:10px 0 0;font-size:13px;color:${C.inkMute}">Scan with GPay, PhonePe, Paytm or any UPI app</p>
+</td></tr></table>`;
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `Pay ${total} to start your SymphoKart subscription for ${i.storeName}.`,
+		heading: 'Complete your subscription payment',
+		footerReason:
+			'You are receiving this because the SymphoKart team is setting up a store for you. If this was not expected, ignore this email and do not pay.',
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`Your SymphoKart store <strong style="color:${C.ink}">${e(i.storeName)}</strong> is reserved. Pay the subscription below and we will email you a link to set up your store.`
+			),
+			details([
+				{ label: 'Plan', value: i.planLabel },
+				{ label: 'Price', value: formatINR(i.pricePaise) },
+				{ label: `GST (${i.gstRatePercent}%)`, value: formatINR(i.gstPaise) },
+				{ label: 'Total to pay', value: total }
+			]),
+			qr,
+			button(i.payUrl, 'Open payment page'),
+			details([
+				{ label: 'UPI ID', value: i.upiId, mono: true },
+				{ label: 'Pay to', value: i.payeeName },
+				{ label: 'Reference', value: i.reference, mono: true }
+			]),
+			note(
+				`Pay exactly <strong>${e(total)}</strong> and keep the reference <strong>${e(i.reference)}</strong> in the payment note, so we can match your payment. Your subscription starts the day we confirm it, and the setup link follows by email.`
+			),
+			divider(),
+			linkFallback(i.payUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`Your SymphoKart store ${i.storeName} is reserved. Pay the subscription below and we will email you a link to set up your store.`,
+		'',
+		`Plan:          ${i.planLabel}`,
+		`Price:         ${formatINR(i.pricePaise)}`,
+		`GST (${i.gstRatePercent}%):     ${formatINR(i.gstPaise)}`,
+		`Total to pay:  ${total}`,
+		'',
+		`UPI ID:        ${i.upiId}`,
+		`Pay to:        ${i.payeeName}`,
+		`Reference:     ${i.reference}`,
+		'',
+		'Scan the QR code on the payment page:',
+		i.payUrl,
+		'',
+		`Pay exactly ${total} and keep the reference ${i.reference} in the payment note.`,
+		'Your subscription starts the day we confirm the payment, and the setup link follows by email.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `Complete your SymphoKart subscription for ${i.storeName}`,
+		html,
+		text,
+		tag: 'subscription_payment_request'
 	};
 }

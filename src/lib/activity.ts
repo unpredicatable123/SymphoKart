@@ -3,7 +3,17 @@
  * code writes a new action, so the Activity page never shows a raw key.
  */
 const LABELS: Record<string, { text: string; icon: string }> = {
-	'store.onboarded': { text: 'Onboarded the store', icon: 'add_business' },
+	'store.onboarded': {
+		text: 'Onboarded the store and emailed the payment request',
+		icon: 'add_business'
+	},
+	'store.payment_email_resent': { text: 'Re-sent the payment email', icon: 'qr_code_2' },
+	'store.payment_email_failed': {
+		text: 'The payment email could not be sent',
+		icon: 'unsubscribe'
+	},
+	'subscription.paid': { text: 'Confirmed the subscription payment', icon: 'payments' },
+	'store.invite_sent': { text: 'Sent the owner their invite link', icon: 'forward_to_inbox' },
 	'store.invite_resent': { text: 'Re-sent the invite link', icon: 'forward_to_inbox' },
 	'store.invite_email_failed': { text: 'The invite email could not be sent', icon: 'unsubscribe' },
 	'store.deleted': { text: 'Deleted the store before the owner joined', icon: 'delete' },

@@ -15,6 +15,13 @@
       "when": 1797327529056,
       "tag": "0001_platform_sign_in_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797332440215,
+      "tag": "0002_subscriptions_upi_payment",
+      "breakpoints": true
     }
   ]
 }

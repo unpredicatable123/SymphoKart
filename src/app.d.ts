@@ -12,7 +12,7 @@ declare global {
 				id: string;
 				slug: string;
 				name: string;
-				status: 'setup' | 'live' | 'suspended';
+				status: 'setup' | 'live' | 'suspended' | 'awaiting_payment';
 			} | null;
 			/** Signed-in Sympho Admin user (admin.* host only). */
 			platformUser: PlatformSessionUser | null;

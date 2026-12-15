@@ -90,6 +90,10 @@
 									Resend link
 								</Button>
 							</form>
+						{:else if a.action === 'payment' && a.storeId}
+							<Button href="/stores/{a.storeId}" size="sm" variant="secondary" icon="payments">
+								Record payment
+							</Button>
 						{:else if a.action === 'open' && a.storeId}
 							<Button href="/stores/{a.storeId}" size="sm" variant="secondary">Open store</Button>
 						{:else if a.action === 'activity'}
@@ -102,15 +106,19 @@
 	{:else if data.counts.total}
 		<p class="flex items-center gap-2 text-ui text-ink-mute">
 			<Icon name="check_circle" size={18} class="text-brand-strong" />
-			All clear: no invites or stores need attention.
+			All clear: no payments, invites or stores need attention.
 		</p>
 	{/if}
 
-	<section
-		class="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
-		aria-label="Key figures"
-	>
+	<section class="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Key figures">
 		<StatTile label="Stores" value={data.counts.total} icon="storefront" hint={growthHint} />
+		<StatTile
+			label="Awaiting payment"
+			value={data.counts.awaitingPayment}
+			icon="qr_code_2"
+			tone={data.counts.awaitingPayment ? 'var(--color-warning)' : 'var(--color-ink-mute)'}
+			hint="Payment email sent; invite goes out once paid"
+		/>
 		<StatTile
 			label="Setting up"
 			value={data.counts.setup}
