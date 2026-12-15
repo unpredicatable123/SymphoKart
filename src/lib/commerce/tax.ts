@@ -9,6 +9,9 @@
  * - A seller not registered for GST charges no GST.
  * - The delivery charge follows the principal supply, so it is taxed at the
  *   highest rate among the items (CGST Act s.8, composite supply).
+ * - A discount (Phase 5 offers) is taken off a line's price before GST is
+ *   worked out, so tax is charged on the discounted value (CGST Act
+ *   s.15(3)(a): a discount shown on the invoice is not part of the value).
  */
 
 export type TaxLineInput = {
@@ -18,16 +21,22 @@ export type TaxLineInput = {
 };
 
 export type TaxLine = {
-	/** What the customer pays for the line. */
+	/** What the customer pays for the line, after any discount. */
 	totalPaise: number;
+	/** How much less the customer pays for the line because of a discount. */
+	discountPaise: number;
 	taxablePaise: number;
 	taxPaise: number;
 };
 
 export type OrderTotals = {
 	lines: TaxLine[];
-	/** Sum of line totals, before delivery. */
+	/** Sum of line totals before discount and delivery. */
 	subtotalPaise: number;
+	/** Taken off the items by an offer; total = subtotal − discount + delivery. */
+	discountPaise: number;
+	/** Delivery charge an offer waived (free delivery), for showing the saving. */
+	shippingWaivedPaise: number;
 	/** Delivery charge as paid by the customer. */
 	shippingPaise: number;
 	shippingTaxablePaise: number;
@@ -74,6 +83,13 @@ export function splitTax(
 	return { totalPaise: amountPaise + taxPaise, taxablePaise: amountPaise, taxPaise };
 }
 
+export type Discount = {
+	/** Paise off each line's price (unit price × quantity), in the same order as the items. */
+	lines?: number[];
+	/** The offer makes delivery free. */
+	freeShipping?: boolean;
+};
+
 /** Delivery charge before tax-inclusion is applied: flat fee, or free over a threshold. */
 export function shippingFee(
 	subtotalPaise: number,
@@ -88,18 +104,30 @@ export function shippingFee(
 export function computeTotals(
 	items: TaxLineInput[],
 	ctx: TaxContext,
-	shipping: { feePaise: number; freeOverPaise: number | null }
+	shipping: { feePaise: number; freeOverPaise: number | null },
+	discount: Discount = {}
 ): OrderTotals {
 	const charge = ctx.gstRegistered;
 	const inclusive = ctx.pricesIncludeGst || !charge;
 
-	const lines = items.map((i) =>
-		splitTax(i.unitPricePaise * i.quantity, charge ? i.gstRateBp : 0, inclusive)
-	);
-	const subtotalPaise = lines.reduce((s, l) => s + l.totalPaise, 0);
+	const lines: TaxLine[] = items.map((i, n) => {
+		const rate = charge ? i.gstRateBp : 0;
+		const price = i.unitPricePaise * i.quantity;
+		const off = Math.min(price, Math.max(0, Math.floor(discount.lines?.[n] ?? 0)));
+		const gross = splitTax(price, rate, inclusive);
+		const net = off ? splitTax(price - off, rate, inclusive) : gross;
+		return { ...net, discountPaise: gross.totalPaise - net.totalPaise };
+	});
+	const discountPaise = lines.reduce((s, l) => s + l.discountPaise, 0);
+	const subtotalPaise = lines.reduce((s, l) => s + l.totalPaise, 0) + discountPaise;
 
-	// The threshold compares with what the customer sees as the item total.
-	const fee = shippingFee(subtotalPaise, shipping.feePaise, shipping.freeOverPaise);
+	// The free-delivery threshold compares with what the customer pays for the items.
+	const charged = shippingFee(
+		subtotalPaise - discountPaise,
+		shipping.feePaise,
+		shipping.freeOverPaise
+	);
+	const fee = discount.freeShipping ? 0 : charged;
 	const shippingRateBp = charge ? Math.max(0, ...items.map((i) => i.gstRateBp)) : 0;
 	const ship = splitTax(fee, shippingRateBp, inclusive);
 
@@ -120,6 +148,10 @@ export function computeTotals(
 	return {
 		lines,
 		subtotalPaise,
+		discountPaise,
+		shippingWaivedPaise: discount.freeShipping
+			? splitTax(charged, shippingRateBp, inclusive).totalPaise
+			: 0,
 		shippingPaise: ship.totalPaise,
 		shippingTaxablePaise: ship.taxablePaise,
 		shippingTaxPaise: ship.taxPaise,
@@ -128,7 +160,7 @@ export function computeTotals(
 		cgstPaise,
 		sgstPaise,
 		igstPaise,
-		totalPaise: subtotalPaise + ship.totalPaise,
+		totalPaise: subtotalPaise - discountPaise + ship.totalPaise,
 		interState
 	};
 }

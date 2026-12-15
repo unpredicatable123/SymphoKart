@@ -174,7 +174,9 @@
 									<p class="text-xs text-ink-mute">{item.refundedQuantity} refunded</p>
 								{/if}
 							</div>
-							<p class="text-ink tabular-nums">{formatINR(item.totalPaise)}</p>
+							<p class="text-ink tabular-nums">
+								{formatINR(item.totalPaise + item.discountPaise)}
+							</p>
 						</li>
 					{/each}
 				</ul>
@@ -184,6 +186,7 @@
 						gstRegistered={o.gstRegistered}
 						pricesIncludeGst={o.pricesIncludeGst}
 						totalLabel={o.paidAt ? 'Total paid' : 'Total'}
+						discountLabel={o.offerCode ?? o.offerLabel}
 					/>
 					{#if o.refundedPaise}
 						<div class="mt-2 flex justify-between border-t border-line pt-2 text-sm">

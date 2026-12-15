@@ -43,6 +43,12 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'review.shown': { text: 'Showed a hidden review again', icon: 'visibility' },
 	'review.replied': { text: 'Replied to a review', icon: 'reply' },
 	'review.reply_removed': { text: 'Removed a reply to a review', icon: 'speaker_notes_off' },
+	// Offers (Phase 5)
+	'offer.created': { text: 'Created an offer', icon: 'sell' },
+	'offer.updated': { text: 'Changed an offer', icon: 'sell' },
+	'offer.enabled': { text: 'Switched an offer on', icon: 'toggle_on' },
+	'offer.disabled': { text: 'Switched an offer off', icon: 'toggle_off' },
+	'offer.deleted': { text: 'Deleted an offer', icon: 'delete' },
 	'order.paid': { text: 'Order paid', icon: 'receipt_long' },
 	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' },
 	'order.packed': { text: 'Packed an order', icon: 'inventory_2' },

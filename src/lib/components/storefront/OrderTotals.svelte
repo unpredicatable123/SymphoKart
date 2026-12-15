@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { formatINR } from '$lib/format';
 
-	/** Subtotal, delivery, GST split and total: the same block on cart, checkout and order pages. */
+	/** Subtotal, discount, delivery, GST split and total: the same block on cart, checkout and order pages. */
 	let {
 		totals,
 		gstRegistered,
 		pricesIncludeGst,
 		addressKnown = true,
-		totalLabel = 'Total'
+		totalLabel = 'Total',
+		discountLabel = null
 	}: {
 		totals: {
 			subtotalPaise: number;
+			discountPaise?: number;
+			shippingWaivedPaise?: number;
 			shippingPaise: number;
 			cgstPaise: number;
 			sgstPaise: number;
@@ -22,6 +25,8 @@
 		/** Before an address is chosen the CGST/SGST vs IGST split is not known yet. */
 		addressKnown?: boolean;
 		totalLabel?: string;
+		/** The offer's name, shown with the discount. */
+		discountLabel?: string | null;
 	} = $props();
 
 	const tax = $derived(totals.cgstPaise + totals.sgstPaise + totals.igstPaise);
@@ -32,10 +37,20 @@
 		<dt class="text-ink-mute">Subtotal</dt>
 		<dd class="text-ink tabular-nums">{formatINR(totals.subtotalPaise)}</dd>
 	</div>
+	{#if totals.discountPaise}
+		<div class="flex justify-between gap-4">
+			<dt class="text-ink-mute">Discount{discountLabel ? ` (${discountLabel})` : ''}</dt>
+			<dd class="font-medium text-brand-strong tabular-nums">
+				−{formatINR(totals.discountPaise)}
+			</dd>
+		</div>
+	{/if}
 	<div class="flex justify-between gap-4">
 		<dt class="text-ink-mute">Delivery</dt>
 		<dd class="text-ink tabular-nums">
-			{totals.shippingPaise ? formatINR(totals.shippingPaise) : 'Free'}
+			{#if totals.shippingWaivedPaise}<s class="mr-1 text-ink-mute">
+					{formatINR(totals.shippingWaivedPaise)}
+				</s>{/if}{totals.shippingPaise ? formatINR(totals.shippingPaise) : 'Free'}
 		</dd>
 	</div>
 	{#if gstRegistered && tax > 0}

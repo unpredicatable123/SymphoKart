@@ -5,6 +5,7 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import OrderTotals from '$lib/components/storefront/OrderTotals.svelte';
+	import CouponBox from '$lib/components/storefront/CouponBox.svelte';
 	import { formatINR } from '$lib/format';
 
 	let { data, form } = $props();
@@ -32,6 +33,7 @@
 		<div class="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem]">
 			<ul class="divide-y divide-line rounded-2xl border border-line bg-surface shadow-sm">
 				{#each data.lines as line (line.variantId)}
+					{@const t = data.totals.lines[data.lines.indexOf(line)]}
 					<li class="flex gap-4 p-4 sm:p-5">
 						<a
 							href="/products/{line.productSlug}"
@@ -59,7 +61,7 @@
 										</p>{/if}
 								</div>
 								<p class="text-sm font-semibold text-ink tabular-nums">
-									{formatINR(data.totals.lines[data.lines.indexOf(line)]?.totalPaise ?? 0)}
+									{formatINR((t?.totalPaise ?? 0) + (t?.discountPaise ?? 0))}
 								</p>
 							</div>
 							<p class="text-xs text-ink-mute tabular-nums">
@@ -109,13 +111,25 @@
 				class="h-fit rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24"
 			>
 				<h2 class="mb-4 font-semibold text-ink">Order summary</h2>
+				<div class="mb-4">
+					<CouponBox
+						couponCode={data.couponCode}
+						offer={data.offer}
+						codeNote={data.codeNote}
+						savingPaise={data.savingPaise}
+						error={form && 'couponError' in form ? form.couponError : null}
+					/>
+				</div>
 				<OrderTotals
 					totals={data.totals}
 					gstRegistered={data.settings.gstRegistered}
 					pricesIncludeGst={data.settings.pricesIncludeGst}
 					addressKnown={false}
+					discountLabel={data.offer?.name ?? null}
 				/>
-				{#if form?.error}<div class="mt-3"><Alert tone="danger">{form.error}</Alert></div>{/if}
+				{#if form && 'error' in form && form.error}<div class="mt-3">
+						<Alert tone="danger">{form.error}</Alert>
+					</div>{/if}
 				<div class="mt-5">
 					{#if blocked}
 						<Button size="lg" block disabled>Fix your cart to continue</Button>

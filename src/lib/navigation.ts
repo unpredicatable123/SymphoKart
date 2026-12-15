@@ -252,7 +252,8 @@ export const merchantNav: NavGroup[] = [
 				href: '/admin/offers',
 				icon: 'sell',
 				hint: 'Run discounts and coupons',
-				phase: 5
+				phase: 5,
+				ready: true
 			}
 		]
 	},

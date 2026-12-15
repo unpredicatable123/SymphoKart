@@ -1,7 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { requireStore } from '$lib/server/identity/guards';
 import { clearCart } from '$lib/server/commerce/cart';
-import { confirmCheckoutPayment, orderPath, placeOrder, quote } from '$lib/server/commerce/orders';
+import {
+	confirmCheckoutPayment,
+	orderPath,
+	placeOrder,
+	publicOffer,
+	quote
+} from '$lib/server/commerce/orders';
+import { applyCoupon, removeCoupon } from '$lib/server/offers/coupon';
 import { checkoutKey } from '$lib/server/payment/razorpay';
 import { listAddresses, rememberAddress } from '$lib/server/commerce/addresses';
 import { readCheckoutForm } from '$lib/commerce/checkout-input';
@@ -12,8 +19,8 @@ export const load: PageServerLoad = async ({ locals, cookies, setHeaders }) => {
 	const store = requireStore(locals);
 	setHeaders({ 'cache-control': 'private, no-store' });
 	const c = locals.customerUser;
-	const [{ lines, totals, profile }, gateway, addresses] = await Promise.all([
-		quote(store.id, cookies, null),
+	const [{ lines, totals, profile, ...priced }, gateway, addresses] = await Promise.all([
+		quote(store.id, cookies, null, c?.email ?? null),
 		checkoutKey(store.id),
 		c ? listAddresses(store.id, c.id) : []
 	]);
@@ -31,6 +38,11 @@ export const load: PageServerLoad = async ({ locals, cookies, setHeaders }) => {
 			gstRateBp: l.gstRateBp
 		})),
 		totals,
+		offer: publicOffer(priced.offer),
+		discount: priced.discount,
+		savingPaise: priced.savingPaise,
+		codeNote: priced.codeNote,
+		couponCode: priced.couponCode,
 		sellerStateCode: profile?.stateCode ?? '',
 		canPay: !!gateway && !!profile?.completedAt,
 		testMode: gateway?.mode === 'test',
@@ -50,21 +62,34 @@ export const actions: Actions = {
 		const { values, errors, ok } = readCheckoutForm(form);
 		if (!ok) return fail(400, { values, errors, error: null as string | null });
 
-		const result = await placeOrder(store.id, store.name, cookies, {
-			email: values.email,
-			customerGstin: values.gstin || null,
-			customerUserId: locals.customerUser?.id ?? null,
-			address: {
-				name: values.name,
-				phone: values.phone,
-				line1: values.line1,
-				line2: values.line2,
-				city: values.city,
-				stateCode: values.stateCode,
-				pincode: values.pincode
-			}
-		});
-		if (!result.ok) return fail(400, { values, errors: {}, error: result.error });
+		const expectedOfferId = String(form.get('offerId') ?? '') || null;
+		const result = await placeOrder(
+			store.id,
+			store.name,
+			cookies,
+			{
+				email: values.email,
+				customerGstin: values.gstin || null,
+				customerUserId: locals.customerUser?.id ?? null,
+				address: {
+					name: values.name,
+					phone: values.phone,
+					line1: values.line1,
+					line2: values.line2,
+					city: values.city,
+					stateCode: values.stateCode,
+					pincode: values.pincode
+				}
+			},
+			expectedOfferId
+		);
+		if (!result.ok)
+			return fail(400, {
+				values,
+				errors: {},
+				error: result.error,
+				repriced: result.repriced ?? null
+			});
 
 		// A signed-in customer's address book learns the address, unless they said not to.
 		if (locals.customerUser && form.get('saveAddress') === 'on') {
@@ -91,6 +116,10 @@ export const actions: Actions = {
 			}
 		};
 	},
+
+	coupon: async ({ locals, request, cookies }) =>
+		applyCoupon(requireStore(locals).id, cookies, await request.formData()),
+	removeCoupon: async ({ locals, cookies }) => removeCoupon(requireStore(locals).id, cookies),
 
 	/** Razorpay Checkout's success handler posts here. */
 	confirm: async ({ locals, request, cookies, url }) => {

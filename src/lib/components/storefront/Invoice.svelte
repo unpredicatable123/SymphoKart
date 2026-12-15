@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { formatDate, formatINR } from '$lib/format';
-	import { splitGst } from '$lib/commerce/tax';
+	import { splitGst, splitTax } from '$lib/commerce/tax';
 	import { rupeesInWords } from '$lib/commerce/words';
 	import { formatGstRate, stateName, taxCodeKind } from '$lib/tenant/gst';
 	import type { OrderAddress, OrderSeller } from '$lib/server/db/schema-store';
@@ -24,6 +24,10 @@
 			customerGstin: string | null;
 			placeOfSupply: string;
 			gstRegistered: boolean;
+			pricesIncludeGst: boolean;
+			discountPaise: number;
+			offerCode: string | null;
+			offerLabel: string | null;
 			shippingPaise: number;
 			taxablePaise: number;
 			cgstPaise: number;
@@ -41,6 +45,7 @@
 			quantity: number;
 			unitPricePaise: number;
 			totalPaise: number;
+			discountPaise: number;
 			taxablePaise: number;
 			taxPaise: number;
 		}[];
@@ -51,7 +56,17 @@
 	const inter = $derived(
 		order.igstPaise > 0 || (gst && order.placeOfSupply !== order.seller.stateCode)
 	);
-	const rows = $derived(items.map((i) => ({ ...i, ...splitGst(i.taxPaise, inter) })));
+	const discounted = $derived(items.some((i) => i.discountPaise > 0));
+	const rows = $derived(
+		items.map((i) => {
+			// The line's value before the discount: on a GST invoice, before tax.
+			const value = gst
+				? splitTax(i.unitPricePaise * i.quantity, i.gstRateBp, order.pricesIncludeGst).taxablePaise
+				: i.unitPricePaise * i.quantity;
+			const off = gst ? value - i.taxablePaise : i.discountPaise;
+			return { ...i, ...splitGst(i.taxPaise, inter), value, off };
+		})
+	);
 
 	// Delivery is taxed with the goods; its tax is whatever the items do not account for.
 	const shippingTax = $derived(
@@ -135,7 +150,12 @@
 					<th class="py-2 pr-2">Item</th>
 					{#if gst}<th class="py-2 pr-2">HSN/SAC</th>{/if}
 					<th class="py-2 pr-2 text-right">Qty</th>
-					<th class="py-2 pr-2 text-right">{gst ? 'Taxable value' : 'Rate'}</th>
+					{#if !gst}<th class="py-2 pr-2 text-right">Rate</th>{/if}
+					{#if discounted}
+						<th class="py-2 pr-2 text-right">Value</th>
+						<th class="py-2 pr-2 text-right">Discount</th>
+					{/if}
+					{#if gst}<th class="py-2 pr-2 text-right">Taxable value</th>{/if}
 					{#if gst}
 						{#if inter}
 							<th class="py-2 pr-2 text-right">IGST</th>
@@ -163,9 +183,18 @@
 							</td>
 						{/if}
 						<td class="py-2.5 pr-2 text-right tabular-nums">{r.quantity}</td>
-						<td class="py-2.5 pr-2 text-right tabular-nums">
-							{gst ? formatINR(r.taxablePaise) : formatINR(r.unitPricePaise)}
-						</td>
+						{#if !gst}
+							<td class="py-2.5 pr-2 text-right tabular-nums">{formatINR(r.unitPricePaise)}</td>
+						{/if}
+						{#if discounted}
+							<td class="py-2.5 pr-2 text-right tabular-nums">{formatINR(r.value)}</td>
+							<td class="py-2.5 pr-2 text-right tabular-nums">
+								{r.off ? `−${formatINR(r.off)}` : '—'}
+							</td>
+						{/if}
+						{#if gst}
+							<td class="py-2.5 pr-2 text-right tabular-nums">{formatINR(r.taxablePaise)}</td>
+						{/if}
 						{#if gst}
 							{#if inter}
 								<td class="py-2.5 pr-2 text-right tabular-nums">
@@ -197,9 +226,15 @@
 								996812 <span class="text-ink-mute">SAC</span>
 							</td>{/if}
 						<td class="py-2.5 pr-2"></td>
-						<td class="py-2.5 pr-2 text-right tabular-nums">
-							{formatINR(gst ? shipping.taxablePaise : order.shippingPaise)}
-						</td>
+						{#if !gst}
+							<td class="py-2.5 pr-2 text-right tabular-nums">{formatINR(order.shippingPaise)}</td>
+						{/if}
+						{#if discounted}<td class="py-2.5 pr-2"></td><td class="py-2.5 pr-2"></td>{/if}
+						{#if gst}
+							<td class="py-2.5 pr-2 text-right tabular-nums">
+								{formatINR(shipping.taxablePaise)}
+							</td>
+						{/if}
 						{#if gst}
 							{#if inter}
 								<td class="py-2.5 pr-2 text-right tabular-nums">
@@ -237,6 +272,17 @@
 			{rupeesInWords(order.totalPaise)}
 		</p>
 		<dl class="w-full max-w-xs space-y-1">
+			{#if order.discountPaise && !gst}
+				<!-- Line amounts are already after the discount: this row only says how much. -->
+				<div class="flex justify-between">
+					<dt class="text-ink-mute">
+						Includes discount{order.offerCode || order.offerLabel
+							? ` (${order.offerCode ?? order.offerLabel})`
+							: ''}
+					</dt>
+					<dd class="tabular-nums">{formatINR(order.discountPaise)}</dd>
+				</div>
+			{/if}
 			{#if gst}
 				<div class="flex justify-between">
 					<dt class="text-ink-mute">Taxable value</dt>
@@ -269,6 +315,8 @@
 
 	<footer class="mt-8 border-t border-line pt-4 text-[11.5px] text-ink-mute">
 		{#if gst}Tax is not payable on reverse charge basis.
+		{/if}{#if gst && order.discountPaise}The discount is given on this invoice and GST is charged on
+			the value after it.
 		{/if}This is a computer-generated invoice and needs no signature.
 		{#if order.paidAt}Paid online through Razorpay.{/if}
 	</footer>

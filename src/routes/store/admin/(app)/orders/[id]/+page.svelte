@@ -128,7 +128,14 @@
 											<p class="text-xs text-ink-mute">{i.refundedQuantity} refunded</p>
 										{/if}
 									</td>
-									<td class="num px-5 py-3 text-ink sm:px-6">{formatINR(i.totalPaise)}</td>
+									<td class="num px-5 py-3 text-ink sm:px-6">
+										{formatINR(i.totalPaise + i.discountPaise)}
+										{#if i.discountPaise}
+											<p class="text-xs text-ink-mute">
+												{formatINR(i.totalPaise)} after offer
+											</p>
+										{/if}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -139,6 +146,7 @@
 						totals={o}
 						gstRegistered={o.gstRegistered}
 						pricesIncludeGst={o.pricesIncludeGst}
+						discountLabel={o.offerCode ?? o.offerLabel}
 					/>
 					{#if o.refundedPaise}
 						<dl class="mt-2 space-y-1 border-t border-line pt-2 text-ui">

@@ -311,6 +311,8 @@ export const carts = pgTable(
 		id: uuid('id').primaryKey().defaultRandom(),
 		storeId: storeId(),
 		tokenHash: text('token_hash').notNull(),
+		/** A coupon code the shopper entered (Phase 5), checked again every time the cart is priced. */
+		couponCode: text('coupon_code'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -400,7 +402,14 @@ export const orders = pgTable(
 		placeOfSupply: text('place_of_supply').notNull(),
 		gstRegistered: boolean('gst_registered').notNull(),
 		pricesIncludeGst: boolean('prices_include_gst').notNull(),
+		/** Items before any discount. total = subtotal − discount + shipping. */
 		subtotalPaise: integer('subtotal_paise').notNull(),
+		/** Taken off the items by an offer (Phase 5), GST included. */
+		discountPaise: integer('discount_paise').notNull().default(0),
+		/** The offer used, as it was when the order was placed. Not a foreign key: offers can be deleted. */
+		offerId: uuid('offer_id'),
+		offerCode: text('offer_code'),
+		offerLabel: text('offer_label'),
 		shippingPaise: integer('shipping_paise').notNull(),
 		taxablePaise: integer('taxable_paise').notNull(),
 		cgstPaise: integer('cgst_paise').notNull(),
@@ -444,7 +453,9 @@ export const orders = pgTable(
 			foreignColumns: [customerUsers.storeId, customerUsers.id]
 		}),
 		index('orders_store_created_idx').on(t.storeId, t.createdAt),
-		index('orders_store_customer_idx').on(t.storeId, t.customerUserId)
+		index('orders_store_customer_idx').on(t.storeId, t.customerUserId),
+		// Counting how often an offer was used.
+		index('orders_store_offer_idx').on(t.storeId, t.offerId)
 	]
 );
 
@@ -465,8 +476,10 @@ export const orderItems = pgTable(
 		gstRateBp: integer('gst_rate_bp').notNull(),
 		unitPricePaise: integer('unit_price_paise').notNull(),
 		quantity: integer('quantity').notNull(),
-		/** What the customer pays for this line. */
+		/** What the customer pays for this line, after any discount. */
 		totalPaise: integer('total_paise').notNull(),
+		/** How much an offer took off this line (Phase 5), GST included. */
+		discountPaise: integer('discount_paise').notNull().default(0),
 		taxablePaise: integer('taxable_paise').notNull(),
 		taxPaise: integer('tax_paise').notNull(),
 		/** Units refunded so far (cancellations, returns). Never above the quantity. */
@@ -810,6 +823,65 @@ export const productReviews = pgTable(
 	]
 );
 
+/**
+ * Offers and coupons (Phase 5). With a code, a shopper enters it in the cart;
+ * without one, it applies by itself. One offer per order: the best saving.
+ * Product and category lists are plain arrays checked against the store's
+ * own catalog when a cart is priced.
+ */
+export const offerKind = pgEnum('offer_kind', ['percent', 'amount', 'free_shipping']);
+export const offerScope = pgEnum('offer_scope', ['all', 'products', 'categories']);
+
+export const offers = pgTable(
+	'offers',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** Shown to shoppers, e.g. "Diwali sale". */
+		name: text('name').notNull(),
+		/** Upper case; null for an automatic offer. */
+		code: text('code'),
+		kind: offerKind('kind').notNull(),
+		percentBp: integer('percent_bp'),
+		amountPaise: integer('amount_paise'),
+		maxDiscountPaise: integer('max_discount_paise'),
+		minSubtotalPaise: integer('min_subtotal_paise').notNull().default(0),
+		appliesTo: offerScope('applies_to').notNull().default('all'),
+		productIds: uuid('product_ids')
+			.array()
+			.notNull()
+			.default(sql`'{}'::uuid[]`),
+		categoryIds: uuid('category_ids')
+			.array()
+			.notNull()
+			.default(sql`'{}'::uuid[]`),
+		startsAt: timestamp('starts_at', { withTimezone: true }),
+		endsAt: timestamp('ends_at', { withTimezone: true }),
+		/** Paid orders allowed in all; null for no limit. */
+		usageLimit: integer('usage_limit'),
+		/** Paid orders allowed per buyer email; null for no limit. */
+		perCustomerLimit: integer('per_customer_limit'),
+		/** Only for an email with no paid order at this store yet. */
+		firstOrderOnly: boolean('first_order_only').notNull().default(false),
+		active: boolean('active').notNull().default(true),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('offers_store_id_key').on(t.storeId, t.id),
+		uniqueIndex('offers_store_code_key')
+			.on(t.storeId, t.code)
+			.where(sql`${t.code} is not null`),
+		check(
+			'offers_value_check',
+			sql`(${t.kind} = 'percent' and ${t.percentBp} between 1 and 9000)
+				or (${t.kind} = 'amount' and ${t.amountPaise} > 0)
+				or ${t.kind} = 'free_shipping'`
+		),
+		index('offers_store_active_idx').on(t.storeId, t.active)
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -825,3 +897,4 @@ export type MerchantStaff = typeof merchantStaff.$inferSelect;
 export type StoreDomain = typeof storeDomains.$inferSelect;
 export type CustomerAddress = typeof customerAddresses.$inferSelect;
 export type ProductReview = typeof productReviews.$inferSelect;
+export type Offer = typeof offers.$inferSelect;

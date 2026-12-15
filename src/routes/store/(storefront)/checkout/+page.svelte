@@ -7,6 +7,7 @@
 	import SelectField from '$lib/components/SelectField.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import OrderTotals from '$lib/components/storefront/OrderTotals.svelte';
+	import CouponBox from '$lib/components/storefront/CouponBox.svelte';
 	import { computeTotals } from '$lib/commerce/tax';
 	import { formatINR } from '$lib/format';
 
@@ -73,6 +74,13 @@
 	let confirmForm: HTMLFormElement | undefined = $state();
 	let confirmFields = $state({ orderId: '', order: '', payment: '', signature: '' });
 
+	// The offer in use: as loaded, or as the server repriced it for the email entered.
+	const pricing = $derived(
+		form && 'repriced' in form && form.repriced
+			? form.repriced
+			: { offer: data.offer, discount: data.discount }
+	);
+
 	// The GST split for the chosen state, worked out the same way the server will.
 	const totals = $derived(
 		computeTotals(
@@ -90,7 +98,8 @@
 			{
 				feePaise: data.settings.shippingFeePaise,
 				freeOverPaise: data.settings.freeShippingOverPaise
-			}
+			},
+			pricing.discount
 		)
 	);
 
@@ -198,6 +207,7 @@
 				};
 			}}
 		>
+			<input type="hidden" name="offerId" value={pricing.offer?.id ?? ''} />
 			<section class="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
 				<h2 class="font-semibold text-ink">Contact</h2>
 				{#if !data.customer}
@@ -424,14 +434,26 @@
 								</p>{/if}
 						</div>
 						<p class="text-sm text-ink tabular-nums">
-							{formatINR(totals.lines[i]?.totalPaise ?? 0)}
+							{formatINR(
+								(totals.lines[i]?.totalPaise ?? 0) + (totals.lines[i]?.discountPaise ?? 0)
+							)}
 						</p>
 					</li>
 				{/each}
 			</ul>
+			<div class="mb-4 border-t border-line pt-4">
+				<CouponBox
+					couponCode={data.couponCode}
+					offer={pricing.offer}
+					codeNote={data.codeNote}
+					savingPaise={totals.discountPaise + totals.shippingWaivedPaise}
+					error={form && 'couponError' in form ? form.couponError : null}
+				/>
+			</div>
 			<div class="border-t border-line pt-4">
 				<OrderTotals
 					{totals}
+					discountLabel={pricing.offer?.name ?? null}
 					gstRegistered={data.settings.gstRegistered}
 					pricesIncludeGst={data.settings.pricesIncludeGst}
 					addressKnown={!!stateCode}

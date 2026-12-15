@@ -71,6 +71,13 @@
       "when": 1797345318337,
       "tag": "0009_phase5_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797346677701,
+      "tag": "0010_phase5_offers",
+      "breakpoints": true
     }
   ]
 }
