@@ -298,6 +298,14 @@ export const merchantNav: NavGroup[] = [
 				hint: 'Invite staff and set roles',
 				phase: 4,
 				ready: true
+			},
+			{
+				name: 'Domain',
+				href: '/admin/settings/domain',
+				icon: 'language',
+				hint: 'Use your own web address',
+				phase: 4,
+				ready: true
 			}
 		]
 	}

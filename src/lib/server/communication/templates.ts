@@ -185,6 +185,71 @@ export function staffInviteEmail(i: StaffInviteInput): Email {
 }
 
 // ---------------------------------------------------------------------------
+// Custom domain alert (Phase 4): sent to the SymphoKart team, who add or remove
+// the domain in the Vercel project by hand
+// ---------------------------------------------------------------------------
+
+export type DomainSetupInput = Brand & {
+	to: string;
+	kind: 'verified' | 'removed';
+	storeName: string;
+	storeSlug: string;
+	hostname: string;
+	/** www.{domain} for a main domain, which should be added too. */
+	www: string | null;
+};
+
+export function domainSetupEmail(i: DomainSetupInput): Email {
+	const names = i.www ? [i.hostname, i.www] : [i.hostname];
+	const add = i.kind === 'verified';
+	const heading = add ? 'Add a custom domain in Vercel' : 'Remove a custom domain from Vercel';
+	const action = add
+		? `Add ${names.join(' and ')} to the SymphoKart Vercel project (Settings → Domains). Vercel issues the SSL certificate. The merchant then presses Check DNS again to finish.`
+		: `The merchant removed ${i.hostname}. Remove ${names.join(' and ')} from the SymphoKart Vercel project (Settings → Domains).`;
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.storeName}: ${add ? 'add' : 'remove'} ${i.hostname} in Vercel.`,
+		heading,
+		footerReason:
+			'You are receiving this because this address is set as PLATFORM_ALERT_EMAIL for SymphoKart.',
+		body: [
+			paragraph(e(action)),
+			details([
+				{ label: 'Store', value: `${i.storeName} (${i.storeSlug})` },
+				{ label: 'Domain', value: i.hostname, mono: true },
+				...(i.www ? [{ label: 'Also', value: i.www, mono: true }] : [])
+			]),
+			add
+				? note(
+						'The merchant has proven they own this domain with a TXT record. Until it is added in Vercel, visitors cannot reach the store on it.'
+					)
+				: ''
+		].join('\n')
+	});
+
+	const text = [
+		heading,
+		'',
+		action,
+		'',
+		`Store:  ${i.storeName} (${i.storeSlug})`,
+		`Domain: ${i.hostname}`,
+		...(i.www ? [`Also:   ${i.www}`] : []),
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `${add ? 'Add' : 'Remove'} ${i.hostname} in Vercel (${i.storeName})`,
+		html,
+		text,
+		tag: 'domain_alert'
+	};
+}
+
+// ---------------------------------------------------------------------------
 // Storefront (Phase 2): sent to a store's customers, in the store's name
 // ---------------------------------------------------------------------------
 

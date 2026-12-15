@@ -33,9 +33,38 @@ describe('resolveHost', () => {
 
 	it('rejects nested subdomains and look-alike hosts', () => {
 		expect(resolveHost('a.acme.symphokart.com', ROOT).kind).toBe('unknown');
-		expect(resolveHost('acme.symphokart.com.evil.io', ROOT).kind).toBe('unknown');
-		expect(resolveHost('evilsymphokart.com', ROOT).kind).toBe('unknown');
 		expect(resolveHost('xn--80ak6aa92e.symphokart.com', ROOT).kind).toBe('unknown');
+		// Foreign hosts are custom-domain candidates by their full name, never a store slug:
+		// they are served only if a store has verified that exact name.
+		expect(resolveHost('acme.symphokart.com.evil.io', ROOT)).toEqual({
+			kind: 'custom',
+			domain: 'acme.symphokart.com.evil.io'
+		});
+		expect(resolveHost('evilsymphokart.com', ROOT)).toEqual({
+			kind: 'custom',
+			domain: 'evilsymphokart.com'
+		});
+	});
+
+	it('treats public domain names as custom domains', () => {
+		expect(resolveHost('WWW.MyStore.co.in.', ROOT)).toEqual({
+			kind: 'custom',
+			domain: 'www.mystore.co.in'
+		});
+		expect(routePrefixFor({ kind: 'custom', domain: 'mystore.com' })).toBe('/store');
+	});
+
+	it('never treats IPs, localhost or Vercel hosts as custom domains', () => {
+		for (const h of [
+			'127.0.0.1',
+			'[::1]:5173',
+			'localhost',
+			'foo.localhost',
+			'app.vercel.app',
+			'intranet'
+		]) {
+			expect(resolveHost(h, ROOT).kind, h).toBe('unknown');
+		}
 	});
 
 	it('works with *.localhost and a port in development', () => {

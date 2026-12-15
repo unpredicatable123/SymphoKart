@@ -55,7 +55,12 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'staff.invite_resent': { text: 'Re-sent a staff invite', icon: 'forward_to_inbox' },
 	'staff.role_changed': { text: 'Changed a staff role', icon: 'manage_accounts' },
 	'staff.disabled': { text: 'Removed a staff member’s access', icon: 'person_off' },
-	'staff.enabled': { text: 'Restored a staff member’s access', icon: 'person_check' }
+	'staff.enabled': { text: 'Restored a staff member’s access', icon: 'person_check' },
+	// Custom domains (Phase 4). domain.verified asks the team to add it in Vercel.
+	'domain.added': { text: 'Added a custom domain', icon: 'language' },
+	'domain.verified': { text: 'Proved a custom domain: add it in Vercel', icon: 'verified' },
+	'domain.active': { text: 'Custom domain is live over HTTPS', icon: 'lock' },
+	'domain.removed': { text: 'Removed a custom domain', icon: 'link_off' }
 };
 
 export function activityLabel(action: string): { text: string; icon: string } {

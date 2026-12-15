@@ -9,14 +9,17 @@ import { isReservedSubdomain } from './reserved';
  * - platform:  admin.symphokart.com (Sympho Admin)
  * - store:     {slug}.symphokart.com (storefront, and /admin for the merchant)
  * - redirect:  www.symphokart.com → the root domain
- * - unknown:   a reserved subdomain, a nested subdomain, or a foreign host.
- *              Custom merchant domains (Phase 4) will resolve from here.
+ * - custom:    any other host shaped like a public domain (mystore.com). It
+ *              is served from the store folder only if a store has verified
+ *              it; hooks.server.ts looks it up and 404s otherwise (Phase 4).
+ * - unknown:   a reserved subdomain, a nested subdomain, an IP, localhost.
  */
 export type HostTarget =
 	| { kind: 'marketing' }
 	| { kind: 'platform' }
 	| { kind: 'store'; slug: string }
 	| { kind: 'redirect'; to: string }
+	| { kind: 'custom'; domain: string }
 	| { kind: 'unknown' };
 
 export const PLATFORM_SUBDOMAIN = 'admin';
@@ -35,7 +38,9 @@ export function resolveHost(rawHost: string, rootDomain: string): HostTarget {
 
 	if (!root) return { kind: 'unknown' };
 	if (host === root) return { kind: 'marketing' };
-	if (!host.endsWith('.' + root)) return { kind: 'unknown' };
+	if (!host.endsWith('.' + root)) {
+		return isCustomDomainShape(host) ? { kind: 'custom', domain: host } : { kind: 'unknown' };
+	}
 
 	const sub = host.slice(0, -(root.length + 1));
 	// Only one label: acme.symphokart.com, never a.b.symphokart.com.
@@ -68,10 +73,23 @@ export function routePrefixFor(target: HostTarget): string {
 		case 'platform':
 			return ROUTE_PREFIX.platform;
 		case 'store':
+		case 'custom':
 			return ROUTE_PREFIX.store;
 		default:
 			return ROUTE_PREFIX.unknown;
 	}
+}
+
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** A public domain name: two or more valid labels, a real-looking ending, no IPs or localhost. */
+function isCustomDomainShape(host: string): boolean {
+	if (host.length > 253 || host.startsWith('[')) return false;
+	const labels = host.split('.');
+	if (labels.length < 2 || !labels.every((l) => DOMAIN_LABEL.test(l))) return false;
+	const tld = labels.at(-1) ?? '';
+	if (!/^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(tld)) return false;
+	return tld !== 'localhost' && !host.endsWith('.vercel.app');
 }
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@
  *
  * Fixed roles, so an owner can explain them in one sentence each:
  * - owner:   everything (the account the SymphoKart team onboarded)
- * - manager: runs the store day to day; not payment keys, staff or publishing
+ * - manager: runs the store day to day; not payment keys, staff, domain or publishing
  * - orders:  packs, ships and handles returns; no refunds
  * - catalog: products, categories and stock
  */
@@ -20,7 +20,7 @@ export const ROLE_INFO: Record<MerchantAccess, { label: string; summary: string 
 	manager: {
 		label: 'Manager',
 		summary:
-			'Orders, refunds, catalog, customers and store settings. Not payments, staff or publishing'
+			'Orders, refunds, catalog, customers and store settings. Not payments, staff, domain or publishing'
 	},
 	orders: {
 		label: 'Orders',
@@ -43,6 +43,7 @@ export type Area =
 	| 'payments'
 	| 'storefront'
 	| 'staff'
+	| 'domain'
 	| 'preview';
 
 export const AREA_LABEL: Record<Area, string> = {
@@ -55,6 +56,7 @@ export const AREA_LABEL: Record<Area, string> = {
 	payments: 'Payments',
 	storefront: 'Storefront settings',
 	staff: 'Staff',
+	domain: 'Domain',
 	preview: 'Preview'
 };
 
@@ -69,6 +71,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'payments',
 		'storefront',
 		'staff',
+		'domain',
 		'preview'
 	]),
 	manager: new Set<Area>([
@@ -129,6 +132,7 @@ const ROUTE_AREAS: [string, Area][] = [
 	['/settings/payments', 'payments'],
 	['/settings/storefront', 'storefront'],
 	['/settings/staff', 'staff'],
+	['/settings/domain', 'domain'],
 	['/preview', 'preview']
 ];
 

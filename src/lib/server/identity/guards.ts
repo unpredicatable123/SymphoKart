@@ -12,7 +12,7 @@ export function requirePlatformUser(locals: App.Locals) {
 }
 
 export function requireStore(locals: App.Locals) {
-	if (locals.host.kind !== 'store' || !locals.store)
+	if ((locals.host.kind !== 'store' && locals.host.kind !== 'custom') || !locals.store)
 		error(404, 'There is no store at this address.');
 	return locals.store;
 }

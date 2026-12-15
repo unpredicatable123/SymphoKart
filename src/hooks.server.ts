@@ -3,6 +3,7 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/public';
 import { resolveHost, routePrefixFor } from '$lib/tenant/host';
 import { findStoreBySlug } from '$lib/server/tenant/stores';
+import { findStoreByDomain } from '$lib/server/tenant/domains';
 import { validatePlatformSession } from '$lib/server/identity/platform';
 import { validateMerchantSession } from '$lib/server/identity/merchant';
 import { validateCustomerSession } from '$lib/server/identity/customer';
@@ -56,9 +57,22 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	if (target.kind === 'store') {
-		// The store comes from the host and nothing else (README core rule 2).
-		event.locals.store = await findStoreBySlug(target.slug);
+	if (target.kind === 'store' || target.kind === 'custom') {
+		// The store comes from the host and nothing else (README core rule 2):
+		// its subdomain, or a custom domain the store has proven it owns.
+		if (target.kind === 'store') {
+			event.locals.store = await findStoreBySlug(target.slug);
+		} else {
+			const found = await findStoreByDomain(target.domain);
+			if (found.redirectTo) {
+				const port = event.url.port ? ':' + event.url.port : '';
+				redirect(
+					308,
+					`${event.url.protocol}//${found.redirectTo}${port}${event.url.pathname}${event.url.search}`
+				);
+			}
+			event.locals.store = found.store;
+		}
 
 		if (event.locals.store && isAdminPath(event.url.pathname)) {
 			await loadMerchantUser(event, event.locals.store.id);
@@ -99,7 +113,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Invoices and credit notes are paper, so they are light in the admin too.
 	const lockLight =
 		target.kind === 'marketing' ||
-		(target.kind === 'store' &&
+		((target.kind === 'store' || target.kind === 'custom') &&
 			(!isAdminPath(event.url.pathname) ||
 				event.url.pathname.endsWith('/invoice') ||
 				event.url.pathname.includes('/credit-notes/')));

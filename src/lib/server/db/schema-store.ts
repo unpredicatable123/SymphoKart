@@ -664,6 +664,48 @@ export const merchantStaff = pgTable(
 	]
 );
 
+// ---------------------------------------------------------------------------
+// Custom domains (Phase 4): one per store, connected by hand (README).
+// pending  → added; the TXT record proving ownership is not found yet
+// verified → ownership proven; the store answers on the domain, and the
+//            SymphoKart team adds it to Vercel, which issues SSL
+// active   → reached over HTTPS; the store's main address from now on
+// ---------------------------------------------------------------------------
+
+export const domainStatus = pgEnum('domain_status', ['pending', 'verified', 'active']);
+
+export const storeDomains = pgTable(
+	'store_domains',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** Lowercase, no port or trailing dot. */
+		hostname: text('hostname').notNull(),
+		/** Public: it goes in the merchant's TXT record. */
+		verificationToken: text('verification_token').notNull(),
+		status: domainStatus('status').notNull().default('pending'),
+		/** Whether the domain's A or CNAME record pointed at SymphoKart at the last check. */
+		dnsOk: boolean('dns_ok').notNull().default(false),
+		lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+		lastProblem: text('last_problem'),
+		verifiedAt: timestamp('verified_at', { withTimezone: true }),
+		activeAt: timestamp('active_at', { withTimezone: true }),
+		addedByMerchantUserId: uuid('added_by_merchant_user_id'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('store_domains_store_key').on(t.storeId),
+		unique('store_domains_store_id_key').on(t.storeId, t.id),
+		// Anyone may add a name while it is unproven, so nobody can squat a domain
+		// they do not own; once one store proves it, no other store can.
+		uniqueIndex('store_domains_verified_hostname_key')
+			.on(t.hostname)
+			.where(sql`${t.verifiedAt} is not null`),
+		index('store_domains_hostname_idx').on(t.hostname)
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -676,3 +718,4 @@ export type OrderEvent = typeof orderEvents.$inferSelect;
 export type Refund = typeof refunds.$inferSelect;
 export type ReturnRequest = typeof returnRequests.$inferSelect;
 export type MerchantStaff = typeof merchantStaff.$inferSelect;
+export type StoreDomain = typeof storeDomains.$inferSelect;

@@ -12,6 +12,7 @@ describe('areaForRoute', () => {
 		expect(areaForRoute(`${R}/products/new`)).toBe('catalog');
 		expect(areaForRoute(`${R}/settings/payments`)).toBe('payments');
 		expect(areaForRoute(`${R}/settings/staff`)).toBe('staff');
+		expect(areaForRoute(`${R}/settings/domain`)).toBe('domain');
 	});
 
 	it('matches whole segments only', () => {
@@ -34,6 +35,7 @@ describe('canAccess', () => {
 	it('keeps staff to their sections', () => {
 		expect(canAccess('manager', 'orders')).toBe(true);
 		expect(canAccess('manager', 'staff')).toBe(false);
+		expect(canAccess('manager', 'domain')).toBe(false);
 		expect(canAccess('orders', 'orders')).toBe(true);
 		expect(canAccess('orders', 'catalog')).toBe(false);
 		expect(canAccess('orders', 'business')).toBe(false);
