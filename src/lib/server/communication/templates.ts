@@ -6,6 +6,7 @@
 import type { Email } from './email';
 import { escapeHtml as e } from './html';
 import {
+	C,
 	button,
 	details,
 	divider,
@@ -299,5 +300,134 @@ export function customerPasswordResetEmail(i: CustomerResetInput): Email {
 		tag: 'customer_password_reset',
 		fromName: `${i.storeName} via SymphoKart`,
 		replyTo: i.replyTo ?? undefined
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Order operations (Phase 3): shipped, delivered, cancelled, refunds, returns
+// ---------------------------------------------------------------------------
+
+export type OrderUpdateInput = {
+	storeName: string;
+	storeUrl: string;
+	replyTo: string | null;
+	to: string;
+	customerName: string;
+	orderNumber: number;
+	orderUrl: string;
+	/** Short subject, e.g. "has shipped": "Order #1001 has shipped · Store". */
+	subjectPart: string;
+	heading: string;
+	preheader: string;
+	/** Plain-text paragraphs (escaped here). */
+	paragraphs: string[];
+	details?: { label: string; value: string; mono?: boolean }[];
+	/** Main button, e.g. the courier's tracking page. Defaults to the order page. */
+	action?: { url: string; label: string };
+	/** A note from the merchant, shown quoted (e.g. return instructions). */
+	merchantNote?: string;
+	tag: string;
+};
+
+/** One template for every order update, so they all read alike. */
+export function orderUpdateEmail(i: OrderUpdateInput): Email {
+	const first = firstNameOf(i.customerName);
+	const action = i.action ?? { url: i.orderUrl, label: 'View your order' };
+	const html = emailLayout({
+		homeUrl: i.storeUrl,
+		storeName: i.storeName,
+		preheader: i.preheader,
+		heading: i.heading,
+		footerReason: `You are receiving this about order #${i.orderNumber} at ${i.storeName}. Reply to this email to contact the store.`,
+		body: [
+			paragraph(`Hi ${e(first)},`),
+			...i.paragraphs.map((p) => paragraph(e(p))),
+			i.merchantNote
+				? note(
+						`<strong>From ${e(i.storeName)}:</strong> ${e(i.merchantNote).replace(/\n/g, '<br>')}`
+					)
+				: '',
+			i.details?.length ? details(i.details) : '',
+			button(action.url, action.label),
+			action.url !== i.orderUrl
+				? paragraph(`<a href="${e(i.orderUrl)}" style="color:${C.inkSoft}">View your order</a>`, {
+						small: true
+					})
+				: '',
+			divider(),
+			linkFallback(action.url)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${first},`,
+		'',
+		...i.paragraphs.flatMap((p) => [p, '']),
+		i.merchantNote ? `From ${i.storeName}: ${i.merchantNote}\n` : '',
+		...(i.details ?? []).map((d) => `${d.label}: ${d.value}`),
+		i.details?.length ? '' : '',
+		`${action.label}:`,
+		action.url,
+		action.url !== i.orderUrl ? `\nYour order: ${i.orderUrl}` : '',
+		'',
+		`${i.storeName} · Powered by SymphoKart`
+	]
+		.filter((l, n, a) => l !== '' || a[n - 1] !== '')
+		.join('\n');
+	return {
+		to: i.to,
+		subject: `Order #${i.orderNumber} ${i.subjectPart} · ${i.storeName}`,
+		html,
+		text,
+		tag: i.tag,
+		fromName: `${i.storeName} via SymphoKart`,
+		replyTo: i.replyTo ?? undefined
+	};
+}
+
+export type ReturnRequestedInput = Brand & {
+	to: string;
+	storeName: string;
+	orderNumber: number;
+	returnLabel: string;
+	kind: 'return' | 'exchange';
+	customerName: string;
+	reason: string;
+	items: { name: string; quantity: number }[];
+	adminReturnUrl: string;
+};
+
+export function returnRequestedMerchantEmail(i: ReturnRequestedInput): Email {
+	const what = i.kind === 'exchange' ? 'an exchange' : 'a return';
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.customerName} asked for ${what} on order #${i.orderNumber}.`,
+		heading: `${i.kind === 'exchange' ? 'Exchange' : 'Return'} request ${i.returnLabel}`,
+		footerReason: `You are receiving this because you manage ${i.storeName} on SymphoKart.`,
+		body: [
+			paragraph(
+				`${e(i.customerName)} asked for ${what} on order #${i.orderNumber}. Approve it with instructions for sending the items back, or decline it with a reason.`
+			),
+			details([
+				{ label: 'Reason', value: i.reason },
+				...i.items.map((it) => ({ label: `${it.quantity} ×`, value: it.name }))
+			]),
+			button(i.adminReturnUrl, 'Review the request'),
+			linkFallback(i.adminReturnUrl)
+		].join('\n')
+	});
+	const text = [
+		`${i.customerName} asked for ${what} on order #${i.orderNumber} at ${i.storeName}.`,
+		`Reason: ${i.reason}`,
+		...i.items.map((it) => `${it.quantity} × ${it.name}`),
+		'',
+		'Review the request:',
+		i.adminReturnUrl
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `${i.kind === 'exchange' ? 'Exchange' : 'Return'} request on order #${i.orderNumber}`,
+		html,
+		text,
+		tag: 'merchant_return_request'
 	};
 }

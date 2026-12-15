@@ -4,7 +4,8 @@
  * The store comes from the host (core rule 2), and the body must carry a
  * valid signature made with the webhook secret this store saved. A
  * delivery is handled at most once (payment_events), and marking an order
- * paid is itself idempotent, so Razorpay's retries are harmless.
+ * paid or a refund processed is itself idempotent, so Razorpay's retries are
+ * harmless.
  */
 import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
@@ -13,6 +14,7 @@ import { paymentEvents } from '$lib/server/db/schema-store';
 import { requireStore } from '$lib/server/identity/guards';
 import { verifyWebhookSignature } from '$lib/server/payment/razorpay';
 import { findOrderByRazorpayId, recordPayment } from '$lib/server/commerce/orders';
+import { applyRefundWebhook } from '$lib/server/commerce/refunds';
 import type { RequestHandler } from './$types';
 
 type PaymentEntity = {
@@ -22,9 +24,20 @@ type PaymentEntity = {
 	status?: string;
 	currency?: string;
 };
+type RefundEntity = {
+	id?: string;
+	payment_id?: string;
+	amount?: number;
+	status?: string;
+	notes?: Record<string, string>;
+};
 type WebhookBody = {
 	event?: string;
-	payload?: { payment?: { entity?: PaymentEntity }; order?: { entity?: { id?: string } } };
+	payload?: {
+		payment?: { entity?: PaymentEntity };
+		order?: { entity?: { id?: string } };
+		refund?: { entity?: RefundEntity };
+	};
 };
 
 const MAX_BODY = 256 * 1024;
@@ -73,6 +86,10 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 				await recordPayment(store, order.id, payment.id, url, { type: 'system', id: null });
 			}
 		}
+	}
+	if (type === 'refund.processed' || type === 'refund.failed' || type === 'refund.created') {
+		const refund = body.payload?.refund?.entity;
+		if (refund) await applyRefundWebhook(store, refund, url);
 	}
 	// payment.failed and other events need no action: the order stays unpaid
 	// and the shopper can try again.

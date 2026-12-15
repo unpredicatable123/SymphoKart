@@ -16,3 +16,15 @@ export function shopperView({ order, items }: Full) {
 		items: items.map(({ productId: _p, variantId: _v, storeId: _s, orderId: _o, ...i }) => i)
 	};
 }
+
+/** A refund as a shopper may see it: no gateway ids or staff ids. */
+export function shopperRefund<R extends object>(
+	r: R
+): Omit<R, 'razorpayRefundId' | 'createdByMerchantUserId'> {
+	const {
+		razorpayRefundId: _rzp,
+		createdByMerchantUserId: _by,
+		...rest
+	} = r as R & { razorpayRefundId?: unknown; createdByMerchantUserId?: unknown };
+	return rest;
+}

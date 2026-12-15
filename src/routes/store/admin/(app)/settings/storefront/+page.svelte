@@ -267,6 +267,27 @@
 			</div>
 		</div>
 
+		<div class="border-t border-line p-5 sm:p-6">
+			<h2 class="section-title">Returns and exchanges</h2>
+			<p class="section-sub">
+				After delivery, customers can ask for a return or exchange from their order page for this
+				many days. You approve or decline each request.
+			</p>
+			<div class="mt-4 max-w-56">
+				<TextField
+					label="Return window (days)"
+					name="returnDays"
+					type="number"
+					min="0"
+					max="30"
+					inputmode="numeric"
+					value={values?.returnDays ?? data.settings.returnDays}
+					error={errors.returnDays}
+					hint="0 turns returns off."
+				/>
+			</div>
+		</div>
+
 		<div class="flex justify-end border-t border-line bg-surface-2 px-5 py-3 sm:px-6">
 			{#if data.hasProfile}
 				<Button type="submit" loading={busy}>Save</Button>

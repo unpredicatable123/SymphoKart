@@ -86,11 +86,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	// Storefront and marketing pages are always light (design.md §8);
 	// the two admin consoles follow the viewer's theme choice.
-	// Invoices are paper, so they are light in the admin too.
+	// Invoices and credit notes are paper, so they are light in the admin too.
 	const lockLight =
 		target.kind === 'marketing' ||
 		(target.kind === 'store' &&
-			(!isAdminPath(event.url.pathname) || event.url.pathname.endsWith('/invoice')));
+			(!isAdminPath(event.url.pathname) ||
+				event.url.pathname.endsWith('/invoice') ||
+				event.url.pathname.includes('/credit-notes/')));
 
 	const response = await resolve(event, {
 		transformPageChunk: ({ html }) =>

@@ -26,7 +26,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		settings: {
 			theme: profile?.theme ?? 'lotus',
 			shippingFee: paiseToInput(profile?.shippingFeePaise ?? 0),
-			freeOver: paiseToInput(profile?.freeShippingOverPaise)
+			freeOver: paiseToInput(profile?.freeShippingOverPaise),
+			returnDays: String(profile?.returnWindowDays ?? 7)
 		}
 	};
 };
@@ -60,7 +61,9 @@ export const actions: Actions = {
 		const theme = String(form.get('theme') ?? '');
 		const feeRaw = String(form.get('shippingFee') ?? '').trim();
 		const overRaw = String(form.get('freeOver') ?? '').trim();
-		const errors: { shippingFee?: string; freeOver?: string; theme?: string } = {};
+		const daysRaw = String(form.get('returnDays') ?? '').trim();
+		const errors: { shippingFee?: string; freeOver?: string; theme?: string; returnDays?: string } =
+			{};
 
 		const themeId = isThemeId(theme) ? theme : null;
 		if (!themeId) errors.theme = 'Choose a theme.';
@@ -70,13 +73,19 @@ export const actions: Actions = {
 		const over = overRaw === '' ? null : parseRupees(overRaw);
 		if (overRaw !== '' && over == null)
 			errors.freeOver = 'Enter an amount in rupees, or leave it empty.';
+		const days = daysRaw === '' ? 0 : Number(daysRaw);
+		if (!Number.isInteger(days) || days < 0 || days > 30) errors.returnDays = 'Enter 0 to 30 days.';
 		if (!themeId || fee == null || Object.keys(errors).length)
-			return fail(400, { errors, values: { theme, shippingFee: feeRaw, freeOver: overRaw } });
+			return fail(400, {
+				errors,
+				values: { theme, shippingFee: feeRaw, freeOver: overRaw, returnDays: daysRaw }
+			});
 
 		const saved = await saveStorefrontSettings(store.id, user.id, {
 			theme: themeId,
 			shippingFeePaise: fee,
-			freeShippingOverPaise: fee === 0 ? null : over
+			freeShippingOverPaise: fee === 0 ? null : over,
+			returnWindowDays: days
 		});
 		if (!saved) return fail(400, { message: 'Add your business details first.' });
 		return { saved: true };

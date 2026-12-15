@@ -38,7 +38,18 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'store.unpublished': { text: 'Took the store offline', icon: 'visibility_off' },
 	'store.storefront_updated': { text: 'Changed storefront settings', icon: 'palette' },
 	'order.paid': { text: 'Order paid', icon: 'receipt_long' },
-	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' }
+	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' },
+	'order.packed': { text: 'Packed an order', icon: 'inventory_2' },
+	'order.shipped': { text: 'Shipped an order', icon: 'local_shipping' },
+	'order.tracking_updated': { text: 'Changed tracking details', icon: 'edit_location' },
+	'order.delivered': { text: 'Marked an order delivered', icon: 'where_to_vote' },
+	'order.refunded': { text: 'Refunded an order', icon: 'currency_rupee' },
+	'order.cancelled_refunded': { text: 'Cancelled and refunded an order', icon: 'block' },
+	'return.requested': { text: 'Return requested', icon: 'assignment_return' },
+	'return.approved': { text: 'Approved a return', icon: 'thumb_up' },
+	'return.rejected': { text: 'Declined a return', icon: 'thumb_down' },
+	'return.received': { text: 'Received a return', icon: 'move_to_inbox' },
+	'return.completed': { text: 'Completed a return', icon: 'task_alt' }
 };
 
 export function activityLabel(action: string): { text: string; icon: string } {

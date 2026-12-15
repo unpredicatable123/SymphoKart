@@ -11,6 +11,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	foreignKey,
 	index,
 	integer,
@@ -63,6 +64,8 @@ export const storeProfiles = pgTable('store_profiles', {
 	freeShippingOverPaise: integer('free_shipping_over_paise'),
 	/** Storefront theme id from src/lib/storefront/themes.ts. */
 	theme: text('theme').notNull().default('lotus'),
+	/** Days after delivery a customer may ask for a return or exchange. 0 = no returns. */
+	returnWindowDays: integer('return_window_days').notNull().default(7),
 	/** Set when the setup wizard's last step is saved. */
 	completedAt: timestamp('completed_at', { withTimezone: true }),
 	createdAt: createdAt(),
@@ -347,8 +350,16 @@ export const cartItems = pgTable(
 // Orders and GST invoices
 // ---------------------------------------------------------------------------
 
-/** Phase 2 tracks payment; the fulfilment workflow arrives in Phase 3. */
+/** Payment state. Fulfilment (packing and shipping) is tracked separately. */
 export const orderStatus = pgEnum('order_status', ['pending', 'paid', 'cancelled']);
+
+/** Manual shipping: the merchant packs, ships with any courier, then marks delivered. */
+export const fulfilmentStatus = pgEnum('fulfilment_status', [
+	'unfulfilled',
+	'packed',
+	'shipped',
+	'delivered'
+]);
 
 export type OrderAddress = {
 	name: string;
@@ -404,10 +415,25 @@ export const orders = pgTable(
 		paidAt: timestamp('paid_at', { withTimezone: true }),
 		/** e.g. INV/26-27/00001: one series per store per financial year. */
 		invoiceNumber: text('invoice_number'),
+		fulfilment: fulfilmentStatus('fulfilment').notNull().default('unfulfilled'),
+		packedAt: timestamp('packed_at', { withTimezone: true }),
+		shippedAt: timestamp('shipped_at', { withTimezone: true }),
+		deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+		cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+		/** Courier name, AWB and tracking link the merchant enters when shipping. */
+		courier: text('courier'),
+		awb: text('awb'),
+		trackingUrl: text('tracking_url'),
+		/** Refunds taken off this order so far (pending or processed). Never above the total. */
+		refundedPaise: integer('refunded_paise').notNull().default(0),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
 	(t) => [
+		check(
+			'orders_refunded_check',
+			sql`${t.refundedPaise} >= 0 and ${t.refundedPaise} <= ${t.totalPaise}`
+		),
 		unique('orders_store_id_key').on(t.storeId, t.id),
 		unique('orders_store_number_key').on(t.storeId, t.number),
 		unique('orders_store_invoice_key').on(t.storeId, t.invoiceNumber),
@@ -443,9 +469,16 @@ export const orderItems = pgTable(
 		totalPaise: integer('total_paise').notNull(),
 		taxablePaise: integer('taxable_paise').notNull(),
 		taxPaise: integer('tax_paise').notNull(),
+		/** Units refunded so far (cancellations, returns). Never above the quantity. */
+		refundedQuantity: integer('refunded_quantity').notNull().default(0),
 		position: integer('position').notNull().default(0)
 	},
 	(t) => [
+		check(
+			'order_items_refunded_check',
+			sql`${t.refundedQuantity} >= 0 and ${t.refundedQuantity} <= ${t.quantity}`
+		),
+		unique('order_items_store_id_key').on(t.storeId, t.id),
 		foreignKey({
 			name: 'order_items_order_fk',
 			columns: [t.storeId, t.orderId],
@@ -479,6 +512,130 @@ export const paymentEvents = pgTable(
 	(t) => [primaryKey({ name: 'payment_events_pkey', columns: [t.storeId, t.provider, t.eventId] })]
 );
 
+// ---------------------------------------------------------------------------
+// Order operations (Phase 3): timeline, refunds and credit notes, returns
+// ---------------------------------------------------------------------------
+
+/**
+ * What happened to an order, newest last. Events marked visible are shown to
+ * the customer on their order page; the others only in the merchant admin.
+ */
+export const orderEvents = pgTable(
+	'order_events',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		orderId: uuid('order_id').notNull(),
+		/** e.g. paid, packed, shipped, delivered, cancelled, refund, return_requested */
+		type: text('type').notNull(),
+		message: text('message').notNull().default(''),
+		actorType: text('actor_type').notNull(),
+		visibleToCustomer: boolean('visible_to_customer').notNull().default(true),
+		createdAt: createdAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'order_events_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		index('order_events_store_order_idx').on(t.storeId, t.orderId, t.createdAt)
+	]
+);
+
+export type RefundLine = { orderItemId: string; quantity: number };
+
+export const refundStatus = pgEnum('refund_status', ['pending', 'processed', 'failed']);
+
+/**
+ * Money sent back through the merchant's own Razorpay account. The amount
+ * is reserved on the order (refunded_paise) before Razorpay is called, so two
+ * refunds can never add up to more than was paid.
+ */
+export const refunds = pgTable(
+	'refunds',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		orderId: uuid('order_id').notNull(),
+		returnId: uuid('return_id'),
+		amountPaise: integer('amount_paise').notNull(),
+		reason: text('reason').notNull().default(''),
+		/** Units this refund covers; their stock goes back when `restock` is set. */
+		items: jsonb('items').$type<RefundLine[]>().notNull().default([]),
+		restock: boolean('restock').notNull().default(false),
+		/** Set once the units went back into stock, so it happens only once. */
+		restockedAt: timestamp('restocked_at', { withTimezone: true }),
+		/** A whole-order cancellation: the order is cancelled once Razorpay accepts the refund. */
+		cancelsOrder: boolean('cancels_order').notNull().default(false),
+		status: refundStatus('status').notNull().default('pending'),
+		razorpayRefundId: text('razorpay_refund_id'),
+		/** e.g. CN/26-27/00001, for GST-registered sellers once the refund is processed. */
+		creditNoteNumber: text('credit_note_number'),
+		createdByMerchantUserId: uuid('created_by_merchant_user_id'),
+		createdAt: createdAt(),
+		processedAt: timestamp('processed_at', { withTimezone: true })
+	},
+	(t) => [
+		check('refunds_amount_check', sql`${t.amountPaise} > 0`),
+		foreignKey({
+			name: 'refunds_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		unique('refunds_store_id_key').on(t.storeId, t.id),
+		unique('refunds_razorpay_refund_key').on(t.razorpayRefundId),
+		unique('refunds_store_credit_note_key').on(t.storeId, t.creditNoteNumber),
+		index('refunds_store_order_idx').on(t.storeId, t.orderId)
+	]
+);
+
+export const returnKind = pgEnum('return_kind', ['return', 'exchange']);
+export const returnStatus = pgEnum('return_status', [
+	'requested',
+	'approved',
+	'rejected',
+	'received',
+	'completed'
+]);
+
+/** A customer's request to return or exchange items from a delivered order. */
+export const returnRequests = pgTable(
+	'return_requests',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		orderId: uuid('order_id').notNull(),
+		/** Per-store running number: R-1001, R-1002… */
+		number: integer('number').notNull(),
+		kind: returnKind('kind').notNull(),
+		reason: text('reason').notNull(),
+		note: text('note').notNull().default(''),
+		items: jsonb('items').$type<RefundLine[]>().notNull(),
+		status: returnStatus('status').notNull().default('requested'),
+		/** Shown to the customer: pickup or send-back instructions, or why it was declined. */
+		merchantNote: text('merchant_note').notNull().default(''),
+		replacementCourier: text('replacement_courier'),
+		replacementAwb: text('replacement_awb'),
+		replacementTrackingUrl: text('replacement_tracking_url'),
+		refundId: uuid('refund_id'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		resolvedAt: timestamp('resolved_at', { withTimezone: true })
+	},
+	(t) => [
+		foreignKey({
+			name: 'return_requests_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		unique('return_requests_store_id_key').on(t.storeId, t.id),
+		unique('return_requests_store_number_key').on(t.storeId, t.number),
+		index('return_requests_store_status_idx').on(t.storeId, t.status, t.createdAt),
+		index('return_requests_store_order_idx').on(t.storeId, t.orderId)
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -487,3 +644,6 @@ export type ProductImage = typeof productImages.$inferSelect;
 export type CustomerUser = typeof customerUsers.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
+export type OrderEvent = typeof orderEvents.$inferSelect;
+export type Refund = typeof refunds.$inferSelect;
+export type ReturnRequest = typeof returnRequests.$inferSelect;

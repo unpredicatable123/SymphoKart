@@ -6,15 +6,12 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { FULFILMENT_STATUS, PAYMENT_STATUS, refundLabel } from '$lib/commerce/order-status';
 	import { formatDateTime, formatINR, formatNumber } from '$lib/format';
 
 	let { data } = $props();
 
-	const STATUS = {
-		paid: { label: 'Paid', tone: 'success' },
-		pending: { label: 'Awaiting payment', tone: 'warning' },
-		cancelled: { label: 'Cancelled', tone: 'neutral' }
-	} as const;
+	const STATUS = PAYMENT_STATUS;
 	const TABS = [
 		{ id: 'paid', label: 'Paid' },
 		{ id: 'pending', label: 'Awaiting payment' },
@@ -42,7 +39,7 @@
 <div class="mx-auto max-w-6xl space-y-6">
 	<PageHeader
 		title="Orders"
-		description="Orders placed on your storefront, with payment status from Razorpay."
+		description="Orders placed on your storefront: payment, shipping and refunds."
 	/>
 
 	<div class="flex flex-wrap items-center gap-3">
@@ -113,6 +110,14 @@
 								<td class="px-3.5 py-3">
 									<div class="flex flex-wrap gap-1.5">
 										<Badge tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Badge>
+										{#if o.status === 'paid'}
+											<Badge tone={FULFILMENT_STATUS[o.fulfilment].tone}>
+												{FULFILMENT_STATUS[o.fulfilment].label}
+											</Badge>
+										{/if}
+										{#if refundLabel(o)}<Badge tone="neutral" dot={false}>
+												{refundLabel(o)}
+											</Badge>{/if}
 										{#if o.gatewayMode === 'test'}<Badge tone="neutral" dot={false}>
 												Test
 											</Badge>{/if}

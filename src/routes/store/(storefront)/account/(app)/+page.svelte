@@ -5,14 +5,10 @@
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import TextField from '$lib/components/TextField.svelte';
+	import { customerStatus } from '$lib/commerce/order-status';
 	import { formatDate, formatINR } from '$lib/format';
 
 	let { data, form } = $props();
-	const STATUS = {
-		paid: { label: 'Paid', tone: 'success' },
-		pending: { label: 'Awaiting payment', tone: 'warning' },
-		cancelled: { label: 'Cancelled', tone: 'neutral' }
-	} as const;
 </script>
 
 <svelte:head><title>Your account · {data.store.name}</title></svelte:head>
@@ -47,7 +43,7 @@
 								</p>
 							</div>
 							<div class="flex items-center gap-3">
-								<Badge tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Badge>
+								<Badge tone={customerStatus(o).tone}>{customerStatus(o).label}</Badge>
 								<span class="text-sm font-semibold text-ink tabular-nums">
 									{formatINR(o.totalPaise)}
 								</span>

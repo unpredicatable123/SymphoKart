@@ -92,7 +92,7 @@ These rules apply to every part of the product.
 | **5** | Customer experience and offers | Customer profile, home page sections, search filters and sort, reviews, offers and coupons, referral, 2 more themes                                                          | Better conversion                                       |
 | **6** | Growth and AI                  | AI engine, WhatsApp notifications, more payment gateways, advanced analytics                                                                                                 | Competitive edge                                        |
 
-**Current phase:** Phase 2 (storefront and checkout). Phase 1 is done. Sympho Admin is handled separately by the platform team.
+**Current phase:** Phase 3 (order operations). Phases 1 and 2 are done. Sympho Admin is handled separately by the platform team.
 
 The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Plan.pdf).
 
@@ -124,9 +124,14 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 | Order and invoice numbers | Orders run #1001, #1002… per store. Invoice numbers are assigned when an order is paid, one series per store per financial year: INV/26-27/00001 (GST rule 46, at most 16 characters)                                                                                                    |
 | Delivery charges          | One flat charge per order, optionally free above an order value. GST on delivery follows the principal supply: the highest GST rate among the items                                                                                                                                      |
 | GST on orders             | Same state as the seller: CGST + SGST; other states: IGST, decided by the delivery address. Split line by line so invoice rows add up exactly. Sellers not registered for GST charge none                                                                                                |
-| Stock                     | Checked when adding to cart and at checkout, taken off when the payment is captured. Not held while the customer pays, so two buyers can rarely take the last unit; refunds arrive in Phase 3                                                                                            |
+| Stock                     | Checked when adding to cart and at checkout, taken off when the payment is captured. Not held while the customer pays, so two buyers can rarely take the last unit; the merchant then cancels and refunds one                                                                            |
 | Payment confirmation      | Razorpay Checkout's signature is verified with the merchant's key secret and the payment is captured on the merchant's account. A Razorpay webhook (per store, signed with a secret the merchant saves) confirms payments if the customer closes the page; each delivery is handled once |
 | Publishing                | The store owner publishes from Storefront settings once business details, one active product and Razorpay are in place. Before that, only the merchant's signed preview can see the storefront. A suspended store stays offline                                                          |
+| Shipping                  | Manual for now: the merchant packs, ships with any courier and enters its name, AWB and tracking link; the customer is emailed at each step and the merchant marks the order delivered. No courier integration (Shiprocket or similar) until it is needed, e.g. for cash on delivery     |
+| Refunds                   | Full or partial, through the merchant's own Razorpay, from the order page. The amount is reserved on the order before Razorpay is called, so refunds can never add up to more than was paid. Cancelling an order before it ships refunds it in full and puts its stock back              |
+| Credit notes              | GST-registered sellers get a credit note for every refund: CN/26-27/00001, one series per store per financial year, tax reversed in the same proportion as the invoice (GST rule 53)                                                                                                     |
+| Returns and exchanges     | The customer asks from their order page within the store's return window (7 days after delivery by default, 0 turns returns off). The merchant approves with instructions or declines with a reason, marks the parcel received, then refunds or ships a replacement                      |
+| Customers                 | Everyone with an account at the store plus every guest who has paid, one row per email. Customer pages are addressed by account or order id, never by email in the URL                                                                                                                   |
 
 ---
 
@@ -222,16 +227,16 @@ src/
 │  ├─ navigation.ts            the section map for each console, tagged by phase
 │  ├─ components/              shared UI (design.md): Button, TextField, SelectField, ConsoleShell…
 │  │  ├─ merchant/             merchant admin form pieces (business details, address)
-│  │  └─ storefront/           storefront shell, product cards, totals, GST invoice
+│  │  └─ storefront/           storefront shell, product cards, totals, GST invoice, credit note
 │  ├─ tenant/                  host and store-name rules, GST rules (GSTIN, HSN/SAC, rates)
-│  ├─ commerce/                product and checkout form rules, GST maths (tax.ts), amounts in words
+│  ├─ commerce/                product and checkout form rules, GST maths (tax.ts), refund and return rules, order status labels
 │  ├─ storefront/              the storefront themes
 │  ├─ money.ts                 rupees ↔ paise
 │  └─ server/                  server-only, grouped by module
 │     ├─ db/                   Drizzle schema (schema.ts platform + identity, schema-store.ts store-owned) and Neon client
 │     ├─ identity/             sessions, passwords and guards for each login type (customers since Phase 2)
 │     ├─ tenant/               stores, onboarding, store URLs, business profile, publishing
-│     ├─ commerce/             categories, products, variants, stock, carts, orders
+│     ├─ commerce/             catalog, carts, orders, fulfilment, refunds, returns, customers, dashboard
 │     ├─ payment/              merchant's Razorpay connection, checkout, webhooks, secret encryption
 │     ├─ storefront/           what shoppers can see, merchant preview
 │     ├─ storage/              file uploads: Cloudflare R2, local folder in dev
@@ -270,21 +275,21 @@ Every section is listed in `platformNav` (`src/lib/navigation.ts`) with the phas
 
 Listed in `merchantNav` (`src/lib/navigation.ts`); pages live in `src/routes/store/admin/(app)/`.
 
-| Group      | Section                                 | Path                                                             | Phase |
-| ---------- | --------------------------------------- | ---------------------------------------------------------------- | ----- |
-| Store      | Home (setup checklist, orders, stock)   | `/admin`                                                         | 1 ✅  |
-| Store      | Setup wizard (business, GSTIN, address) | `/admin/setup`                                                   | 1 ✅  |
-| Catalog    | Products, add / edit product, photos    | `/admin/products`, `/admin/products/new`, `/admin/products/[id]` | 1 ✅  |
-| Catalog    | Categories                              | `/admin/categories`                                              | 1 ✅  |
-| Catalog    | Inventory                               | `/admin/inventory`                                               | 1 ✅  |
-| Sales      | Orders, order detail, invoice           | `/admin/orders`                                                  | 2 ✅  |
-| Sales      | Customers                               | `/admin/customers`                                               | 3     |
-| Sales      | Offers                                  | `/admin/offers`                                                  | 5     |
-| Fulfilment | Shipping, Returns                       | `/admin/shipping`, `/admin/returns`                              | 3     |
-| Settings   | Business details                        | `/admin/settings/business`                                       | 1 ✅  |
-| Settings   | Payments (Razorpay)                     | `/admin/settings/payments`                                       | 1 ✅  |
-| Settings   | Storefront (publish, theme, delivery)   | `/admin/settings/storefront`                                     | 2 ✅  |
-| Settings   | Staff                                   | `/admin/settings/staff`                                          | 4     |
+| Group      | Section                                        | Path                                                             | Phase |
+| ---------- | ---------------------------------------------- | ---------------------------------------------------------------- | ----- |
+| Store      | Home (work queue, sales, best sellers)         | `/admin`                                                         | 3 ✅  |
+| Store      | Setup wizard (business, GSTIN, address)        | `/admin/setup`                                                   | 1 ✅  |
+| Catalog    | Products, add / edit product, photos           | `/admin/products`, `/admin/products/new`, `/admin/products/[id]` | 1 ✅  |
+| Catalog    | Categories                                     | `/admin/categories`                                              | 1 ✅  |
+| Catalog    | Inventory                                      | `/admin/inventory`                                               | 1 ✅  |
+| Sales      | Orders, shipping, refunds, credit notes        | `/admin/orders`                                                  | 3 ✅  |
+| Sales      | Customers                                      | `/admin/customers`                                               | 3 ✅  |
+| Sales      | Offers                                         | `/admin/offers`                                                  | 5     |
+| Fulfilment | Shipping, Returns                              | `/admin/shipping`, `/admin/returns`                              | 3 ✅  |
+| Settings   | Business details                               | `/admin/settings/business`                                       | 1 ✅  |
+| Settings   | Payments (Razorpay)                            | `/admin/settings/payments`                                       | 1 ✅  |
+| Settings   | Storefront (publish, theme, delivery, returns) | `/admin/settings/storefront`                                     | 2 ✅  |
+| Settings   | Staff                                          | `/admin/settings/staff`                                          | 4     |
 
 Catalog rules: every product has at least one variant (one per combination of up to 3 options). Money is stored as integer paise, GST rates as basis points (1800 = 18%). SKUs are unique per store. Up to 10 photos per product (JPEG, PNG or WebP, 4 MB each, type checked from the file's bytes), stored under `stores/{store_id}/` in R2. HSN codes have 4, 6 or 8 digits, SAC codes 6 digits starting with 99. A GSTIN is checked with its checksum and must match the business address's state.
 
@@ -292,17 +297,18 @@ Catalog rules: every product has at least one variant (one per combination of up
 
 Served at `{store}.symphokart.com` from `src/routes/store/(storefront)/`. While a store is unpublished, every page except the home page (which says the store is getting ready) redirects there, and nothing about the store is loaded. The merchant sees it through **Preview** in the admin, which sets a short-lived signed cookie.
 
-| Page                | Path                                                                 | Notes                                                                    |
-| ------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Home                | `/`                                                                  | Hero and latest products, in the store's theme                           |
-| Products and search | `/products?q=&category=`                                             | Active products only                                                     |
-| Product             | `/products/[slug]`                                                   | Photos, options, MRP saving, stock, MOQ, add to cart, buy now            |
-| Cart                | `/cart`                                                              | Quantities, problems (out of stock, below MOQ), totals with GST          |
-| Checkout            | `/checkout`                                                          | Contact and delivery address, optional business GSTIN, Razorpay Checkout |
-| Order               | `/orders/[id]`                                                       | Opened by the customer's account or the signed link in their email       |
-| Invoice             | `/orders/[id]/invoice`                                               | GST tax invoice, printable                                               |
-| Account             | `/account`, `/account/login`, `/account/register`, `/account/forgot` | Customer login, separate from merchants (`sk_customer` cookie)           |
-| Webhook             | `/webhooks/razorpay`                                                 | Razorpay payment events for that store, checked with its webhook secret  |
+| Page                | Path                                                                 | Notes                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Home                | `/`                                                                  | Hero and latest products, in the store's theme                                                                             |
+| Products and search | `/products?q=&category=`                                             | Active products only                                                                                                       |
+| Product             | `/products/[slug]`                                                   | Photos, options, MRP saving, stock, MOQ, add to cart, buy now                                                              |
+| Cart                | `/cart`                                                              | Quantities, problems (out of stock, below MOQ), totals with GST                                                            |
+| Checkout            | `/checkout`                                                          | Contact and delivery address, optional business GSTIN, Razorpay Checkout                                                   |
+| Order               | `/orders/[id]`                                                       | Opened by the customer's account or the signed link in their email; tracking, updates, refunds, return or exchange request |
+| Invoice             | `/orders/[id]/invoice`                                               | GST tax invoice, printable                                                                                                 |
+| Credit note         | `/orders/[id]/credit-notes/[refundId]`                               | GST credit note for a refund, printable                                                                                    |
+| Account             | `/account`, `/account/login`, `/account/register`, `/account/forgot` | Customer login, separate from merchants (`sk_customer` cookie)                                                             |
+| Webhook             | `/webhooks/razorpay`                                                 | Razorpay payment and refund events for that store, checked with its webhook secret                                         |
 
 ### Deploying to Vercel
 
@@ -315,4 +321,4 @@ Served at `{store}.symphokart.com` from `src/routes/store/(storefront)/`. While 
   - Templates in `src/lib/server/communication/` stay transactional: text wordmark, no remote images, one call to action, a plain-text part, factual subjects.
 - Preview deployments on `*.vercel.app` don't match the root domain, so they show a 404. To use previews, give them a wildcard preview domain and set `PUBLIC_ROOT_DOMAIN` for the Preview environment.
 - Run `npm run db:migrate` against each Neon branch before deploying code that needs it.
-- Each merchant adds a Razorpay webhook to `https://{store}.symphokart.com/webhooks/razorpay` (the Payments page shows the URL and steps). Razorpay must be able to reach it, so it does not work against `localhost`.
+- Each merchant adds a Razorpay webhook to `https://{store}.symphokart.com/webhooks/razorpay` (the Payments page shows the URL and steps), with the payment.captured, order.paid, refund.processed and refund.failed events. Razorpay must be able to reach it, so it does not work against `localhost`.

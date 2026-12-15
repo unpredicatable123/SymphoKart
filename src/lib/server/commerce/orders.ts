@@ -34,6 +34,7 @@ import {
 import { computeTotals, financialYear, invoiceNumber } from '$lib/commerce/tax';
 import { stateName } from '$lib/tenant/gst';
 import { readCart, type CartLine } from './cart';
+import { addOrderEvent } from './events';
 
 /** Order numbers start at #1001, so a new store does not look empty. */
 const ORDER_NUMBER_BASE = 1000;
@@ -234,7 +235,7 @@ export async function placeOrder(
  *
  * Stock is not reserved while the customer pays, so two people can buy the
  * last unit at once; stock then stops at 0 and the merchant sees both paid
- * orders (refunds arrive in Phase 3).
+ * orders, and can cancel and refund one.
  */
 async function markPaid(storeId: string, orderId: string, paymentId: string): Promise<boolean> {
 	const result = await db.execute(sql`
@@ -281,6 +282,7 @@ export async function recordPayment(
 	const storeId = store.id;
 	if (!(await markPaid(storeId, orderId, paymentId))) return false;
 	await assignInvoiceNumber(storeId, orderId, new Date());
+	await addOrderEvent(storeId, orderId, { type: 'paid', actor: actor.type });
 	await audit({
 		storeId,
 		actorType: actor.type,
@@ -449,10 +451,12 @@ export async function listCustomerOrders(storeId: string, customerUserId: string
 			id: orders.id,
 			number: orders.number,
 			status: orders.status,
+			fulfilment: orders.fulfilment,
 			totalPaise: orders.totalPaise,
+			refundedPaise: orders.refundedPaise,
 			createdAt: orders.createdAt,
 			itemCount:
-				sql<number>`(select coalesce(sum(quantity), 0) from ${orderItems} oi where oi.store_id = ${orders.storeId} and oi.order_id = ${orders.id})`.mapWith(
+				sql<number>`(select coalesce(sum(quantity), 0) from ${orderItems} oi where oi.store_id = "orders"."store_id" and oi.order_id = "orders"."id")`.mapWith(
 					Number
 				)
 		})
@@ -490,9 +494,11 @@ export async function listOrders(
 				id: orders.id,
 				number: orders.number,
 				status: orders.status,
+				fulfilment: orders.fulfilment,
 				email: orders.email,
 				customerName: sql<string>`${orders.shippingAddress}->>'name'`,
 				totalPaise: orders.totalPaise,
+				refundedPaise: orders.refundedPaise,
 				gatewayMode: orders.gatewayMode,
 				invoiceNumber: orders.invoiceNumber,
 				createdAt: orders.createdAt,
@@ -530,10 +536,15 @@ export async function orderSummary(storeId: string) {
 export async function cancelPendingOrder(storeId: string, actorId: string, orderId: string) {
 	const updated = await db
 		.update(orders)
-		.set({ status: 'cancelled', updatedAt: new Date() })
+		.set({ status: 'cancelled', cancelledAt: new Date(), updatedAt: new Date() })
 		.where(and(eq(orders.storeId, storeId), eq(orders.id, orderId), eq(orders.status, 'pending')))
 		.returning({ id: orders.id });
 	if (updated.length) {
+		await addOrderEvent(storeId, orderId, {
+			type: 'cancelled',
+			message: 'Cancelled before payment',
+			actor: 'merchant'
+		});
 		await audit({
 			storeId,
 			actorType: 'merchant',

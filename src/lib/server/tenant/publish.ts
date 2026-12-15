@@ -67,6 +67,8 @@ export type StorefrontValues = {
 	theme: ThemeId;
 	shippingFeePaise: number;
 	freeShippingOverPaise: number | null;
+	/** Days after delivery a customer may ask for a return or exchange; 0 turns returns off. */
+	returnWindowDays: number;
 };
 
 /** Needs the business profile (it is where these settings live). */

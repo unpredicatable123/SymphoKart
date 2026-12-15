@@ -307,3 +307,127 @@ export async function verifyWebhookSignature(
 	const expected = createHmac('sha256', secret).update(rawBody).digest('hex');
 	return safeEqualHex(expected, signature);
 }
+
+// ---------------------------------------------------------------------------
+// Refunds (Phase 3): sent from the merchant's own account, like payments
+// ---------------------------------------------------------------------------
+
+export type RazorpayRefund = {
+	id: string;
+	status: 'pending' | 'processed' | 'failed';
+	amount: number;
+	notes?: Record<string, string>;
+};
+
+export type RefundCallResult =
+	| { ok: true; refund: RazorpayRefund }
+	/** Razorpay said no: nothing was refunded. */
+	| { ok: false; rejected: true; error: string }
+	/** No clear answer (timeout, outage): the refund may or may not exist. */
+	| { ok: false; rejected: false; error: string };
+
+function asRefund(body: unknown): RazorpayRefund | null {
+	const r = body as Partial<RazorpayRefund> | null;
+	if (!r?.id || typeof r.amount !== 'number') return null;
+	const status = r.status === 'processed' || r.status === 'failed' ? r.status : 'pending';
+	return { id: r.id, status, amount: r.amount, notes: r.notes };
+}
+
+/**
+ * Refunds part or all of a captured payment. Our refund id goes into the
+ * notes, so a refund whose answer was lost can be found again.
+ */
+export async function createRazorpayRefund(
+	storeId: string,
+	razorpayPaymentId: string,
+	r: { amountPaise: number; refundId: string }
+): Promise<RefundCallResult> {
+	const c = await credentials(storeId);
+	if (!c) return { ok: false, rejected: true, error: 'Razorpay is not connected.' };
+	try {
+		const res = await fetch(
+			`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}/refund`,
+			{
+				method: 'POST',
+				headers: { Authorization: basic(c), 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					amount: r.amountPaise,
+					speed: 'normal',
+					notes: { symphokart_refund_id: r.refundId, symphokart_store_id: storeId }
+				}),
+				signal: AbortSignal.timeout(20_000)
+			}
+		);
+		if (res.ok) {
+			const refund = asRefund(await res.json());
+			return refund
+				? { ok: true, refund }
+				: { ok: false, rejected: false, error: 'Razorpay sent an unexpected answer.' };
+		}
+		if (res.status === 401)
+			return {
+				ok: false,
+				rejected: true,
+				error: 'Razorpay did not accept your API keys. Check them in Settings → Payments.'
+			};
+		if (res.status >= 400 && res.status < 500) {
+			// Razorpay's description is about the merchant's own payment (e.g. amount too
+			// high, payment not captured) and safe to show them. Never logged with the body.
+			const body = (await res.json().catch(() => null)) as {
+				error?: { description?: string };
+			} | null;
+			const error = (body?.error?.description ?? 'Razorpay refused the refund.').slice(0, 200);
+			return { ok: false, rejected: true, error };
+		}
+		console.error(`Razorpay refund failed for store ${storeId}: HTTP ${res.status}`);
+		return { ok: false, rejected: false, error: 'Razorpay did not answer clearly.' };
+	} catch {
+		return { ok: false, rejected: false, error: 'Could not reach Razorpay.' };
+	}
+}
+
+/** A refund's current state; null when Razorpay could not be asked. */
+export async function fetchRazorpayRefund(
+	storeId: string,
+	razorpayRefundId: string
+): Promise<RazorpayRefund | null> {
+	const c = await credentials(storeId);
+	if (!c) return null;
+	try {
+		const res = await fetch(
+			`https://api.razorpay.com/v1/refunds/${encodeURIComponent(razorpayRefundId)}`,
+			{ headers: { Authorization: basic(c) }, signal: AbortSignal.timeout(15_000) }
+		);
+		return res.ok ? asRefund(await res.json()) : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Looks for a refund we started but never heard back about, by the refund
+ * id in its notes. 'none' means Razorpay answered and there is no such refund.
+ */
+export async function findRazorpayRefund(
+	storeId: string,
+	razorpayPaymentId: string,
+	refundId: string
+): Promise<RazorpayRefund | 'none' | null> {
+	const c = await credentials(storeId);
+	if (!c) return null;
+	try {
+		const res = await fetch(
+			`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}/refunds?count=100`,
+			{ headers: { Authorization: basic(c) }, signal: AbortSignal.timeout(15_000) }
+		);
+		if (!res.ok) return null;
+		const body = (await res.json()) as { items?: unknown[] };
+		for (const item of body.items ?? []) {
+			const r = asRefund(item);
+			if (r?.notes?.symphokart_refund_id === refundId) return r;
+		}
+		return 'none';
+	} catch {
+		return null;
+	}
+}

@@ -26,7 +26,7 @@ export type NavItem = {
 export type NavGroup = { label: string; items: NavItem[] };
 
 /** The phase being built now. Sections from later phases show as planned. */
-export const CURRENT_PHASE: Phase = 2;
+export const CURRENT_PHASE: Phase = 3;
 
 export const isPlanned = (item: NavItem) => item.phase > CURRENT_PHASE;
 

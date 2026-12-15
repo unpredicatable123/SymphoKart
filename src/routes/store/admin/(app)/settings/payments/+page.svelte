@@ -235,10 +235,11 @@
 						</span>
 					</li>
 					<li>
-						Type a secret of your own, and tick the <span class="font-medium text-ink">
-							payment.captured
-						</span>
-						and <span class="font-medium text-ink">order.paid</span> events.
+						Type a secret of your own, and tick the
+						<span class="font-medium text-ink">payment.captured</span>,
+						<span class="font-medium text-ink">order.paid</span>,
+						<span class="font-medium text-ink">refund.processed</span> and
+						<span class="font-medium text-ink">refund.failed</span> events.
 					</li>
 					<li>Paste the same secret below.</li>
 				</ol>
