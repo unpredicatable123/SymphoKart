@@ -3,7 +3,8 @@
 	import Alert from '$lib/components/Alert.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { formatINR } from '$lib/format';
+	import Stars from '$lib/components/storefront/Stars.svelte';
+	import { formatDate, formatINR } from '$lib/format';
 	import { formatGstRate } from '$lib/tenant/gst';
 
 	let { data, form } = $props();
@@ -130,6 +131,18 @@
 			>
 				{p.name}
 			</h1>
+			{#if data.rating.count}
+				<a
+					href="#reviews"
+					class="mt-2 inline-flex items-center gap-2 text-sm text-ink-soft hover:text-ink"
+				>
+					<Stars rating={data.rating.average} />
+					<span class="font-medium text-ink tabular-nums">{data.rating.average.toFixed(1)}</span>
+					<span class="text-ink-mute">
+						({data.rating.count} review{data.rating.count === 1 ? '' : 's'})
+					</span>
+				</a>
+			{/if}
 
 			<div class="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
 				{#if variant}
@@ -278,4 +291,101 @@
 			</ul>
 		</div>
 	</div>
+
+	<section id="reviews" class="mt-12 scroll-mt-24 border-t border-line pt-8">
+		<h2 class="text-lg font-semibold tracking-[-0.015em] text-ink">Customer reviews</h2>
+		{#if data.rating.count}
+			<div class="mt-5 grid gap-8 md:grid-cols-[16rem_1fr]">
+				<div>
+					<div class="flex items-center gap-3">
+						<span class="text-4xl font-semibold text-ink tabular-nums">
+							{data.rating.average.toFixed(1)}
+						</span>
+						<div>
+							<Stars rating={data.rating.average} size={18} />
+							<p class="text-xs text-ink-mute">
+								{data.rating.count} review{data.rating.count === 1 ? '' : 's'}
+							</p>
+						</div>
+					</div>
+					<ul class="mt-4 space-y-1.5">
+						{#each [5, 4, 3, 2, 1] as n (n)}
+							{@const c = data.rating.stars[n - 1] ?? 0}
+							<li class="flex items-center gap-2 text-xs text-ink-mute">
+								<span class="w-8 tabular-nums">{n} ★</span>
+								<span class="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
+									<span
+										class="block h-full rounded-full bg-warning"
+										style="width: {(c / data.rating.count) * 100}%"
+									></span>
+								</span>
+								<span class="w-6 text-right tabular-nums">{c}</span>
+							</li>
+						{/each}
+					</ul>
+					<p class="mt-4 text-xs text-ink-mute">
+						Only customers who bought and received this product can review it.
+					</p>
+				</div>
+				<div>
+					<ul class="divide-y divide-line">
+						{#each data.reviews as r (r.id)}
+							<li class="py-5 first:pt-0">
+								<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+									<Stars rating={r.rating} size={15} />
+									{#if r.title}<p class="font-semibold text-ink">{r.title}</p>{/if}
+								</div>
+								<p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink-mute">
+									<span class="font-medium text-ink-soft">{r.authorName}</span>
+									<span class="inline-flex items-center gap-0.5 text-brand-strong">
+										<Icon name="verified" size={14} filled /> Verified buyer
+									</span>
+									<span>· {formatDate(r.createdAt)}{r.edited ? ' · edited' : ''}</span>
+								</p>
+								{#if r.body}
+									<p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-ink-soft">
+										{r.body}
+									</p>
+								{/if}
+								{#if r.reply}
+									<div class="mt-3 rounded-xl bg-surface-2 px-4 py-3 text-sm">
+										<p class="text-xs font-semibold text-ink">Reply from {data.store.name}</p>
+										<p class="mt-1 whitespace-pre-line text-ink-soft">{r.reply}</p>
+									</div>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+					{#if data.reviewPage > 1 || data.reviews.length === data.reviewPageSize}
+						<div class="mt-4 flex gap-2">
+							{#if data.reviewPage > 1}
+								<Button
+									variant="secondary"
+									size="sm"
+									href="?reviews={data.reviewPage - 1}#reviews"
+									data-sveltekit-noscroll
+								>
+									Newer reviews
+								</Button>
+							{/if}
+							{#if data.reviewPage * data.reviewPageSize < data.rating.count}
+								<Button
+									variant="secondary"
+									size="sm"
+									href="?reviews={data.reviewPage + 1}#reviews"
+									data-sveltekit-noscroll
+								>
+									Older reviews
+								</Button>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			</div>
+		{:else}
+			<p class="mt-2 text-sm text-ink-mute">
+				No reviews yet. Customers who buy this product can review it once it is delivered.
+			</p>
+		{/if}
+	</section>
 </div>

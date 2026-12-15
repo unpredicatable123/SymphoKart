@@ -763,6 +763,53 @@ export const customerAddresses = pgTable(
 	]
 );
 
+/**
+ * Product reviews (Phase 5). Only a buyer whose order was delivered can write
+ * one, from that order's page; one review per product per buyer email, which
+ * they can edit. Reviews show at once; the merchant can hide abusive ones
+ * (hidden reviews leave the average) and reply in public.
+ */
+export const productReviews = pgTable(
+	'product_reviews',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		productId: uuid('product_id').notNull(),
+		/** The delivered order that proves the purchase. */
+		orderId: uuid('order_id').notNull(),
+		/** The buyer's email, lower-cased. Shown to the merchant, never to shoppers. */
+		email: text('email').notNull(),
+		/** Shown with the review, e.g. "Asha R." */
+		authorName: text('author_name').notNull(),
+		rating: integer('rating').notNull(),
+		title: text('title').notNull().default(''),
+		body: text('body').notNull().default(''),
+		hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+		hiddenReason: text('hidden_reason'),
+		reply: text('reply'),
+		repliedAt: timestamp('replied_at', { withTimezone: true }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('product_reviews_store_id_key').on(t.storeId, t.id),
+		unique('product_reviews_one_per_buyer_key').on(t.storeId, t.productId, t.email),
+		foreignKey({
+			name: 'product_reviews_product_fk',
+			columns: [t.storeId, t.productId],
+			foreignColumns: [products.storeId, products.id]
+		}).onDelete('cascade'),
+		foreignKey({
+			name: 'product_reviews_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		check('product_reviews_rating_check', sql`${t.rating} between 1 and 5`),
+		index('product_reviews_store_product_idx').on(t.storeId, t.productId, t.createdAt),
+		index('product_reviews_store_created_idx').on(t.storeId, t.createdAt)
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -777,3 +824,4 @@ export type ReturnRequest = typeof returnRequests.$inferSelect;
 export type MerchantStaff = typeof merchantStaff.$inferSelect;
 export type StoreDomain = typeof storeDomains.$inferSelect;
 export type CustomerAddress = typeof customerAddresses.$inferSelect;
+export type ProductReview = typeof productReviews.$inferSelect;

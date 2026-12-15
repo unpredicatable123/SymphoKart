@@ -13,6 +13,7 @@ describe('areaForRoute', () => {
 		expect(areaForRoute(`${R}/settings/payments`)).toBe('payments');
 		expect(areaForRoute(`${R}/settings/staff`)).toBe('staff');
 		expect(areaForRoute(`${R}/settings/domain`)).toBe('domain');
+		expect(areaForRoute(`${R}/reviews`)).toBe('reviews');
 	});
 
 	it('matches whole segments only', () => {
@@ -41,6 +42,9 @@ describe('canAccess', () => {
 		expect(canAccess('orders', 'business')).toBe(false);
 		expect(canAccess('catalog', 'catalog')).toBe(true);
 		expect(canAccess('catalog', 'orders')).toBe(false);
+		expect(canAccess('manager', 'reviews')).toBe(true);
+		expect(canAccess('catalog', 'reviews')).toBe(true);
+		expect(canAccess('orders', 'reviews')).toBe(false);
 	});
 
 	it('closes unmapped routes to staff', () => {

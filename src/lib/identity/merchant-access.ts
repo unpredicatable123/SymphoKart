@@ -7,7 +7,7 @@
  * - owner:   everything (the account the SymphoKart team onboarded)
  * - manager: runs the store day to day; not payment keys, staff, domain or publishing
  * - orders:  packs, ships and handles returns; no refunds
- * - catalog: products, categories and stock
+ * - catalog: products, categories, stock and reviews
  */
 import type { NavGroup } from '$lib/navigation';
 
@@ -26,7 +26,7 @@ export const ROLE_INFO: Record<MerchantAccess, { label: string; summary: string 
 		label: 'Orders',
 		summary: 'Orders, shipping, returns and customers. No refunds'
 	},
-	catalog: { label: 'Catalog', summary: 'Products, categories and inventory' }
+	catalog: { label: 'Catalog', summary: 'Products, categories, inventory and reviews' }
 };
 
 export const isStaffRole = (v: unknown): v is StaffRole =>
@@ -37,6 +37,7 @@ export type Area =
 	| 'home'
 	| 'setup'
 	| 'catalog'
+	| 'reviews'
 	| 'orders'
 	| 'offers'
 	| 'business'
@@ -50,6 +51,7 @@ export const AREA_LABEL: Record<Area, string> = {
 	home: 'Home',
 	setup: 'Setup',
 	catalog: 'Catalog',
+	reviews: 'Reviews',
 	orders: 'Orders',
 	offers: 'Offers',
 	business: 'Business details',
@@ -65,6 +67,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'home',
 		'setup',
 		'catalog',
+		'reviews',
 		'orders',
 		'offers',
 		'business',
@@ -78,6 +81,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'home',
 		'setup',
 		'catalog',
+		'reviews',
 		'orders',
 		'offers',
 		'business',
@@ -86,7 +90,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'preview'
 	]),
 	orders: new Set<Area>(['home', 'orders', 'preview']),
-	catalog: new Set<Area>(['home', 'catalog', 'preview'])
+	catalog: new Set<Area>(['home', 'catalog', 'reviews', 'preview'])
 };
 
 /** Actions inside a section that need more than access to it. */
@@ -123,6 +127,7 @@ const ROUTE_AREAS: [string, Area][] = [
 	['/products', 'catalog'],
 	['/categories', 'catalog'],
 	['/inventory', 'catalog'],
+	['/reviews', 'reviews'],
 	['/orders', 'orders'],
 	['/customers', 'orders'],
 	['/shipping', 'orders'],

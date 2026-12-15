@@ -24,6 +24,9 @@ export type ProductCard = {
 	/** Highest MRP among variants priced at the minimum, to show a saving. */
 	mrp: number | null;
 	inStock: boolean;
+	/** Average of visible reviews, or null when there are none. */
+	rating: number | null;
+	reviewCount: number;
 };
 
 /** Categories that have at least one product a shopper can buy. */
@@ -63,6 +66,18 @@ const unitsSold = sql<number>`(
 		and o.paid_at is not null and o.paid_at >= now() - interval '90 days'
 )`;
 
+/** Visible reviews of the product, for cards and the "Top rated" sort. */
+const reviewAverage = sql<number | null>`(
+	select round(avg(r.rating)::numeric, 1)
+	from product_reviews r
+	where r.store_id = "products"."store_id" and r.product_id = "products"."id" and r.hidden_at is null
+)`;
+const reviewCount = sql<number>`(
+	select count(*)
+	from product_reviews r
+	where r.store_id = "products"."store_id" and r.product_id = "products"."id" and r.hidden_at is null
+)`;
+
 export async function listStorefrontProducts(storeId: string, f: ListFilters = {}) {
 	const where: (SQL | undefined)[] = [eq(products.storeId, storeId), eq(products.status, 'active')];
 	if (f.categoryId) where.push(eq(products.categoryId, f.categoryId));
@@ -98,6 +113,7 @@ export async function listStorefrontProducts(storeId: string, f: ListFilters = {
 	const order = {
 		new: [desc(products.createdAt)],
 		popular: [desc(unitsSold), desc(products.createdAt)],
+		rating: [sql`${reviewAverage} desc nulls last`, desc(reviewCount), desc(products.createdAt)],
 		'price-asc': [asc(minPrice), asc(products.name)],
 		'price-desc': [desc(minPrice), asc(products.name)],
 		name: [asc(sql`lower(${products.name})`)]
@@ -115,7 +131,9 @@ export async function listStorefrontProducts(storeId: string, f: ListFilters = {
 				minPrice: minPrice.mapWith(Number),
 				maxPrice: sql<number>`max(${productVariants.pricePaise})`.mapWith(Number),
 				mrp: sql<number | null>`max(${productVariants.mrpPaise})`.mapWith(Number),
-				inStock: sql<boolean>`bool_or(not ${productVariants.trackInventory} or ${productVariants.stock} > 0)`
+				inStock: sql<boolean>`bool_or(not ${productVariants.trackInventory} or ${productVariants.stock} > 0)`,
+				rating: reviewAverage.mapWith((v) => (v == null ? null : Number(v))),
+				reviewCount: reviewCount.mapWith(Number)
 			})
 			.from(products)
 			.innerJoin(

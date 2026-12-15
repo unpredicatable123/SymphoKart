@@ -219,6 +219,14 @@ export const merchantNav: NavGroup[] = [
 				icon: 'warehouse',
 				hint: 'Keep stock counts right',
 				phase: 1
+			},
+			{
+				name: 'Reviews',
+				href: '/admin/reviews',
+				icon: 'reviews',
+				hint: 'Read and moderate reviews',
+				phase: 5,
+				ready: true
 			}
 		]
 	},

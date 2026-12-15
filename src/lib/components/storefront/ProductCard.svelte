@@ -11,6 +11,8 @@
 		maxPrice: number;
 		mrp: number | null;
 		inStock: boolean;
+		rating?: number | null;
+		reviewCount?: number;
 	};
 	let { product, theme }: { product: Card; theme: Theme } = $props();
 
@@ -59,6 +61,14 @@
 	</div>
 	<div class="flex flex-1 flex-col gap-1 {bordered ? 'p-3' : 'px-0.5 pt-3'}">
 		<h3 class="line-clamp-2 text-sm leading-snug font-medium text-ink">{product.name}</h3>
+		{#if product.rating && product.reviewCount}
+			<p class="flex items-center gap-1 text-xs text-ink-mute">
+				<Icon name="star" size={14} filled class="text-warning" />
+				<span class="font-medium text-ink-soft tabular-nums">{product.rating.toFixed(1)}</span>
+				<span class="tabular-nums">({product.reviewCount})</span>
+				<span class="sr-only">reviews</span>
+			</p>
+		{/if}
 		<p class="mt-auto flex flex-wrap items-baseline gap-x-1.5 text-sm tabular-nums">
 			<span class="font-semibold text-ink">
 				{product.minPrice !== product.maxPrice ? 'From ' : ''}{formatINR(product.minPrice)}

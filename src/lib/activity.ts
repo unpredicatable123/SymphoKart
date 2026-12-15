@@ -38,6 +38,11 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'store.unpublished': { text: 'Took the store offline', icon: 'visibility_off' },
 	'store.storefront_updated': { text: 'Changed storefront settings', icon: 'palette' },
 	'store.home_updated': { text: 'Changed the home page', icon: 'home' },
+	// Reviews (Phase 5): merchant moderation only; shoppers' reviews are not logged here.
+	'review.hidden': { text: 'Hid a product review', icon: 'visibility_off' },
+	'review.shown': { text: 'Showed a hidden review again', icon: 'visibility' },
+	'review.replied': { text: 'Replied to a review', icon: 'reply' },
+	'review.reply_removed': { text: 'Removed a reply to a review', icon: 'speaker_notes_off' },
 	'order.paid': { text: 'Order paid', icon: 'receipt_long' },
 	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' },
 	'order.packed': { text: 'Packed an order', icon: 'inventory_2' },
