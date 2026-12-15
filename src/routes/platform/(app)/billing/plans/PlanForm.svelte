@@ -61,7 +61,7 @@
 	}}
 >
 	{#if id}<input type="hidden" name="id" value={id} />{/if}
-	<div class="grid grid-cols-2 gap-3">
+	<div class="grid gap-3 sm:grid-cols-[9rem_11rem_minmax(0,1fr)]">
 		<TextField
 			label="Length"
 			name="months"
@@ -87,30 +87,32 @@
 		>
 			{#snippet prefix()}₹{/snippet}
 		</TextField>
+		<TextField
+			label="Plan name"
+			name="name"
+			required
+			maxlength={40}
+			bind:value={name}
+			oninput={() => (nameTouched = true)}
+			hint="Shown on the payment email and page."
+			error={errors.name}
+		/>
 	</div>
-	<TextField
-		label="Plan name"
-		name="name"
-		required
-		maxlength={40}
-		bind:value={name}
-		oninput={() => (nameTouched = true)}
-		hint="Shown to the merchant on the payment email and page."
-		error={errors.name}
-	/>
-	<p class="rounded-xl bg-surface-2 px-3 py-2 text-xs text-ink-mute tabular-nums">
-		{#if preview}
-			{formatINR(preview.pricePaise)} + GST {formatINR(preview.gstPaise)} =
-			<strong class="font-semibold text-ink">{formatINR(preview.totalPaise)}</strong>
-			{#if validMonths && monthsN > 1}
-				· {formatINR(Math.round(paise / monthsN / 100) * 100)} a month
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<p class="text-xs text-ink-mute tabular-nums">
+			{#if preview}
+				{formatINR(preview.pricePaise)} + GST {formatINR(preview.gstPaise)} =
+				<strong class="font-semibold text-ink">{formatINR(preview.totalPaise)}</strong>
+				{#if validMonths && monthsN > 1}
+					· {formatINR(Math.round(paise / monthsN / 100) * 100)} a month
+				{/if}
+			{:else}
+				Enter a price to see the GST and total.
 			{/if}
-		{:else}
-			Enter a price to see the GST and total.
-		{/if}
-	</p>
-	<div class="flex justify-end gap-2">
-		<Button size="sm" variant="secondary" onclick={oncancel}>Cancel</Button>
-		<Button type="submit" size="sm" icon="check" loading={saving}>{submitLabel}</Button>
+		</p>
+		<div class="flex gap-2">
+			<Button size="sm" variant="secondary" onclick={oncancel}>Cancel</Button>
+			<Button type="submit" size="sm" icon="check" loading={saving}>{submitLabel}</Button>
+		</div>
 	</div>
 </form>

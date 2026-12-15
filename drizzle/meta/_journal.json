@@ -78,6 +78,27 @@
       "when": 1797342562923,
       "tag": "0010_subscription_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797344465648,
+      "tag": "0011_support_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797345371759,
+      "tag": "0012_support_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797353575728,
+      "tag": "0013_one_awaiting_subscription",
+      "breakpoints": true
     }
   ]
 }

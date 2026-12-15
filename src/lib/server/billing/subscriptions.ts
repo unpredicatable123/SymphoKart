@@ -7,11 +7,11 @@
  * it in Sympho Admin (Phase 4 can swap in Razorpay's webhook for that step).
  */
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
-import { merchantUsers, stores, subscriptionInvoices, subscriptions } from '$lib/server/db/schema';
+import { stores, subscriptions } from '$lib/server/db/schema';
 import { audit } from '$lib/server/platform-ops/audit';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
 import { paymentRequestEmail } from '$lib/server/communication/templates';
@@ -119,97 +119,6 @@ export async function findSubscriptionByReference(reference: string) {
 		.where(eq(subscriptions.paymentReference, reference))
 		.limit(1);
 	return row ?? null;
-}
-
-// ---------------------------------------------------------------------------
-// Billing → Subscriptions list
-// ---------------------------------------------------------------------------
-
-export const SUBSCRIPTION_FILTERS = ['all', 'awaiting', 'active', 'ending', 'ended'] as const;
-export type SubscriptionFilter = (typeof SUBSCRIPTION_FILTERS)[number];
-
-/** Days before the end date that count as "ending soon". */
-export const ENDING_SOON_DAYS = 30;
-
-function filterWhere(f: SubscriptionFilter): SQL | undefined {
-	const soon = sql`now() + make_interval(days => ${ENDING_SOON_DAYS})`;
-	switch (f) {
-		case 'awaiting':
-			return eq(subscriptions.status, 'awaiting_payment');
-		case 'active':
-			return sql`${subscriptions.status} = 'active' and ${subscriptions.endsAt} > now()`;
-		case 'ending':
-			return sql`${subscriptions.status} = 'active' and ${subscriptions.endsAt} > now() and ${subscriptions.endsAt} <= ${soon}`;
-		case 'ended':
-			return sql`(${subscriptions.status} = 'expired' or (${subscriptions.status} = 'active' and ${subscriptions.endsAt} <= now()))`;
-		default:
-			return undefined;
-	}
-}
-
-/** Every subscription, newest first, with its store, owner and invoice. */
-export async function listSubscriptions(opts: { filter: SubscriptionFilter; q?: string }) {
-	const q = opts.q?.trim();
-	const like = q ? `%${q.replace(/[%_\\]/g, '\\$&')}%` : null;
-	return db
-		.select({
-			id: subscriptions.id,
-			storeId: stores.id,
-			storeName: stores.name,
-			storeSlug: stores.slug,
-			ownerName: merchantUsers.name,
-			ownerEmail: merchantUsers.email,
-			planName: subscriptions.planName,
-			months: subscriptions.months,
-			totalPaise: subscriptions.totalPaise,
-			status: subscriptions.status,
-			paymentReference: subscriptions.paymentReference,
-			paidAt: subscriptions.paidAt,
-			startsAt: subscriptions.startsAt,
-			endsAt: subscriptions.endsAt,
-			createdAt: subscriptions.createdAt,
-			invoiceId: subscriptionInvoices.id,
-			invoiceNumber: subscriptionInvoices.number,
-			invoiceEmailedAt: subscriptionInvoices.emailedAt
-		})
-		.from(subscriptions)
-		.innerJoin(stores, eq(stores.id, subscriptions.storeId))
-		.leftJoin(
-			merchantUsers,
-			and(eq(merchantUsers.storeId, subscriptions.storeId), eq(merchantUsers.role, 'owner'))
-		)
-		.leftJoin(subscriptionInvoices, eq(subscriptionInvoices.subscriptionId, subscriptions.id))
-		.where(
-			and(
-				filterWhere(opts.filter),
-				like
-					? or(
-							ilike(stores.name, like),
-							ilike(merchantUsers.email, like),
-							ilike(subscriptions.paymentReference, like),
-							ilike(subscriptionInvoices.number, like)
-						)
-					: undefined
-			)
-		)
-		.orderBy(desc(subscriptions.createdAt))
-		.limit(500);
-}
-
-/** How many subscriptions each filter tab holds. */
-export async function subscriptionCounts(): Promise<Record<SubscriptionFilter, number>> {
-	const n = (where: SQL | undefined) =>
-		sql<number>`count(*) filter (where ${where ?? sql`true`})`.mapWith(Number);
-	const [row] = await db
-		.select({
-			all: n(undefined),
-			awaiting: n(filterWhere('awaiting')),
-			active: n(filterWhere('active')),
-			ending: n(filterWhere('ending')),
-			ended: n(filterWhere('ended'))
-		})
-		.from(subscriptions);
-	return row!;
 }
 
 // ---------------------------------------------------------------------------

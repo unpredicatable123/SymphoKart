@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/public';
 import { requirePlatformUser } from '$lib/server/identity/guards';
 import { isUniqueViolation } from '$lib/server/db';
-import { isSlugTaken } from '$lib/server/tenant/stores';
+import { isSlugTaken, isStoreNameTaken } from '$lib/server/tenant/stores';
 import { onboardMerchant } from '$lib/server/tenant/onboarding';
 import { upiConfig } from '$lib/server/billing/subscriptions';
 import { activePlans, findActivePlan } from '$lib/server/billing/plans';
@@ -58,8 +58,11 @@ export const actions: Actions = {
 		const plan = await findActivePlan(values.plan);
 		if (!plan) errors.plan = 'Choose a subscription plan.';
 
+		if (!errors.storeName && (await isStoreNameTaken(values.storeName))) {
+			errors.storeName = 'This store name is already taken. Choose another name.';
+		}
 		if (!errors.slug && (await isSlugTaken(values.slug))) {
-			errors.slug = 'Another store already uses this address.';
+			errors.slug = 'This address is already taken by another store. Choose another.';
 		}
 
 		if (Object.keys(errors).length || !plan || !phone) return fail(400, { values, errors });
@@ -79,7 +82,9 @@ export const actions: Actions = {
 			if (isUniqueViolation(err, 'stores_slug_key')) {
 				return fail(400, {
 					values,
-					errors: { slug: 'Another store already uses this address.' } as Errors
+					errors: {
+						slug: 'This address is already taken by another store. Choose another.'
+					} as Errors
 				});
 			}
 			throw err;

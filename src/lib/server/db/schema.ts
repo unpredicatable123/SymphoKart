@@ -371,7 +371,11 @@ export const subscriptions = pgTable(
 		unique('subscriptions_payment_reference_key').on(t.paymentReference),
 		// One UPI transaction can confirm only one subscription.
 		unique('subscriptions_upi_transaction_id_key').on(t.upiTransactionId),
-		index('subscriptions_store_idx').on(t.storeId, t.createdAt)
+		index('subscriptions_store_idx').on(t.storeId, t.createdAt),
+		// One payment waiting per store: onboarding or a renewal, never two.
+		uniqueIndex('subscriptions_one_awaiting_per_store')
+			.on(t.storeId)
+			.where(sql`${t.status} = 'awaiting_payment'`)
 	]
 );
 
@@ -456,6 +460,158 @@ export const billingCounters = pgTable(
 		value: integer('value').notNull()
 	},
 	(t) => [primaryKey({ name: 'billing_counters_pkey', columns: [t.name, t.financialYear] })]
+);
+
+// ---------------------------------------------------------------------------
+// Support access (core rule 5): the SymphoKart team looks inside a store only
+// after the store owner approves, read-only, for a limited time, and every
+// page viewed is written to the audit log.
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Support tickets: merchants raise them from Help in their admin, the
+// SymphoKart team answers in Sympho Admin → Tickets. A ticket holds only
+// what the merchant writes in it; to look inside the store the team asks
+// for support access from the ticket.
+// ---------------------------------------------------------------------------
+
+export const ticketStatus = pgEnum('ticket_status', ['open', 'answered', 'resolved']);
+export const ticketPriority = pgEnum('ticket_priority', ['low', 'normal', 'high', 'urgent']);
+export const ticketCategory = pgEnum('ticket_category', [
+	'orders',
+	'payments',
+	'products',
+	'storefront',
+	'billing',
+	'account',
+	'other'
+]);
+
+export const supportTickets = pgTable(
+	'support_tickets',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		/** Shown as T-1001. One series for the whole platform. */
+		number: integer('number').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+		storeId: uuid('store_id')
+			.notNull()
+			.references(() => stores.id, { onDelete: 'cascade' }),
+		subject: text('subject').notNull(),
+		category: ticketCategory('category').notNull().default('other'),
+		/** open: waiting for the team · answered: waiting for the merchant · resolved. */
+		status: ticketStatus('status').notNull().default('open'),
+		priority: ticketPriority('priority').notNull().default('normal'),
+		createdByMerchantUserId: uuid('created_by_merchant_user_id').notNull(),
+		assignedPlatformUserId: uuid('assigned_platform_user_id').references(() => platformUsers.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
+		resolvedAt: timestamp('resolved_at', { withTimezone: true })
+	},
+	(t) => [
+		unique('support_tickets_number_key').on(t.number),
+		unique('support_tickets_store_id_key').on(t.storeId, t.id),
+		foreignKey({
+			name: 'support_tickets_author_fk',
+			columns: [t.storeId, t.createdByMerchantUserId],
+			foreignColumns: [merchantUsers.storeId, merchantUsers.id]
+		}).onDelete('cascade'),
+		index('support_tickets_store_idx').on(t.storeId, t.lastMessageAt),
+		index('support_tickets_status_idx').on(t.status, t.lastMessageAt)
+	]
+);
+
+export const ticketAuthor = pgEnum('ticket_author', ['merchant', 'platform']);
+
+export const ticketMessages = pgTable(
+	'ticket_messages',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		ticketId: uuid('ticket_id').notNull(),
+		authorType: ticketAuthor('author_type').notNull(),
+		/** No FKs on the authors: a message stays if the account is removed. */
+		merchantUserId: uuid('merchant_user_id'),
+		platformUserId: uuid('platform_user_id'),
+		body: text('body').notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'ticket_messages_ticket_fk',
+			columns: [t.storeId, t.ticketId],
+			foreignColumns: [supportTickets.storeId, supportTickets.id]
+		}).onDelete('cascade'),
+		index('ticket_messages_ticket_idx').on(t.storeId, t.ticketId, t.createdAt)
+	]
+);
+
+export const supportRequestStatus = pgEnum('support_request_status', [
+	'pending',
+	'approved',
+	'declined',
+	'cancelled',
+	'ended'
+]);
+
+export const supportAccessRequests = pgTable(
+	'support_access_requests',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id')
+			.notNull()
+			.references(() => stores.id, { onDelete: 'cascade' }),
+		/** The team member who asked. */
+		platformUserId: uuid('platform_user_id')
+			.notNull()
+			.references(() => platformUsers.id, { onDelete: 'cascade' }),
+		/** The ticket the request was made from. */
+		ticketId: uuid('ticket_id').references(() => supportTickets.id, { onDelete: 'set null' }),
+		reason: text('reason').notNull(),
+		/** How long access lasts once approved. */
+		durationHours: smallint('duration_hours').notNull(),
+		status: supportRequestStatus('status').notNull().default('pending'),
+		createdAt: createdAt(),
+		decidedAt: timestamp('decided_at', { withTimezone: true }),
+		/** The store owner who approved or declined (no FK: kept if the account goes). */
+		decidedByMerchantUserId: uuid('decided_by_merchant_user_id'),
+		declineReason: text('decline_reason'),
+		/** Set on approval: decidedAt + durationHours. */
+		expiresAt: timestamp('expires_at', { withTimezone: true }),
+		/** When access was ended early, by either side. */
+		endedAt: timestamp('ended_at', { withTimezone: true })
+	},
+	(t) => [
+		check('support_access_requests_duration_check', sql`${t.durationHours} between 1 and 72`),
+		index('support_access_requests_store_idx').on(t.storeId, t.createdAt),
+		index('support_access_requests_created_idx').on(t.createdAt)
+	]
+);
+
+/**
+ * A support viewer's session on one store's admin host (cookie sk_support).
+ * Created when a team member opens an approved request; the token travels
+ * once in the redirect URL and must be claimed within a minute.
+ */
+export const supportSessions = pgTable(
+	'support_sessions',
+	{
+		/** SHA-256 of the session token. */
+		id: text('id').primaryKey(),
+		requestId: uuid('request_id')
+			.notNull()
+			.references(() => supportAccessRequests.id, { onDelete: 'cascade' }),
+		storeId: uuid('store_id')
+			.notNull()
+			.references(() => stores.id, { onDelete: 'cascade' }),
+		platformUserId: uuid('platform_user_id')
+			.notNull()
+			.references(() => platformUsers.id, { onDelete: 'cascade' }),
+		createdAt: createdAt(),
+		claimedAt: timestamp('claimed_at', { withTimezone: true })
+	},
+	(t) => [index('support_sessions_request_idx').on(t.requestId)]
 );
 
 // ---------------------------------------------------------------------------

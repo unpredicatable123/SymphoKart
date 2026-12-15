@@ -62,7 +62,7 @@ export const actions: Actions = {
 		return rowAction(
 			id,
 			() => setPlanActive(id, false, user.id),
-			'Retired: no longer offered to new stores.'
+			'Stopped offering: new merchants can no longer choose this plan.'
 		);
 	},
 

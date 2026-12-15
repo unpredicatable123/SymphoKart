@@ -3,5 +3,11 @@ import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ locals }) => {
 	const { user } = requireMerchant(locals);
-	return { user, now: Date.now() };
+	const viewer = locals.supportViewer;
+	return {
+		user,
+		now: Date.now(),
+		/** Set while a SymphoKart team member views the store read-only. */
+		support: viewer ? { name: viewer.name, expiresAt: viewer.expiresAt } : null
+	};
 };

@@ -6,6 +6,9 @@ import { shippingCounts } from '$lib/server/commerce/fulfilment';
 import { openReturnCount } from '$lib/server/commerce/returns';
 import { pendingRefundCount } from '$lib/server/commerce/refunds';
 import { lowStockVariants, salesByDay, topProducts } from '$lib/server/commerce/dashboard';
+import { pendingSupportCount } from '$lib/server/platform-ops/support-access';
+import { answeredTicketCount } from '$lib/server/platform-ops/tickets';
+import { subscriptionNotice } from '$lib/server/billing/renewals';
 import { AREA_LABEL, can, canAccess, isArea } from '$lib/identity/merchant-access';
 import type { PageServerLoad } from './$types';
 
@@ -39,8 +42,23 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		show.orders ? openReturnCount(store.id) : null,
 		show.refunds ? pendingRefundCount(store.id) : null
 	]);
+	// Only the owner answers SymphoKart support requests (core rule 5).
+	const supportRequests =
+		access === 'owner' && !locals.supportViewer ? await pendingSupportCount(store.id) : 0;
+	const ticketReplies = canAccess(access, 'help') ? await answeredTicketCount(store.id) : 0;
+	// SymphoKart's bill: only the owner sees it and renews.
+	const billing =
+		canAccess(access, 'subscription') &&
+		!locals.supportViewer &&
+		store.status !== 'awaiting_payment'
+			? await subscriptionNotice(store.id)
+			: null;
 	return {
 		show,
+		billing,
+		isOwner: access === 'owner',
+		supportRequests,
+		ticketReplies,
 		denied: deniedLabel,
 		catalog,
 		mode,

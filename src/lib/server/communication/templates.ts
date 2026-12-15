@@ -870,3 +870,190 @@ export function returnRequestedMerchantEmail(i: ReturnRequestedInput): Email {
 		tag: 'merchant_return_request'
 	};
 }
+
+// ---------------------------------------------------------------------------
+// Support access (core rule 5): sent to the store owner when the SymphoKart
+// team asks to look inside their store
+// ---------------------------------------------------------------------------
+
+export type SupportRequestInput = Brand & {
+	to: string;
+	ownerName: string;
+	storeName: string;
+	requestedBy: string;
+	reason: string;
+	/** e.g. "4 hours" */
+	duration: string;
+	/** The owner's Support access page in their admin. */
+	reviewUrl: string;
+};
+
+export function supportRequestEmail(i: SupportRequestInput): Email {
+	const firstName = firstNameOf(i.ownerName);
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.requestedBy} from SymphoKart asks to view ${i.storeName} read-only for ${i.duration}.`,
+		heading: 'SymphoKart support asks to view your store',
+		footerReason: `You are receiving this because you own ${i.storeName} on SymphoKart. Nobody from SymphoKart can see inside your store unless you approve.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.requestedBy)} from the SymphoKart team would like to look inside <strong style="color:${C.ink}">${e(i.storeName)}</strong> to help with the issue below.`
+			),
+			details([
+				{ label: 'Who', value: `${i.requestedBy}, SymphoKart` },
+				{ label: 'Why', value: i.reason },
+				{ label: 'For', value: `${i.duration} after you approve` },
+				{ label: 'Access', value: 'Read-only. Never your payment keys, staff or domain' }
+			]),
+			button(i.reviewUrl, 'Review the request'),
+			note(
+				'You can approve or decline, and end access early at any time. Every page they open is recorded, and you can see the list in your admin.'
+			),
+			divider(),
+			linkFallback(i.reviewUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.requestedBy} from the SymphoKart team would like to look inside ${i.storeName}.`,
+		'',
+		`Who:    ${i.requestedBy}, SymphoKart`,
+		`Why:    ${i.reason}`,
+		`For:    ${i.duration} after you approve`,
+		'Access: Read-only. Never your payment keys, staff or domain',
+		'',
+		'Approve or decline here:',
+		i.reviewUrl,
+		'',
+		'You can end access early at any time, and every page they open is recorded.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `Support access request for ${i.storeName}`,
+		html,
+		text,
+		tag: 'support_access_request'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Support tickets: an alert to the SymphoKart team (PLATFORM_ALERT_EMAIL) when
+// a merchant writes, and the team's reply to the merchant
+// ---------------------------------------------------------------------------
+
+/** A message as paragraphs, keeping the writer's line breaks. */
+function messageHtml(body: string): string {
+	return body
+		.split(/\n{2,}/)
+		.map((p) => paragraph(e(p).replace(/\n/g, '<br>')))
+		.join('\n');
+}
+
+export type TicketAlertInput = Brand & {
+	to: string;
+	kind: 'new' | 'reply';
+	ref: string;
+	subject: string;
+	storeName: string;
+	from: string;
+	body: string;
+	ticketUrl: string;
+};
+
+export function ticketAlertEmail(i: TicketAlertInput): Email {
+	const what = i.kind === 'new' ? 'New ticket' : 'New reply';
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.storeName}: ${i.subject}`,
+		heading: `${what} ${i.ref} from ${i.storeName}`,
+		footerReason:
+			'You are receiving this because this address is set as PLATFORM_ALERT_EMAIL for SymphoKart.',
+		body: [
+			details([
+				{ label: 'Ticket', value: `${i.ref}: ${i.subject}` },
+				{ label: 'Store', value: i.storeName },
+				{ label: 'From', value: i.from }
+			]),
+			messageHtml(i.body),
+			button(i.ticketUrl, 'Open the ticket')
+		].join('\n')
+	});
+	const text = [
+		`${what} ${i.ref} from ${i.storeName}`,
+		'',
+		`Ticket: ${i.ref}: ${i.subject}`,
+		`From:   ${i.from}`,
+		'',
+		i.body,
+		'',
+		i.ticketUrl
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `[${i.ref}] ${i.subject} (${i.storeName})`,
+		html,
+		text,
+		tag: 'ticket_alert'
+	};
+}
+
+export type TicketReplyInput = Brand & {
+	to: string;
+	name: string;
+	ref: string;
+	subject: string;
+	storeName: string;
+	repliedBy: string;
+	body: string;
+	resolved: boolean;
+	ticketUrl: string;
+};
+
+export function ticketReplyEmail(i: TicketReplyInput): Email {
+	const firstName = firstNameOf(i.name);
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.repliedBy} from SymphoKart replied to ${i.ref}.`,
+		heading: `Reply to your ticket ${i.ref}`,
+		footerReason: `You are receiving this because you raised a support ticket for ${i.storeName} on SymphoKart.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.repliedBy)} from SymphoKart replied to <strong style="color:${C.ink}">${e(i.subject)}</strong>:`
+			),
+			messageHtml(i.body),
+			button(i.ticketUrl, 'View and reply'),
+			note(
+				i.resolved
+					? 'We have marked this ticket as resolved. Reply in your admin if anything is still wrong and it opens again.'
+					: 'Reply from Help in your store admin. Replies to this email are not added to the ticket.'
+			)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.repliedBy} from SymphoKart replied to "${i.subject}" (${i.ref}):`,
+		'',
+		i.body,
+		'',
+		'View and reply:',
+		i.ticketUrl,
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `[${i.ref}] ${i.subject}`,
+		html,
+		text,
+		tag: 'ticket_reply'
+	};
+}

@@ -122,7 +122,9 @@
 						<div class="flex items-center gap-2">
 							<h2 class="section-title">Subscription</h2>
 							{#if sub.status === 'awaiting_payment'}
-								<Badge tone="warning">Awaiting payment</Badge>
+								<Badge tone="warning">
+									{unpaid ? 'Awaiting payment' : 'Renewal awaiting payment'}
+								</Badge>
 							{:else if sub.status === 'active'}
 								<Badge tone="success">Paid</Badge>
 							{:else}
@@ -186,9 +188,11 @@
 											{data.invoice.number}
 										</a>
 									{:else}
-										<a href="/billing/subscriptions" class="text-xs text-danger-strong underline">
-											Not issued: create it
-										</a>
+										<form method="POST" action="?/createInvoice" use:enhance={track('invoice')}>
+											<Button type="submit" size="sm" icon="add" loading={busy === 'invoice'}>
+												Create invoice
+											</Button>
+										</form>
 									{/if}
 								</dd>
 							</div>
@@ -204,9 +208,14 @@
 						<div class="mt-5 rounded-xl border border-line bg-surface-2 p-4">
 							<p class="text-ui text-ink-soft">
 								When <strong class="text-ink">{formatINR(sub.totalPaise)}</strong> with the note
-								<span class="font-mono text-[11.5px] text-ink">{sub.paymentReference}</span> reaches SymphoKart's
-								account, enter its UPI transaction ID. The subscription starts today and the owner gets
-								the setup invite.
+								<span class="font-mono text-[11.5px] text-ink">{sub.paymentReference}</span> reaches
+								SymphoKart's account, enter its UPI transaction ID.
+								{#if unpaid}
+									The subscription starts today and the owner gets the setup invite.
+								{:else}
+									The owner asked for this renewal from their admin. It starts when the current plan
+									ends (today if it has ended), and the invoice is emailed to them.
+								{/if}
 							</p>
 							<form
 								method="POST"
@@ -238,6 +247,24 @@
 									</Button>
 								{/if}
 							</form>
+							{#if !unpaid}
+								<form
+									method="POST"
+									action="?/cancelRenewal"
+									use:enhance={track('cancel-renewal')}
+									class="mt-3"
+								>
+									<Button
+										type="submit"
+										variant="ghost"
+										size="sm"
+										loading={busy === 'cancel-renewal'}
+										title="Only if no payment was made"
+									>
+										Cancel renewal request
+									</Button>
+								</form>
+							{/if}
 						</div>
 					{/if}
 				</section>
@@ -368,8 +395,8 @@
 					</form>
 				{:else}
 					<p class="section-sub mt-1">
-						A store goes offline only automatically, when its subscription ends. Subscriptions
-						arrive with Billing (Phase 4).
+						A store goes offline only automatically, when its subscription ends. The owner renews
+						from Settings → Subscription in their admin.
 					</p>
 				{/if}
 			</section>

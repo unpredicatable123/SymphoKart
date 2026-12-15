@@ -175,7 +175,10 @@ export async function deletePlan(id: string, actorId: string) {
 			)
 		)
 		.returning({ name: plans.name });
-	if (!row) throw new PlanError('This plan has been sold, so it can only be retired.');
+	if (!row)
+		throw new PlanError(
+			'This plan has been sold, so it cannot be deleted. Use Stop offering instead.'
+		);
 	await audit({
 		actorType: 'platform',
 		actorId,

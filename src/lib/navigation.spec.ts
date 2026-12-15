@@ -33,17 +33,17 @@ describe('Sympho Admin structure', () => {
 		expect(built.map((i) => i.href)).toEqual([
 			'/',
 			'/stores',
-			'/stores/new',
-			'/billing/subscriptions',
 			'/billing/plans',
 			'/billing/settings',
+			'/support/tickets',
+			'/insights/analytics',
 			'/activity',
 			'/account'
 		]);
 	});
 
 	it('picks the most specific item for the breadcrumb', () => {
-		expect(findCurrent(platformNav, '/stores/new')?.item.name).toBe('Onboard merchant');
+		expect(findCurrent(platformNav, '/stores/new')?.item.name).toBe('Stores');
 		expect(findCurrent(platformNav, '/stores/1234')?.item.name).toBe('Stores');
 		expect(findCurrent(platformNav, '/billing/plans')?.group.label).toBe('Billing');
 		expect(findCurrent(platformNav, '/')?.item.name).toBe('Dashboard');

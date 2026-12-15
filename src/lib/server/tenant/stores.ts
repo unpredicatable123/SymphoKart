@@ -8,7 +8,7 @@
  */
 import { and, count, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { merchantInvites, merchantUsers, stores } from '$lib/server/db/schema';
+import { merchantInvites, merchantUsers, stores, subscriptions } from '$lib/server/db/schema';
 import { auditInsert } from '$lib/server/platform-ops/audit';
 import { latestSubscription } from '$lib/server/billing/subscriptions';
 
@@ -17,6 +17,18 @@ export async function isSlugTaken(slug: string): Promise<boolean> {
 		.select({ id: stores.id })
 		.from(stores)
 		.where(eq(stores.slug, slug))
+		.limit(1);
+	return !!row;
+}
+
+/** Store names are unique too, ignoring case and extra spaces, so two stores never look alike. */
+export async function isStoreNameTaken(name: string): Promise<boolean> {
+	const clean = name.trim().replace(/\s+/g, ' ').toLowerCase();
+	if (!clean) return false;
+	const [row] = await db
+		.select({ id: stores.id })
+		.from(stores)
+		.where(sql`lower(regexp_replace(trim(${stores.name}), '\\s+', ' ', 'g')) = ${clean}`)
 		.limit(1);
 	return !!row;
 }
@@ -54,6 +66,40 @@ export async function storeCounts() {
 		awaitingPayment: by.awaiting_payment ?? 0,
 		pendingInvites: pending?.n ?? 0
 	};
+}
+
+/**
+ * Payments the team is waiting for, oldest first: new stores not yet paid for
+ * and renewals owners asked for from their admin, with what the team matches
+ * in the bank: the amount and the payment reference (the UPI note).
+ */
+export async function awaitingPaymentStores() {
+	return db
+		.select({
+			id: stores.id,
+			name: stores.name,
+			slug: stores.slug,
+			storeStatus: stores.status,
+			createdAt: stores.createdAt,
+			ownerName: merchantUsers.name,
+			ownerEmail: merchantUsers.email,
+			ownerPhone: merchantUsers.phone,
+			planName: subscriptions.planName,
+			months: subscriptions.months,
+			totalPaise: subscriptions.totalPaise,
+			reference: subscriptions.paymentReference,
+			requestedAt: subscriptions.createdAt
+		})
+		.from(stores)
+		.innerJoin(
+			subscriptions,
+			and(eq(subscriptions.storeId, stores.id), eq(subscriptions.status, 'awaiting_payment'))
+		)
+		.leftJoin(
+			merchantUsers,
+			and(eq(merchantUsers.storeId, stores.id), eq(merchantUsers.role, 'owner'))
+		)
+		.orderBy(subscriptions.createdAt);
 }
 
 export async function listStores(limit = 100) {

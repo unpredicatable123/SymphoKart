@@ -28,6 +28,42 @@
 	$effect(() => {
 		if (!slugTouched) slug = slugify(storeName);
 	});
+
+	// Live check, a moment after typing stops: is the name or address taken?
+	let taken = $state<{ name: string | null; slug: string | null }>({ name: null, slug: null });
+	let checking = $state(false);
+	$effect(() => {
+		const name = storeName.trim();
+		const s = slug.trim();
+		if (name.length < 2 && !s) {
+			taken = { name: null, slug: null };
+			return;
+		}
+		checking = true;
+		const ctrl = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const res = await fetch(`/stores/new/check?${new URLSearchParams({ name, slug: s })}`, {
+					signal: ctrl.signal
+				});
+				if (res.ok) taken = await res.json();
+			} catch {
+				// Offline or superseded: the server checks again on submit.
+			} finally {
+				if (!ctrl.signal.aborted) checking = false;
+			}
+		}, 350);
+		return () => {
+			clearTimeout(timer);
+			ctrl.abort();
+		};
+	});
+	// The live answer wins over a stale error from the last submit once the field changes.
+	const nameError = $derived(
+		taken.name ?? (storeName === initial?.storeName ? form?.errors?.storeName : null)
+	);
+	const slugError = $derived(taken.slug ?? (slug === initial?.slug ? form?.errors?.slug : null));
+	const blocked = $derived(!!taken.name || !!taken.slug);
 </script>
 
 <svelte:head><title>Onboard merchant · Sympho Admin</title></svelte:head>
@@ -81,7 +117,7 @@
 					placeholder="Priya’s Kitchen"
 					required
 					maxlength={80}
-					error={form?.errors?.storeName}
+					error={nameError}
 				/>
 				<TextField
 					label="Store address"
@@ -95,8 +131,10 @@
 					required
 					maxlength={30}
 					class="font-mono"
-					hint="Lowercase letters, numbers and hyphens. 3–30 characters."
-					error={form?.errors?.slug}
+					hint={!checking && slug.length >= 3 && !slugError
+						? `✓ ${slug}.${data.rootDomain} is available`
+						: 'Lowercase letters, numbers and hyphens. 3–30 characters.'}
+					error={slugError}
 				>
 					{#snippet suffix()}<span class="font-mono">.{data.rootDomain}</span>{/snippet}
 				</TextField>
@@ -227,7 +265,13 @@
 			</p>
 			<div class="flex gap-2">
 				<Button href="/stores" variant="secondary">Cancel</Button>
-				<Button type="submit" icon="send" loading={submitting}>
+				<Button
+					type="submit"
+					icon="send"
+					loading={submitting}
+					disabled={blocked}
+					title={blocked ? 'Choose a store name and address that are not taken' : undefined}
+				>
 					Create store and request payment
 				</Button>
 			</div>

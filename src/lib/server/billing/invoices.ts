@@ -2,7 +2,7 @@
  * SymphoKart's GST invoices to merchants (Billing → Invoices). One invoice
  * per paid subscription, issued when the team confirms the payment and
  * emailed to the store owner inside their setup invite, with a link to view,
- * print or save it (Billing → Subscriptions → Invoice).
+ * print or save it (Stores → store → Invoice).
  *
  * An invoice is never edited: SymphoKart's and the merchant's details are
  * copied onto it when it is issued. A mistake is corrected with a credit
@@ -246,7 +246,7 @@ export async function emailInvoice(
 /**
  * Issues the invoice without ever throwing: the payment is already recorded,
  * so a failure only leaves the invoice for the team to create from
- * Billing → Subscriptions.
+ * the store page in Sympho Admin.
  */
 export async function tryIssueInvoice(subscriptionId: string) {
 	try {

@@ -7,12 +7,15 @@ import { dev } from '$app/environment';
  * cookie never reaches another store.
  *
  * Merchant and customer share a host ({store}.symphokart.com), so they use
- * different names, and the merchant cookie is scoped to /admin.
+ * different names, and the merchant cookie is scoped to /admin. Support
+ * access has its own cookie too: it is never a merchant session.
  */
 export const COOKIE = {
 	platform: { name: 'sk_platform', path: '/' },
 	merchant: { name: 'sk_merchant', path: '/admin' },
-	customer: { name: 'sk_customer', path: '/' }
+	customer: { name: 'sk_customer', path: '/' },
+	/** A SymphoKart team member viewing a store read-only (support access, core rule 5). */
+	support: { name: 'sk_support', path: '/admin' }
 } as const;
 
 type Kind = keyof typeof COOKIE;

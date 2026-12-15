@@ -33,7 +33,7 @@
 	<div
 		class="mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-3 print:hidden"
 	>
-		<Button href="/billing/subscriptions" variant="ghost" icon="arrow_back">Subscriptions</Button>
+		<Button href="/stores/{data.invoice.storeId}" variant="ghost" icon="arrow_back">Store</Button>
 		<div class="flex flex-wrap items-center gap-2">
 			<Button
 				variant="secondary"

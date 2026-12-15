@@ -10,7 +10,7 @@
  *
  * The Phase 4 website signup form feeds into the same flow.
  */
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db, isUniqueViolation } from '$lib/server/db';
 import {
 	merchantInvites,
@@ -24,11 +24,7 @@ import { DAY_MS, generateToken, hashToken, INVITE_TTL_MS } from '$lib/server/ide
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
 import { merchantInviteEmail, type InvoiceSummary } from '$lib/server/communication/templates';
 import { rootUrl, storeUrl } from '$lib/server/tenant/urls';
-import {
-	emailPaymentRequest,
-	latestSubscription,
-	newPaymentReference
-} from '$lib/server/billing/subscriptions';
+import { emailPaymentRequest, newPaymentReference } from '$lib/server/billing/subscriptions';
 import { addMonths, priceBreakdown, type Plan } from '$lib/plans';
 import {
 	emailInvoice,
@@ -136,10 +132,17 @@ async function ownerOf(storeId: string) {
 // Payment
 // ---------------------------------------------------------------------------
 
-/** Sends the payment request again (same amount and reference). */
+/** Sends the payment request again (same amount and reference): onboarding or a renewal. */
 export async function resendPaymentRequest(storeId: string, actorId: string, current: URL) {
-	const [owner, sub] = await Promise.all([ownerOf(storeId), latestSubscription(storeId)]);
-	if (!owner || owner.storeStatus !== 'awaiting_payment' || sub?.status !== 'awaiting_payment') {
+	const [owner, [sub]] = await Promise.all([
+		ownerOf(storeId),
+		db
+			.select()
+			.from(subscriptions)
+			.where(and(eq(subscriptions.storeId, storeId), eq(subscriptions.status, 'awaiting_payment')))
+			.limit(1)
+	]);
+	if (!owner || !sub) {
 		return { ok: false as const, reason: 'This store is not waiting for a payment.' };
 	}
 	await audit({ storeId, actorType: 'platform', actorId, action: 'store.payment_email_resent' });
@@ -155,9 +158,11 @@ export async function resendPaymentRequest(storeId: string, actorId: string, cur
 }
 
 /**
- * The team saw the payment arrive. Starts the subscription today, moves the
- * store to "setup", issues the GST invoice and emails the owner one message
- * with their invite link and the invoice.
+ * The team saw the payment arrive. For a new store: starts the subscription
+ * today, moves the store to "setup", issues the GST invoice and emails the
+ * owner one message with their invite link and the invoice. For a renewal:
+ * the new period starts when the paid one ends (today if it has ended), a
+ * store that went offline comes back, and the invoice is emailed on its own.
  */
 export async function confirmPayment(
 	storeId: string,
@@ -166,6 +171,20 @@ export async function confirmPayment(
 	current: URL
 ) {
 	const now = new Date();
+	const [[store], [paidUp]] = await Promise.all([
+		db.select({ status: stores.status }).from(stores).where(eq(stores.id, storeId)).limit(1),
+		db
+			.select({
+				until: sql<Date | null>`max(${subscriptions.endsAt})`.mapWith(subscriptions.endsAt)
+			})
+			.from(subscriptions)
+			.where(and(eq(subscriptions.storeId, storeId), isNotNull(subscriptions.paidAt)))
+	]);
+	if (!store) return { ok: false as const, reason: 'There is no payment waiting for this store.' };
+	const renewal = store.status !== 'awaiting_payment';
+	// A renewal paid early continues from the end of the current plan.
+	const startsAt = paidUp?.until && paidUp.until.getTime() > now.getTime() ? paidUp.until : now;
+
 	let claimed;
 	try {
 		// Claim first: only one request can move it out of awaiting_payment.
@@ -175,7 +194,7 @@ export async function confirmPayment(
 				status: 'active',
 				upiTransactionId,
 				paidAt: now,
-				startsAt: now,
+				startsAt,
 				confirmedByPlatformUserId: actorId
 			})
 			.where(and(eq(subscriptions.storeId, storeId), eq(subscriptions.status, 'awaiting_payment')))
@@ -196,31 +215,37 @@ export async function confirmPayment(
 	const [sub] = claimed;
 	if (!sub) return { ok: false as const, reason: 'There is no payment waiting for this store.' };
 
-	// The subscription runs from the day the payment is confirmed.
-	const endsAt = addMonths(now, sub.months);
+	const endsAt = addMonths(startsAt, sub.months);
 	await db.batch([
 		db.update(subscriptions).set({ endsAt }).where(eq(subscriptions.id, sub.id)),
+		// A new store moves on to setup; a store that went offline when its plan
+		// ended comes back (the owner publishes it again).
 		db
 			.update(stores)
 			.set({ status: 'setup', updatedAt: now })
-			.where(and(eq(stores.id, storeId), eq(stores.status, 'awaiting_payment'))),
+			.where(
+				and(eq(stores.id, storeId), inArray(stores.status, ['awaiting_payment', 'suspended']))
+			),
 		auditInsert({
 			storeId,
 			actorType: 'platform',
 			actorId,
-			action: 'subscription.paid',
+			action: renewal ? 'subscription.renewed' : 'subscription.paid',
 			metadata: {
 				months: sub.months,
 				totalPaise: sub.totalPaise,
 				upiTransactionId,
+				startsAt: startsAt.toISOString(),
 				endsAt: endsAt.toISOString()
 			}
 		})
 	]);
 
-	// Never throws: if it fails, Billing → Subscriptions offers to create it.
+	// Never throws: if it fails, the store page offers “Create invoice”.
 	const invoice = await tryIssueInvoice(sub.id);
-	const invite = await sendOwnerInvite(storeId, actorId, current, 'store.invite_sent', invoice);
+	const invite = renewal
+		? { ok: false as const, reason: 'Renewal: no invite.' }
+		: await sendOwnerInvite(storeId, actorId, current, 'store.invite_sent', invoice);
 	let invoiceDelivery: Delivery | 'failed' | null = null;
 	if (invoice) {
 		if (invite.ok) {
@@ -233,7 +258,10 @@ export async function confirmPayment(
 	}
 	return {
 		ok: true as const,
+		renewal,
+		startsAt,
 		endsAt,
+		reopened: store.status === 'suspended',
 		invoice: invoice ? { number: invoice.number, delivery: invoiceDelivery } : null,
 		inviteDelivery: invite.ok ? invite.delivery : ('failed' as const)
 	};

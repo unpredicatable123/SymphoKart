@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "subscriptions_one_awaiting_per_store" ON "subscriptions" USING btree ("store_id") WHERE "subscriptions"."status" = 'awaiting_payment';
