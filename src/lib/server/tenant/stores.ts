@@ -8,14 +8,27 @@
  */
 import { and, count, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { merchantInvites, merchantUsers, stores } from '$lib/server/db/schema';
+import { merchantInvites, merchantUsers, stores, subscriptions } from '$lib/server/db/schema';
 import { auditInsert } from '$lib/server/platform-ops/audit';
+import { latestSubscription } from '$lib/server/billing/subscriptions';
 
 export async function isSlugTaken(slug: string): Promise<boolean> {
 	const [row] = await db
 		.select({ id: stores.id })
 		.from(stores)
 		.where(eq(stores.slug, slug))
+		.limit(1);
+	return !!row;
+}
+
+/** Store names are unique too, ignoring case and extra spaces, so two stores never look alike. */
+export async function isStoreNameTaken(name: string): Promise<boolean> {
+	const clean = name.trim().replace(/\s+/g, ' ').toLowerCase();
+	if (!clean) return false;
+	const [row] = await db
+		.select({ id: stores.id })
+		.from(stores)
+		.where(sql`lower(regexp_replace(trim(${stores.name}), '\\s+', ' ', 'g')) = ${clean}`)
 		.limit(1);
 	return !!row;
 }
@@ -50,8 +63,43 @@ export async function storeCounts() {
 		setup: by.setup ?? 0,
 		live: by.live ?? 0,
 		suspended: by.suspended ?? 0,
+		awaitingPayment: by.awaiting_payment ?? 0,
 		pendingInvites: pending?.n ?? 0
 	};
+}
+
+/**
+ * Payments the team is waiting for, oldest first: new stores not yet paid for
+ * and renewals owners asked for from their admin, with what the team matches
+ * in the bank: the amount and the payment reference (the UPI note).
+ */
+export async function awaitingPaymentStores() {
+	return db
+		.select({
+			id: stores.id,
+			name: stores.name,
+			slug: stores.slug,
+			storeStatus: stores.status,
+			createdAt: stores.createdAt,
+			ownerName: merchantUsers.name,
+			ownerEmail: merchantUsers.email,
+			ownerPhone: merchantUsers.phone,
+			planName: subscriptions.planName,
+			months: subscriptions.months,
+			totalPaise: subscriptions.totalPaise,
+			reference: subscriptions.paymentReference,
+			requestedAt: subscriptions.createdAt
+		})
+		.from(stores)
+		.innerJoin(
+			subscriptions,
+			and(eq(subscriptions.storeId, stores.id), eq(subscriptions.status, 'awaiting_payment'))
+		)
+		.leftJoin(
+			merchantUsers,
+			and(eq(merchantUsers.storeId, stores.id), eq(merchantUsers.role, 'owner'))
+		)
+		.orderBy(subscriptions.createdAt);
 }
 
 export async function listStores(limit = 100) {
@@ -76,6 +124,18 @@ export async function listStores(limit = 100) {
 		.groupBy(merchantUsers.storeId)
 		.as('owner');
 
+	// Newest open (not accepted, not revoked) invite: tells "Pending (active)"
+	// from "Pending (inactive)".
+	const invite = db
+		.select({
+			storeId: merchantInvites.storeId,
+			inviteExpiresAt: max(merchantInvites.expiresAt).as('invite_expires_at')
+		})
+		.from(merchantInvites)
+		.where(and(isNull(merchantInvites.acceptedAt), isNull(merchantInvites.revokedAt)))
+		.groupBy(merchantInvites.storeId)
+		.as('invite');
+
 	return db
 		.select({
 			id: stores.id,
@@ -86,10 +146,12 @@ export async function listStores(limit = 100) {
 			ownerName: owner.ownerName,
 			ownerEmail: owner.ownerEmail,
 			ownerStatus: owner.ownerStatus,
-			lastLoginAt: owner.lastLoginAt
+			lastLoginAt: owner.lastLoginAt,
+			inviteExpiresAt: invite.inviteExpiresAt
 		})
 		.from(stores)
 		.leftJoin(owner, eq(owner.storeId, stores.id))
+		.leftJoin(invite, eq(invite.storeId, stores.id))
 		.orderBy(desc(stores.createdAt))
 		.limit(limit);
 }
@@ -103,6 +165,7 @@ export async function getStoreForPlatform(storeId: string) {
 			id: merchantUsers.id,
 			name: merchantUsers.name,
 			email: merchantUsers.email,
+			phone: merchantUsers.phone,
 			role: merchantUsers.role,
 			status: merchantUsers.status,
 			createdAt: merchantUsers.createdAt,
@@ -123,7 +186,8 @@ export async function getStoreForPlatform(storeId: string) {
 		.orderBy(desc(merchantInvites.createdAt))
 		.limit(1);
 
-	return { store, team, latestInvite: invite ?? null };
+	const subscription = await latestSubscription(storeId);
+	return { store, team, latestInvite: invite ?? null, subscription };
 }
 
 export async function setStoreStatus(

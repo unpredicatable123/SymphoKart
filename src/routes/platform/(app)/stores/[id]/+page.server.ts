@@ -1,7 +1,20 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { requirePlatformUser } from '$lib/server/identity/guards';
 import { getStoreForPlatform, setStoreStatus } from '$lib/server/tenant/stores';
-import { resendOwnerInvite } from '$lib/server/tenant/onboarding';
+import {
+	cancelStoreRenewal,
+	deleteStore,
+	markPaid,
+	resendLink,
+	resendPayment
+} from '$lib/server/tenant/pending-store-actions';
+import { paymentPageUrl } from '$lib/server/billing/subscriptions';
+import {
+	emailInvoice,
+	invoiceForSubscription,
+	tryIssueInvoice
+} from '$lib/server/billing/invoices';
+import { durationLabel } from '$lib/plans';
 import { listActivity } from '$lib/server/platform-ops/activity';
 import { storeDisplayHost, storeUrl } from '$lib/server/tenant/urls';
 import type { Actions, PageServerLoad } from './$types';
@@ -15,55 +28,74 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		listActivity({ storeId: params.id, limit: 10 })
 	]);
 	if (!detail) error(404, 'Store not found');
+	const invoice = detail.subscription ? await invoiceForSubscription(detail.subscription.id) : null;
 
 	return {
 		...detail,
 		host: storeDisplayHost(detail.store.slug),
 		storefrontUrl: storeUrl(url, detail.store.slug),
 		onboarded: url.searchParams.get('onboarded'),
+		planLabel: detail.subscription
+			? (detail.subscription.planName ?? durationLabel(detail.subscription.months))
+			: null,
+		paymentPageUrl: detail.subscription
+			? paymentPageUrl(url, detail.subscription.paymentReference)
+			: null,
+		invoice: invoice ? { id: invoice.id, number: invoice.number } : null,
 		activity: activity.entries
 	};
 };
 
 export const actions: Actions = {
-	resendInvite: async ({ params, locals, url }) => {
-		const user = requirePlatformUser(locals);
-		if (!UUID.test(params.id)) return fail(404);
-		const result = await resendOwnerInvite(params.id, user.id, url);
-		if (!result.ok) return fail(400, { message: result.reason, tone: 'warning' as const });
-		if (result.delivery === 'sent') {
-			return {
-				message: 'A new invite is on its way. Earlier links no longer work.',
-				tone: 'success' as const
-			};
-		}
-		if (result.delivery === 'saved') {
-			return {
-				message:
-					'A new invite was saved to the dev mailbox (RESEND_API_KEY is not set, so nothing was sent). Open the newest .html file in .mail/ in your browser. Earlier links no longer work.',
-				tone: 'info' as const
-			};
-		}
-		return {
-			message: 'The new invite was created but the email could not be sent. Try again shortly.',
-			tone: 'danger' as const
-		};
+	resendInvite: (event) => resendLink(event, event.params.id),
+	resendPayment: (event) => resendPayment(event, event.params.id),
+	markPaid: (event) => markPaid(event, event.params.id),
+	cancelRenewal: (event) => cancelStoreRenewal(event, event.params.id),
+
+	deleteStore: async (event) => {
+		const result = await deleteStore(event, event.params.id);
+		if ('deleted' in result) redirect(303, '/stores?deleted=1');
+		return result;
 	},
 
-	suspend: async ({ params, locals }) => {
-		const user = requirePlatformUser(locals);
+	/**
+	 * Stores go offline only automatically, when the subscription ends
+	 * (Billing, Phase 4). This brings back a store that is already offline.
+	 */
+	/** For a paid subscription whose invoice was not created automatically. */
+	createInvoice: async ({ params, locals, url }) => {
+		requirePlatformUser(locals);
 		if (!UUID.test(params.id)) return fail(404);
-		await setStoreStatus(params.id, 'suspended', user.id);
-		return {
-			message: 'The store is suspended. Its storefront is offline.',
-			tone: 'warning' as const
-		};
+		// The subscription comes from the store, never from the form.
+		const detail = await getStoreForPlatform(params.id);
+		const sub = detail?.subscription;
+		if (!sub || sub.status === 'awaiting_payment')
+			return fail(409, {
+				tone: 'danger' as const,
+				message: 'This store has no paid subscription.'
+			});
+		const invoice = await tryIssueInvoice(sub.id);
+		if (!invoice)
+			return fail(500, {
+				tone: 'danger' as const,
+				message: 'The invoice could not be created. Try again shortly.'
+			});
+		const delivery = await emailInvoice(invoice, url);
+		return delivery === 'failed'
+			? {
+					tone: 'warning' as const,
+					message: `Invoice ${invoice.number} was created, but the email could not be sent. Open it to send it again.`
+				}
+			: {
+					tone: 'success' as const,
+					message: `Invoice ${invoice.number} was created and ${delivery === 'sent' ? 'emailed to the owner' : 'saved to the dev mailbox (.mail/)'}.`
+				};
 	},
 
 	reinstate: async ({ params, locals }) => {
 		const user = requirePlatformUser(locals);
 		if (!UUID.test(params.id)) return fail(404);
 		await setStoreStatus(params.id, 'setup', user.id);
-		return { message: 'The store is reinstated.', tone: 'success' as const };
+		return { message: 'The store is back online.', tone: 'success' as const };
 	}
 };

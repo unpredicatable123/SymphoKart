@@ -5,6 +5,7 @@
  */
 import type { Email } from './email';
 import { escapeHtml as e } from './html';
+import { formatINR } from '$lib/format';
 import {
 	C,
 	button,
@@ -32,7 +33,56 @@ export type MerchantInviteInput = Brand & {
 	storeUrl: string;
 	inviteUrl: string;
 	expiresInDays: number;
+	/**
+	 * Set on the first invite, sent when the payment is confirmed: the same
+	 * email then carries the subscription invoice.
+	 */
+	invoice?: InvoiceSummary;
 };
+
+/** What an email shows of a subscription invoice. */
+export type InvoiceSummary = {
+	number: string;
+	issuedOn: string;
+	planName: string;
+	period: string;
+	taxablePaise: number;
+	cgstPaise: number;
+	sgstPaise: number;
+	igstPaise: number;
+	totalPaise: number;
+	paymentReference: string;
+	upiTransactionId: string | null;
+	/** Page with the full invoice, to view, print or save as PDF. */
+	invoiceUrl: string;
+};
+
+function invoiceRows(i: InvoiceSummary) {
+	const tax = i.igstPaise
+		? [{ label: 'IGST (18%)', value: formatINR(i.igstPaise) }]
+		: [
+				{ label: 'CGST (9%)', value: formatINR(i.cgstPaise) },
+				{ label: 'SGST (9%)', value: formatINR(i.sgstPaise) }
+			];
+	return [
+		{ label: 'Invoice no.', value: i.number, mono: true },
+		{ label: 'Date', value: i.issuedOn },
+		{ label: 'Plan', value: i.planName },
+		{ label: 'Period', value: i.period },
+		{ label: 'Taxable value', value: formatINR(i.taxablePaise) },
+		...tax,
+		{ label: 'Total paid', value: formatINR(i.totalPaise) },
+		{
+			label: 'Paid by',
+			value: i.upiTransactionId
+				? `UPI, transaction ${i.upiTransactionId}`
+				: `UPI, reference ${i.paymentReference}`
+		}
+	];
+}
+
+const invoiceRowsText = (i: InvoiceSummary) =>
+	invoiceRows(i).map((r) => `${(r.label + ':').padEnd(16)}${r.value}`);
 
 const SETUP_STEPS = [
 	{
@@ -49,16 +99,33 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 	const storeHost = i.storeUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
 	const days = `${i.expiresInDays} day${i.expiresInDays === 1 ? '' : 's'}`;
 
+	const inv = i.invoice;
+	const invoiceHtml = inv
+		? [
+				divider(),
+				paragraph(`<strong style="color:#121614">Your invoice</strong>`),
+				details(invoiceRows(inv)),
+				paragraph(
+					`<a href="${e(inv.invoiceUrl)}" style="color:${C.brand};font-weight:600">View or download invoice ${e(inv.number)}</a>`,
+					{ small: true }
+				)
+			]
+		: [];
+
 	const html = emailLayout({
 		homeUrl: i.homeUrl,
-		preheader: `${i.storeName} is ready on SymphoKart. Choose a password to open your store admin.`,
-		heading: 'Your store is ready to set up',
+		preheader: inv
+			? `Payment received. ${i.storeName} is ready: choose a password to open your store admin. Invoice ${inv.number} inside.`
+			: `${i.storeName} is ready on SymphoKart. Choose a password to open your store admin.`,
+		heading: inv ? 'Payment received: your store is ready' : 'Your store is ready to set up',
 		footerReason:
 			'You are receiving this because the SymphoKart team created a store for you. If this was not expected, you can ignore this email: nothing happens until the link is used.',
 		body: [
 			paragraph(`Hi ${e(firstName)},`),
 			paragraph(
-				`Welcome to SymphoKart. Your online store <strong style="color:#121614">${e(i.storeName)}</strong> has been created. Choose a password to open your store admin and start setting it up.`
+				inv
+					? `Thank you for your payment. Your online store <strong style="color:#121614">${e(i.storeName)}</strong> is ready. Choose a password to open your store admin and start setting it up. Your invoice is further down.`
+					: `Welcome to SymphoKart. Your online store <strong style="color:#121614">${e(i.storeName)}</strong> has been created. Choose a password to open your store admin and start setting it up.`
 			),
 			details([
 				{ label: 'Store', value: i.storeName },
@@ -72,6 +139,7 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 			divider(),
 			paragraph(`<strong style="color:#121614">What happens next</strong>`),
 			steps(SETUP_STEPS),
+			...invoiceHtml,
 			divider(),
 			linkFallback(i.inviteUrl)
 		].join('\n')
@@ -80,7 +148,9 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 	const text = [
 		`Hi ${firstName},`,
 		'',
-		`Welcome to SymphoKart. Your online store ${i.storeName} has been created.`,
+		inv
+			? `Thank you for your payment. Your online store ${i.storeName} is ready. Your invoice is at the end of this email.`
+			: `Welcome to SymphoKart. Your online store ${i.storeName} has been created.`,
 		'',
 		`Store:      ${i.storeName}`,
 		`Address:    ${storeHost}`,
@@ -94,17 +164,88 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 		'What happens next:',
 		...SETUP_STEPS.map((s, n) => `${n + 1}. ${s.title}: ${s.detail}`),
 		'',
-		'If this was not expected, you can ignore this email.',
+		...(inv
+			? ['Your invoice:', ...invoiceRowsText(inv), 'View or download it:', inv.invoiceUrl, '']
+			: ['If this was not expected, you can ignore this email.']),
 		'',
 		'SymphoKart · Online stores for Indian businesses'
 	].join('\n');
 
 	return {
 		to: i.to,
-		subject: `${i.storeName} is ready to set up on SymphoKart`,
+		subject: inv
+			? `Payment received: ${i.storeName} is ready to set up (invoice ${inv.number})`
+			: `${i.storeName} is ready to set up on SymphoKart`,
 		html,
 		text,
-		tag: 'merchant_invite'
+		tag: inv ? 'merchant_invite_with_invoice' : 'merchant_invite'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Sympho Admin password reset
+// ---------------------------------------------------------------------------
+
+export type PlatformPasswordResetInput = Brand & {
+	to: string;
+	name: string;
+	resetUrl: string;
+	expiresInMinutes: number;
+	/** The IP the request came from, so the user can spot one that was not them. */
+	ip: string | null;
+};
+
+export function platformPasswordResetEmail(i: PlatformPasswordResetInput): Email {
+	const firstName = firstNameOf(i.name);
+	const minutes = `${i.expiresInMinutes} minutes`;
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: 'Choose a new password for Sympho Admin. The link works once.',
+		heading: 'Reset your Sympho Admin password',
+		footerReason:
+			'You are receiving this because someone asked to reset the password of this Sympho Admin account. If it was not you, ignore this email: your password stays the same.',
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				'We received a request to reset the password for your Sympho Admin account. Choose a new one with the button below.'
+			),
+			details([
+				{ label: 'Account', value: i.to },
+				...(i.ip ? [{ label: 'Requested from', value: i.ip, mono: true }] : [])
+			]),
+			button(i.resetUrl, 'Choose a new password'),
+			note(
+				`This link works once and expires in <strong>${e(minutes)}</strong>. Choosing a new password signs you out on every device. If you use two-step login, you will still need your code.`
+			),
+			divider(),
+			linkFallback(i.resetUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		'We received a request to reset the password for your Sympho Admin account.',
+		'',
+		`Account: ${i.to}`,
+		...(i.ip ? [`Requested from: ${i.ip}`] : []),
+		'',
+		'Choose a new password:',
+		i.resetUrl,
+		'',
+		`This link works once and expires in ${minutes}.`,
+		'If it was not you, ignore this email: your password stays the same.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: 'Reset your Sympho Admin password',
+		html,
+		text,
+		tag: 'platform_password_reset'
 	};
 }
 
@@ -470,6 +611,163 @@ export function customerPasswordResetEmail(i: CustomerResetInput): Email {
 }
 
 // ---------------------------------------------------------------------------
+// Subscription payment request: sent when Sympho Admin onboards a merchant
+// ---------------------------------------------------------------------------
+
+export type PaymentRequestInput = Brand & {
+	to: string;
+	name: string;
+	storeName: string;
+	planLabel: string;
+	pricePaise: number;
+	gstPaise: number;
+	gstRatePercent: number;
+	totalPaise: number;
+	upiId: string;
+	payeeName: string;
+	reference: string;
+	/** Page with the QR and a "Pay with a UPI app" button. */
+	payUrl: string;
+	/** PNG of the UPI QR code. */
+	qrUrl: string;
+};
+
+/**
+ * The one email that carries a remote image: the QR has to be scannable.
+ * If the image is blocked, the payment page and the typed-out UPI ID and
+ * reference still work.
+ */
+export function paymentRequestEmail(i: PaymentRequestInput): Email {
+	const firstName = firstNameOf(i.name);
+	const total = formatINR(i.totalPaise);
+
+	const qr = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px"><tr><td align="center">
+<img src="${e(i.qrUrl)}" width="220" height="220" alt="UPI QR code to pay ${e(total)} to ${e(i.payeeName)}" style="display:block;width:220px;height:220px;border:1px solid ${C.line};border-radius:12px;padding:10px;background:#ffffff">
+<p style="margin:10px 0 0;font-size:13px;color:${C.inkMute}">Scan with GPay, PhonePe, Paytm or any UPI app</p>
+</td></tr></table>`;
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `Pay ${total} to start your SymphoKart subscription for ${i.storeName}.`,
+		heading: 'Complete your subscription payment',
+		footerReason:
+			'You are receiving this because the SymphoKart team is setting up a store for you. If this was not expected, ignore this email and do not pay.',
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`Your SymphoKart store <strong style="color:${C.ink}">${e(i.storeName)}</strong> is reserved. Pay the subscription below and we will email you a link to set up your store.`
+			),
+			details([
+				{ label: 'Plan', value: i.planLabel },
+				{ label: 'Price', value: formatINR(i.pricePaise) },
+				{ label: `GST (${i.gstRatePercent}%)`, value: formatINR(i.gstPaise) },
+				{ label: 'Total to pay', value: total }
+			]),
+			qr,
+			button(i.payUrl, 'Open payment page'),
+			details([
+				{ label: 'UPI ID', value: i.upiId, mono: true },
+				{ label: 'Pay to', value: i.payeeName },
+				{ label: 'Reference', value: i.reference, mono: true }
+			]),
+			note(
+				`Pay exactly <strong>${e(total)}</strong> and keep the reference <strong>${e(i.reference)}</strong> in the payment note, so we can match your payment. Your subscription starts the day we confirm it, and the setup link follows by email.`
+			),
+			divider(),
+			linkFallback(i.payUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`Your SymphoKart store ${i.storeName} is reserved. Pay the subscription below and we will email you a link to set up your store.`,
+		'',
+		`Plan:          ${i.planLabel}`,
+		`Price:         ${formatINR(i.pricePaise)}`,
+		`GST (${i.gstRatePercent}%):     ${formatINR(i.gstPaise)}`,
+		`Total to pay:  ${total}`,
+		'',
+		`UPI ID:        ${i.upiId}`,
+		`Pay to:        ${i.payeeName}`,
+		`Reference:     ${i.reference}`,
+		'',
+		'Scan the QR code on the payment page:',
+		i.payUrl,
+		'',
+		`Pay exactly ${total} and keep the reference ${i.reference} in the payment note.`,
+		'Your subscription starts the day we confirm the payment, and the setup link follows by email.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `Complete your SymphoKart subscription for ${i.storeName}`,
+		html,
+		text,
+		tag: 'subscription_payment_request'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Subscription invoice: sent when the team confirms a merchant's payment
+// ---------------------------------------------------------------------------
+
+export type SubscriptionInvoiceInput = Brand &
+	InvoiceSummary & {
+		to: string;
+		name: string;
+		storeName: string;
+	};
+
+export function subscriptionInvoiceEmail(i: SubscriptionInvoiceInput): Email {
+	const firstName = firstNameOf(i.name);
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `Invoice ${i.number} for ${formatINR(i.totalPaise)}: your SymphoKart subscription for ${i.storeName}.`,
+		heading: `Invoice ${i.number}`,
+		footerReason:
+			'You are receiving this because you paid for a SymphoKart subscription. Keep it for your GST records.',
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`Here is your invoice for the SymphoKart subscription of <strong style="color:${C.ink}">${e(i.storeName)}</strong>.`
+			),
+			details(invoiceRows(i)),
+			button(i.invoiceUrl, 'View or download invoice'),
+			note(
+				'If your business is registered for GST, add your GSTIN in your store’s Settings → Business details before your next payment, so it appears on your invoices and you can claim input tax credit.'
+			),
+			divider(),
+			linkFallback(i.invoiceUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`Here is your invoice for the SymphoKart subscription of ${i.storeName}.`,
+		'',
+		...invoiceRowsText(i),
+		'',
+		'View or download the invoice:',
+		i.invoiceUrl,
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `Your SymphoKart invoice ${i.number} for ${i.storeName}`,
+		html,
+		text,
+		tag: 'subscription_invoice'
+	};
+}
+
+// ---------------------------------------------------------------------------
 // Order operations (Phase 3): shipped, delivered, cancelled, refunds, returns
 // ---------------------------------------------------------------------------
 
@@ -595,5 +893,192 @@ export function returnRequestedMerchantEmail(i: ReturnRequestedInput): Email {
 		html,
 		text,
 		tag: 'merchant_return_request'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Support access (core rule 5): sent to the store owner when the SymphoKart
+// team asks to look inside their store
+// ---------------------------------------------------------------------------
+
+export type SupportRequestInput = Brand & {
+	to: string;
+	ownerName: string;
+	storeName: string;
+	requestedBy: string;
+	reason: string;
+	/** e.g. "4 hours" */
+	duration: string;
+	/** The owner's Support access page in their admin. */
+	reviewUrl: string;
+};
+
+export function supportRequestEmail(i: SupportRequestInput): Email {
+	const firstName = firstNameOf(i.ownerName);
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.requestedBy} from SymphoKart asks to view ${i.storeName} read-only for ${i.duration}.`,
+		heading: 'SymphoKart support asks to view your store',
+		footerReason: `You are receiving this because you own ${i.storeName} on SymphoKart. Nobody from SymphoKart can see inside your store unless you approve.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.requestedBy)} from the SymphoKart team would like to look inside <strong style="color:${C.ink}">${e(i.storeName)}</strong> to help with the issue below.`
+			),
+			details([
+				{ label: 'Who', value: `${i.requestedBy}, SymphoKart` },
+				{ label: 'Why', value: i.reason },
+				{ label: 'For', value: `${i.duration} after you approve` },
+				{ label: 'Access', value: 'Read-only. Never your payment keys, staff or domain' }
+			]),
+			button(i.reviewUrl, 'Review the request'),
+			note(
+				'You can approve or decline, and end access early at any time. Every page they open is recorded, and you can see the list in your admin.'
+			),
+			divider(),
+			linkFallback(i.reviewUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.requestedBy} from the SymphoKart team would like to look inside ${i.storeName}.`,
+		'',
+		`Who:    ${i.requestedBy}, SymphoKart`,
+		`Why:    ${i.reason}`,
+		`For:    ${i.duration} after you approve`,
+		'Access: Read-only. Never your payment keys, staff or domain',
+		'',
+		'Approve or decline here:',
+		i.reviewUrl,
+		'',
+		'You can end access early at any time, and every page they open is recorded.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `Support access request for ${i.storeName}`,
+		html,
+		text,
+		tag: 'support_access_request'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Support tickets: an alert to the SymphoKart team (PLATFORM_ALERT_EMAIL) when
+// a merchant writes, and the team's reply to the merchant
+// ---------------------------------------------------------------------------
+
+/** A message as paragraphs, keeping the writer's line breaks. */
+function messageHtml(body: string): string {
+	return body
+		.split(/\n{2,}/)
+		.map((p) => paragraph(e(p).replace(/\n/g, '<br>')))
+		.join('\n');
+}
+
+export type TicketAlertInput = Brand & {
+	to: string;
+	kind: 'new' | 'reply';
+	ref: string;
+	subject: string;
+	storeName: string;
+	from: string;
+	body: string;
+	ticketUrl: string;
+};
+
+export function ticketAlertEmail(i: TicketAlertInput): Email {
+	const what = i.kind === 'new' ? 'New ticket' : 'New reply';
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.storeName}: ${i.subject}`,
+		heading: `${what} ${i.ref} from ${i.storeName}`,
+		footerReason:
+			'You are receiving this because this address is set as PLATFORM_ALERT_EMAIL for SymphoKart.',
+		body: [
+			details([
+				{ label: 'Ticket', value: `${i.ref}: ${i.subject}` },
+				{ label: 'Store', value: i.storeName },
+				{ label: 'From', value: i.from }
+			]),
+			messageHtml(i.body),
+			button(i.ticketUrl, 'Open the ticket')
+		].join('\n')
+	});
+	const text = [
+		`${what} ${i.ref} from ${i.storeName}`,
+		'',
+		`Ticket: ${i.ref}: ${i.subject}`,
+		`From:   ${i.from}`,
+		'',
+		i.body,
+		'',
+		i.ticketUrl
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `[${i.ref}] ${i.subject} (${i.storeName})`,
+		html,
+		text,
+		tag: 'ticket_alert'
+	};
+}
+
+export type TicketReplyInput = Brand & {
+	to: string;
+	name: string;
+	ref: string;
+	subject: string;
+	storeName: string;
+	repliedBy: string;
+	body: string;
+	resolved: boolean;
+	ticketUrl: string;
+};
+
+export function ticketReplyEmail(i: TicketReplyInput): Email {
+	const firstName = firstNameOf(i.name);
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.repliedBy} from SymphoKart replied to ${i.ref}.`,
+		heading: `Reply to your ticket ${i.ref}`,
+		footerReason: `You are receiving this because you raised a support ticket for ${i.storeName} on SymphoKart.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.repliedBy)} from SymphoKart replied to <strong style="color:${C.ink}">${e(i.subject)}</strong>:`
+			),
+			messageHtml(i.body),
+			button(i.ticketUrl, 'View and reply'),
+			note(
+				i.resolved
+					? 'We have marked this ticket as resolved. Reply in your admin if anything is still wrong and it opens again.'
+					: 'Reply from Help in your store admin. Replies to this email are not added to the ticket.'
+			)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.repliedBy} from SymphoKart replied to "${i.subject}" (${i.ref}):`,
+		'',
+		i.body,
+		'',
+		'View and reply:',
+		i.ticketUrl,
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `[${i.ref}] ${i.subject}`,
+		html,
+		text,
+		tag: 'ticket_reply'
 	};
 }

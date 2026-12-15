@@ -4,11 +4,12 @@ import { env } from '$env/dynamic/public';
 import { resolveHost, routePrefixFor } from '$lib/tenant/host';
 import { findStoreBySlug } from '$lib/server/tenant/stores';
 import { findStoreByDomain } from '$lib/server/tenant/domains';
-import { validatePlatformSession } from '$lib/server/identity/platform';
+import { requestMeta, validatePlatformSession } from '$lib/server/identity/platform';
 import { validateMerchantSession } from '$lib/server/identity/merchant';
 import { validateCustomerSession } from '$lib/server/identity/customer';
 import { isPreviewing } from '$lib/server/storefront/preview';
 import { areaForRoute, canAccess } from '$lib/identity/merchant-access';
+import { logSupportView, validateSupportSession } from '$lib/server/platform-ops/support-access';
 import {
 	clearSessionCookie,
 	readSessionCookie,
@@ -23,6 +24,8 @@ const STOREFRONT = '/store/(storefront)';
 const CUSTOMER_APP = '/store/(storefront)/account/(app)';
 
 const isAdminPath = (p: string) => p === '/admin' || p.startsWith('/admin/');
+/** The only request a support viewer may make that is not a page view: leaving. */
+const SUPPORT_EXIT = '/store/admin/support/exit';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const target = resolveHost(event.url.host, env.PUBLIC_ROOT_DOMAIN || 'localhost');
@@ -38,7 +41,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.host = target;
 	event.locals.store = null;
 	event.locals.platformUser = null;
+	event.locals.platformSessionId = null;
 	event.locals.merchantUser = null;
+	event.locals.supportViewer = null;
 	event.locals.customerUser = null;
 	event.locals.storefront = { open: false, preview: false };
 
@@ -76,6 +81,18 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 		if (event.locals.store && isAdminPath(event.url.pathname)) {
 			await loadMerchantUser(event, event.locals.store.id);
+			// Support access: a merchant's own session always wins over it.
+			if (!event.locals.merchantUser) await loadSupportViewer(event, event.locals.store.id);
+			const viewer = event.locals.supportViewer as App.Locals['supportViewer'];
+			// Read-only means read-only: no form action, upload or API call goes through.
+			if (
+				viewer &&
+				event.request.method !== 'GET' &&
+				event.request.method !== 'HEAD' &&
+				routeId !== SUPPORT_EXIT
+			) {
+				return new Response('Support access is read-only.', { status: 403 });
+			}
 			if (routeId?.startsWith(MERCHANT_APP) && !event.locals.merchantUser) {
 				redirect(303, loginRedirect('/admin/login', event.url));
 			}
@@ -87,6 +104,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 				if (!canAccess(merchant.access, area)) {
 					redirect(303, `/admin?denied=${area ?? 'page'}`);
 				}
+				// Every page a support viewer opens is logged before it is shown (core rule 5).
+				if (viewer) await logSupportView(event.locals.store.id, viewer, event.url.pathname);
 			}
 		}
 
@@ -136,13 +155,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 async function loadPlatformUser(event: RequestEvent) {
 	const token = readSessionCookie(event.cookies, 'platform');
 	if (!token) return;
-	const session = await validatePlatformSession(token);
+	const session = await validatePlatformSession(token, requestMeta(event));
 	if (!session) {
 		clearSessionCookie(event.cookies, 'platform');
 		return;
 	}
 	setSessionCookie(event.cookies, 'platform', token, session.expiresAt);
 	event.locals.platformUser = session.user;
+	event.locals.platformSessionId = session.sessionId;
 }
 
 async function loadMerchantUser(event: RequestEvent, storeId: string) {
@@ -155,6 +175,24 @@ async function loadMerchantUser(event: RequestEvent, storeId: string) {
 	}
 	setSessionCookie(event.cookies, 'merchant', token, session.expiresAt);
 	event.locals.merchantUser = session.user;
+}
+
+async function loadSupportViewer(event: RequestEvent, storeId: string) {
+	const token = readSessionCookie(event.cookies, 'support');
+	if (!token) return;
+	const viewer = await validateSupportSession(storeId, token);
+	if (!viewer) {
+		clearSessionCookie(event.cookies, 'support');
+		return;
+	}
+	event.locals.supportViewer = viewer;
+	event.locals.merchantUser = {
+		id: viewer.platformUserId,
+		email: viewer.email,
+		name: `${viewer.name} (SymphoKart support)`,
+		role: 'staff',
+		access: 'support'
+	};
 }
 
 async function loadCustomerUser(event: RequestEvent, storeId: string) {

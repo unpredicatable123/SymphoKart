@@ -13,6 +13,9 @@ describe('areaForRoute', () => {
 		expect(areaForRoute(`${R}/settings/payments`)).toBe('payments');
 		expect(areaForRoute(`${R}/settings/staff`)).toBe('staff');
 		expect(areaForRoute(`${R}/settings/domain`)).toBe('domain');
+		expect(areaForRoute(`${R}/settings/support`)).toBe('support');
+		expect(areaForRoute(`${R}/settings/subscription`)).toBe('subscription');
+		expect(areaForRoute(`${R}/help/[id]`)).toBe('help');
 		expect(areaForRoute(`${R}/reviews`)).toBe('reviews');
 	});
 
@@ -37,6 +40,13 @@ describe('canAccess', () => {
 		expect(canAccess('manager', 'orders')).toBe(true);
 		expect(canAccess('manager', 'staff')).toBe(false);
 		expect(canAccess('manager', 'domain')).toBe(false);
+		expect(canAccess('manager', 'support')).toBe(false);
+		// SymphoKart's bill is the owner's alone.
+		expect(canAccess('owner', 'subscription')).toBe(true);
+		for (const who of ['manager', 'orders', 'catalog', 'support'] as const) {
+			expect(canAccess(who, 'subscription')).toBe(false);
+		}
+		expect(canAccess('catalog', 'help')).toBe(true);
 		expect(canAccess('orders', 'orders')).toBe(true);
 		expect(canAccess('orders', 'catalog')).toBe(false);
 		expect(canAccess('orders', 'business')).toBe(false);
@@ -45,6 +55,18 @@ describe('canAccess', () => {
 		expect(canAccess('manager', 'reviews')).toBe(true);
 		expect(canAccess('catalog', 'reviews')).toBe(true);
 		expect(canAccess('orders', 'reviews')).toBe(false);
+	});
+
+	it('lets a support viewer read the store but never keys, staff, domain or support settings', () => {
+		for (const area of ['home', 'catalog', 'orders', 'business', 'storefront'] as const) {
+			expect(canAccess('support', area)).toBe(true);
+		}
+		for (const area of ['payments', 'staff', 'domain', 'support', 'help', 'preview'] as const) {
+			expect(canAccess('support', area)).toBe(false);
+		}
+		expect(canAccess('support', null)).toBe(false);
+		expect(can('support', 'refunds')).toBe(false);
+		expect(can('support', 'payments.manage')).toBe(false);
 	});
 
 	it('closes unmapped routes to staff', () => {
@@ -83,7 +105,8 @@ describe('navFor', () => {
 			'/admin/orders',
 			'/admin/customers',
 			'/admin/shipping',
-			'/admin/returns'
+			'/admin/returns',
+			'/admin/help'
 		]);
 	});
 

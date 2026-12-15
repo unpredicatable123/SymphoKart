@@ -12,7 +12,12 @@ import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-http';
 import { sql } from 'drizzle-orm';
 import { hash } from '@node-rs/argon2';
-import { platformUsers } from '../src/lib/server/db/schema';
+import {
+	auditLog,
+	platformBackupCodes,
+	platformSessions,
+	platformUsers
+} from '../src/lib/server/db/schema';
 
 const OPTIONS = { memoryCost: 19456, timeCost: 2, outputLen: 32, parallelism: 1 } as const;
 
@@ -58,11 +63,31 @@ async function main() {
 		.limit(1);
 
 	if (existing) {
-		await db
-			.update(platformUsers)
-			.set({ name, passwordHash, disabledAt: null })
-			.where(sql`${platformUsers.id} = ${existing.id}`);
-		console.log(`Updated Sympho Admin account ${email}.`);
+		// The recovery path for a lost phone and lost backup codes: a new
+		// password, two-step login off, and every session signed out.
+		await db.batch([
+			db
+				.update(platformUsers)
+				.set({
+					name,
+					passwordHash,
+					disabledAt: null,
+					totpSecret: null,
+					totpEnabledAt: null,
+					totpLastStep: null
+				})
+				.where(sql`${platformUsers.id} = ${existing.id}`),
+			db.delete(platformBackupCodes).where(sql`${platformBackupCodes.userId} = ${existing.id}`),
+			db.delete(platformSessions).where(sql`${platformSessions.userId} = ${existing.id}`),
+			db.insert(auditLog).values({
+				actorType: 'system',
+				actorId: existing.id,
+				action: 'platform.two_step_reset'
+			})
+		]);
+		console.log(
+			`Updated Sympho Admin account ${email}: new password, two-step login off, all sessions signed out.`
+		);
 	} else {
 		await db.insert(platformUsers).values({ email, name, passwordHash, role: 'owner' });
 		console.log(`Created Sympho Admin account ${email} (owner).`);

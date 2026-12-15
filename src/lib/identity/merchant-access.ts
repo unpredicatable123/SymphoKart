@@ -4,16 +4,21 @@
  * rules to hide what a person cannot open.
  *
  * Fixed roles, so an owner can explain them in one sentence each:
- * - owner:   everything (the account the SymphoKart team onboarded)
+ * - owner:   everything (the account the SymphoKart team onboarded), including
+ *            SymphoKart's own subscription and its invoices
  * - manager: runs the store day to day; not payment keys, staff, domain or publishing
  * - orders:  packs, ships and handles returns; no refunds
  * - catalog: products, categories, stock and reviews
+ *
+ * 'support' is not a staff role: it is a SymphoKart team member viewing the
+ * store read-only after the owner approved support access (core rule 5).
+ * Never payment keys, staff or the domain.
  */
 import type { NavGroup } from '$lib/navigation';
 
 export const STAFF_ROLES = ['manager', 'orders', 'catalog'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
-export type MerchantAccess = 'owner' | StaffRole;
+export type MerchantAccess = 'owner' | StaffRole | 'support';
 
 export const ROLE_INFO: Record<MerchantAccess, { label: string; summary: string }> = {
 	owner: { label: 'Owner', summary: 'Everything, including payments, staff and publishing' },
@@ -26,7 +31,11 @@ export const ROLE_INFO: Record<MerchantAccess, { label: string; summary: string 
 		label: 'Orders',
 		summary: 'Orders, shipping, returns and customers. No refunds'
 	},
-	catalog: { label: 'Catalog', summary: 'Products, categories, inventory and reviews' }
+	catalog: { label: 'Catalog', summary: 'Products, categories, inventory and reviews' },
+	support: {
+		label: 'SymphoKart support',
+		summary: 'Read-only, while the owner allows it. Not payments, staff or domain'
+	}
 };
 
 export const isStaffRole = (v: unknown): v is StaffRole =>
@@ -45,6 +54,9 @@ export type Area =
 	| 'storefront'
 	| 'staff'
 	| 'domain'
+	| 'subscription'
+	| 'support'
+	| 'help'
 	| 'preview';
 
 export const AREA_LABEL: Record<Area, string> = {
@@ -59,6 +71,9 @@ export const AREA_LABEL: Record<Area, string> = {
 	storefront: 'Storefront settings',
 	staff: 'Staff',
 	domain: 'Domain',
+	subscription: 'Subscription',
+	support: 'Support access',
+	help: 'Help',
 	preview: 'Preview'
 };
 
@@ -75,6 +90,9 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'storefront',
 		'staff',
 		'domain',
+		'subscription',
+		'support',
+		'help',
 		'preview'
 	]),
 	manager: new Set<Area>([
@@ -87,10 +105,21 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'business',
 		'payments',
 		'storefront',
+		'help',
 		'preview'
 	]),
-	orders: new Set<Area>(['home', 'orders', 'preview']),
-	catalog: new Set<Area>(['home', 'catalog', 'reviews', 'preview'])
+	orders: new Set<Area>(['home', 'orders', 'help', 'preview']),
+	catalog: new Set<Area>(['home', 'catalog', 'reviews', 'help', 'preview']),
+	support: new Set<Area>([
+		'home',
+		'setup',
+		'catalog',
+		'orders',
+		'reviews',
+		'offers',
+		'business',
+		'storefront'
+	])
 };
 
 /** Actions inside a section that need more than access to it. */
@@ -105,7 +134,8 @@ const CAPABILITIES: Record<MerchantAccess, ReadonlySet<Capability>> = {
 	owner: new Set<Capability>(['refunds', 'sales', 'payments.manage', 'publish', 'staff.manage']),
 	manager: new Set<Capability>(['refunds', 'sales']),
 	orders: new Set<Capability>(),
-	catalog: new Set<Capability>()
+	catalog: new Set<Capability>(),
+	support: new Set<Capability>(['sales'])
 };
 
 /** A staff account with no role row gets Home only: missing data never widens access. */
@@ -138,6 +168,9 @@ const ROUTE_AREAS: [string, Area][] = [
 	['/settings/storefront', 'storefront'],
 	['/settings/staff', 'staff'],
 	['/settings/domain', 'domain'],
+	['/settings/subscription', 'subscription'],
+	['/settings/support', 'support'],
+	['/help', 'help'],
 	['/preview', 'preview']
 ];
 

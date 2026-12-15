@@ -10,6 +10,7 @@
 		actorName: string | null;
 		storeId: string | null;
 		storeName: string | null;
+		deletedStoreName?: string | null;
 		createdAt: Date;
 	};
 
@@ -43,7 +44,10 @@
 							class="link-underline font-medium text-brand-strong"
 						>
 							{e.storeName}
-						</a>{/if}
+						</a>{:else if showStore && e.deletedStoreName}
+						<span class="text-ink-mute"> · </span><span class="font-medium text-ink">
+							{e.deletedStoreName}
+						</span>{/if}
 				</p>
 			</div>
 			<time

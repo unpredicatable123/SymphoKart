@@ -5,7 +5,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import SalesChart from '$lib/components/merchant/SalesChart.svelte';
-	import { firstName, formatINR, formatNumber, greeting } from '$lib/format';
+	import { firstName, formatDate, formatINR, formatNumber, greeting } from '$lib/format';
 
 	let { data } = $props();
 
@@ -13,6 +13,12 @@
 	const setupDone = $derived(page.url.searchParams.get('setup') === 'done');
 	const s = $derived(data.setup);
 	const live = $derived(data.store.status === 'live');
+	/** Days until the paid plan ends (0 or less once it has ended); null with no paid plan. */
+	const planDaysLeft = $derived(
+		data.billing?.paidUntil
+			? Math.ceil((new Date(data.billing.paidUntil).getTime() - Date.now()) / 86_400_000)
+			: null
+	);
 
 	const steps = $derived(
 		s
@@ -138,6 +144,22 @@
 		</Alert>
 	{/if}
 
+	{#if data.supportRequests}
+		<Alert tone="warning">
+			SymphoKart support has asked to view your store.
+			<a href="/admin/settings/support" class="font-semibold underline">Approve or decline</a>.
+		</Alert>
+	{/if}
+
+	{#if data.ticketReplies}
+		<Alert tone="info">
+			SymphoKart replied to {data.ticketReplies === 1
+				? 'your ticket'
+				: `${data.ticketReplies} of your tickets`}.
+			<a href="/admin/help" class="font-semibold underline">Open Help</a>.
+		</Alert>
+	{/if}
+
 	{#if welcome}
 		<Alert tone="success">
 			{s
@@ -150,7 +172,27 @@
 
 	{#if data.store.status === 'suspended'}
 		<Alert tone="warning">
-			Your store is suspended and its storefront is offline. Please contact SymphoKart support.
+			Your store is offline because your SymphoKart subscription has ended.
+			{#if data.isOwner}
+				<a href="/admin/settings/subscription" class="font-semibold underline">Renew it</a> to bring the
+				storefront back.
+			{:else}
+				Ask the store owner to renew it to bring the storefront back.
+			{/if}
+		</Alert>
+	{:else if data.billing?.pendingPaise}
+		<Alert tone="info">
+			Your SymphoKart renewal of {formatINR(data.billing.pendingPaise)} is waiting for payment.
+			<a href="/admin/settings/subscription" class="font-semibold underline">
+				Pay with the QR code
+			</a>.
+		</Alert>
+	{:else if planDaysLeft !== null && planDaysLeft <= 7}
+		<Alert tone="warning">
+			{planDaysLeft <= 0
+				? `Your SymphoKart plan ended on ${formatDate(data.billing?.paidUntil)}.`
+				: `Your SymphoKart plan ends on ${formatDate(data.billing?.paidUntil)}, in ${planDaysLeft} ${planDaysLeft === 1 ? 'day' : 'days'}. Your storefront goes offline that day.`}
+			<a href="/admin/settings/subscription" class="font-semibold underline">Renew now</a>.
 		</Alert>
 	{/if}
 

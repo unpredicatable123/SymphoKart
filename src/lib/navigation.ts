@@ -60,21 +60,6 @@ export const platformNav: NavGroup[] = [
 				icon: 'storefront',
 				hint: 'Monitor every store',
 				phase: 0
-			},
-			{
-				name: 'Onboard merchant',
-				href: '/stores/new',
-				icon: 'add_business',
-				hint: 'Create a store and invite its owner',
-				phase: 0,
-				exact: true
-			},
-			{
-				name: 'Signup requests',
-				href: '/signups',
-				icon: 'how_to_reg',
-				hint: 'Review merchants who signed up',
-				phase: 4
 			}
 		]
 	},
@@ -82,25 +67,18 @@ export const platformNav: NavGroup[] = [
 		label: 'Billing',
 		items: [
 			{
-				name: 'Subscriptions',
-				href: '/billing/subscriptions',
-				icon: 'autorenew',
-				hint: 'Track each store’s plan',
-				phase: 4
-			},
-			{
 				name: 'Plans',
 				href: '/billing/plans',
 				icon: 'sell',
-				hint: 'Set prices, trials and limits',
-				phase: 4
+				hint: 'Set plan lengths and prices',
+				phase: 0
 			},
 			{
-				name: 'Invoices',
-				href: '/billing/invoices',
-				icon: 'receipt_long',
-				hint: 'Bill merchants every month',
-				phase: 4
+				name: 'Billing settings',
+				href: '/billing/settings',
+				icon: 'tune',
+				hint: 'GSTIN, address and UPI ID',
+				phase: 0
 			}
 		]
 	},
@@ -108,25 +86,12 @@ export const platformNav: NavGroup[] = [
 		label: 'Support',
 		items: [
 			{
-				name: 'Support access',
-				href: '/support/access',
-				icon: 'admin_panel_settings',
-				hint: 'Enter a store with approval',
-				phase: 4
-			},
-			{
 				name: 'Tickets',
 				href: '/support/tickets',
 				icon: 'support_agent',
 				hint: 'Help merchants with problems',
-				phase: 4
-			},
-			{
-				name: 'Abuse reports',
-				href: '/support/abuse',
-				icon: 'report',
-				hint: 'Review reported stores',
-				phase: 4
+				phase: 4,
+				ready: true
 			}
 		]
 	},
@@ -137,8 +102,9 @@ export const platformNav: NavGroup[] = [
 				name: 'Analytics',
 				href: '/insights/analytics',
 				icon: 'monitoring',
-				hint: 'See growth across stores',
-				phase: 4
+				hint: 'Revenue and renewals',
+				phase: 4,
+				ready: true
 			},
 			{
 				name: 'Reports',
@@ -157,6 +123,13 @@ export const platformNav: NavGroup[] = [
 				href: '/activity',
 				icon: 'history',
 				hint: 'Who did what, when',
+				phase: 0
+			},
+			{
+				name: 'Your account',
+				href: '/account',
+				icon: 'manage_accounts',
+				hint: 'Password, two-step and sessions',
 				phase: 0
 			},
 			{
@@ -313,6 +286,35 @@ export const merchantNav: NavGroup[] = [
 				href: '/admin/settings/domain',
 				icon: 'language',
 				hint: 'Use your own web address',
+				phase: 4,
+				ready: true
+			},
+			{
+				name: 'Subscription',
+				href: '/admin/settings/subscription',
+				icon: 'workspace_premium',
+				hint: 'Your SymphoKart plan, renewal and invoices',
+				phase: 4,
+				ready: true
+			}
+		]
+	},
+	{
+		label: 'Help',
+		items: [
+			{
+				name: 'Help',
+				href: '/admin/help',
+				icon: 'contact_support',
+				hint: 'Ask SymphoKart for help',
+				phase: 4,
+				ready: true
+			},
+			{
+				name: 'Support access',
+				href: '/admin/settings/support',
+				icon: 'admin_panel_settings',
+				hint: 'Approve SymphoKart looking inside',
 				phase: 4,
 				ready: true
 			}

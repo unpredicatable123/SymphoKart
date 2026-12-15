@@ -16,6 +16,8 @@ export type ActivityEntry = {
 	storeId: string | null;
 	storeName: string | null;
 	storeSlug: string | null;
+	/** Name of a store that no longer exists (store.deleted). */
+	deletedStoreName: string | null;
 	createdAt: Date;
 };
 
@@ -41,6 +43,9 @@ export async function listActivity(opts: {
 			storeId: auditLog.storeId,
 			storeName: stores.name,
 			storeSlug: stores.slug,
+			deletedStoreName: sql<
+				string | null
+			>`case when ${auditLog.action} = 'store.deleted' then ${auditLog.metadata}->>'name' end`,
 			createdAt: auditLog.createdAt
 		})
 		.from(auditLog)

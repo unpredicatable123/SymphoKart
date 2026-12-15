@@ -30,11 +30,20 @@ describe.each([
 describe('Sympho Admin structure', () => {
 	it('has the Phase 0 sections built', () => {
 		const built = platformNav.flatMap((g) => g.items).filter((i) => !isPlanned(i));
-		expect(built.map((i) => i.href)).toEqual(['/', '/stores', '/stores/new', '/activity']);
+		expect(built.map((i) => i.href)).toEqual([
+			'/',
+			'/stores',
+			'/billing/plans',
+			'/billing/settings',
+			'/support/tickets',
+			'/insights/analytics',
+			'/activity',
+			'/account'
+		]);
 	});
 
 	it('picks the most specific item for the breadcrumb', () => {
-		expect(findCurrent(platformNav, '/stores/new')?.item.name).toBe('Onboard merchant');
+		expect(findCurrent(platformNav, '/stores/new')?.item.name).toBe('Stores');
 		expect(findCurrent(platformNav, '/stores/1234')?.item.name).toBe('Stores');
 		expect(findCurrent(platformNav, '/billing/plans')?.group.label).toBe('Billing');
 		expect(findCurrent(platformNav, '/')?.item.name).toBe('Dashboard');
