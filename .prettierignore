@@ -1,0 +1,6 @@
+package-lock.json
+/drizzle/
+/.svelte-kit/
+/build/
+/.vercel/
+/.mail/

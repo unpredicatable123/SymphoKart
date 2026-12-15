@@ -1,0 +1,700 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/forms';
+
+/*
+ * Teach the `dark:` variant about our theming model, which has three states:
+ * an explicit `data-theme` choice, or "system" (no attribute) following the OS.
+ * Prefer semantic tokens over `dark:`: they cover almost every case.
+ */
+@custom-variant dark {
+	&:where([data-theme='dark'], [data-theme='dark'] *) {
+		@slot;
+	}
+	@media (prefers-color-scheme: dark) {
+		&:where(:not([data-theme='light'], [data-theme='light'] *)) {
+			@slot;
+		}
+	}
+}
+
+/* ==========================================================================
+   SymphoKart: SymphoZen design language (see design.md)
+   --------------------------------------------------------------------------
+   One typeface (Geist), a neutral canvas, white surfaces with hairline
+   borders, and one colour that means something: lotus green for the brand
+   and for "good / done". Lime is kept for "live right now" (a store that is
+   live). Every colour is a semantic token; dark mode redefines the same names.
+
+   Differences from the SymphoTrack source, per design.md §11:
+   - no legacy aliases (primary, secondary, text-main, success, …)
+   - no retired decoration classes (.glass-*, .sheen, .animate-float, …)
+   - dark-mode `brand` fill darkened to #327f48 so white text passes AA (4.9:1)
+   - named text steps (text-2xs / text-meta / text-ui) replace text-[11px] etc.
+   ========================================================================== */
+
+@theme {
+	/* ---- Typography: one family, one mono ---- */
+	--font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--font-mono: 'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+
+	/* Weights sit one notch lighter than the defaults: Geist reads heavy. */
+	--font-weight-semibold: 550;
+	--font-weight-bold: 600;
+	--font-weight-extrabold: 650;
+	--font-weight-black: 700;
+
+	/* Named steps for the small sizes the console uses constantly. */
+	--text-2xs: 0.65625rem; /* 10.5px: table heads */
+	--text-2xs--line-height: 1rem;
+	--text-meta: 0.6875rem; /* 11px: pills, badges, timestamps, eyebrows */
+	--text-meta--line-height: 1rem;
+	--text-ui: 0.8125rem; /* 13px: table cells, labels */
+	--text-ui--line-height: 1.25rem;
+	--text-nav: 0.84375rem; /* 13.5px: sidebar links, body in the console */
+	--text-nav--line-height: 1.25rem;
+
+	/* ---- Surfaces ---- */
+	--color-canvas: #f6f7f5;
+	--color-surface: #ffffff;
+	--color-surface-2: #f3f4f2;
+	--color-surface-3: #e9ebe8;
+	--color-elevated: #ffffff;
+
+	/* ---- Always-dark surfaces ---- */
+	--color-slate: #3a423d;
+	--color-slate-mid: #232926;
+	--color-slate-2: #2d3430;
+	--color-slate-deep: #111513;
+
+	/* ---- Text ---- */
+	--color-ink: #121614;
+	--color-ink-soft: #3b433e;
+	--color-ink-mute: #69716c;
+	--color-ink-faint: #9aa19c;
+
+	/* Static: content on an always-dark panel. Never flips. */
+	--color-on-dark: #eef2ee;
+	--color-on-dark-mute: #a9b2ac;
+	--color-on-dark-faint: #7b857e;
+	--color-on-dark-brand: #bfe8c7;
+
+	/* Static white, for invoices, labels and anything printed. Never flips. */
+	--color-paper: #ffffff;
+	--color-paper-ink: #1f2621;
+
+	/* ---- Lines ---- */
+	--color-line: #e6e8e5;
+	--color-line-2: #d6dad6;
+	--color-line-strong: #3b433e;
+
+	/* ---- Brand: lotus green ---- */
+	--color-brand: #2f7b45;
+	--color-brand-mid: #286b3c;
+	--color-brand-strong: #2a6f3f;
+	--color-brand-ink: #163d22;
+	--color-brand-soft: #e7f2e9;
+	--color-brand-deep: #245e34;
+
+	/* ---- Signal: live, right now ---- */
+	--color-signal: #b9e35a;
+	--color-signal-soft: #f2f9df;
+	--color-signal-ink: #3a4d06;
+	--color-on-signal: #182102;
+
+	/* ---- Danger ---- */
+	--color-danger: #d14a33;
+	--color-danger-strong: #b53b25;
+	--color-danger-soft: #fadcd4;
+	--color-danger-faint: #fdf3f0;
+	--color-danger-ink: #6b1f10;
+	--color-danger-container: #fbe4de;
+
+	/* ---- Warning ---- */
+	--color-warning: #c2830f;
+	--color-warn-soft: #fbf0d0;
+	--color-warn-ink: #6a4400;
+	--color-warning-container: #fbf0d0;
+
+	/* ---- Info ---- */
+	--color-info: #2f62c0;
+	--color-info-soft: #eaf0fb;
+
+	/* ---- Radius: one tight scale ---- */
+	--radius-lg: 0.5rem;
+	--radius-xl: 0.625rem;
+	--radius-2xl: 0.875rem;
+	--radius-3xl: 1rem;
+	--radius-card: 0.875rem;
+	--radius-panel: 1rem;
+
+	/* ---- Elevation: soft, low, tinted ---- */
+	--shadow-sm: 0 1px 2px 0 rgb(16 24 20 / 0.05);
+	--shadow-md: 0 2px 6px -1px rgb(16 24 20 / 0.06), 0 1px 2px 0 rgb(16 24 20 / 0.04);
+	--shadow-lg: 0 8px 20px -6px rgb(16 24 20 / 0.1), 0 2px 4px -2px rgb(16 24 20 / 0.05);
+	--shadow-xl: 0 16px 32px -12px rgb(16 24 20 / 0.14), 0 4px 8px -4px rgb(16 24 20 / 0.05);
+	--shadow-2xl: 0 24px 48px -16px rgb(16 24 20 / 0.2);
+
+	/* ---- Motion ---- */
+	--ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--ease-out-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+	--ease-snap: cubic-bezier(0.4, 0, 0.2, 1);
+	--duration-fast: 140ms;
+	--duration-base: 220ms;
+	--duration-slow: 360ms;
+}
+
+/* ==========================================================================
+   Dark theme. Same variables, different values.
+   Screen only: print always uses the light values.
+   The two blocks below are identical on purpose: one for an explicit
+   `data-theme="dark"`, one for "system" on a dark OS. Edit both together.
+   ========================================================================== */
+
+@layer theme {
+	@media screen {
+		:root[data-theme='dark'] {
+			--color-canvas: #0c0e0d;
+			--color-surface: #131615;
+			--color-surface-2: #191d1b;
+			--color-surface-3: #212623;
+			--color-elevated: #1a1e1c;
+
+			--color-slate: #3a433e;
+			--color-slate-mid: #29302c;
+			--color-slate-2: #4a544e;
+			--color-slate-deep: #0f1211;
+
+			--color-ink: #ecf0ed;
+			--color-ink-soft: #bcc4bf;
+			--color-ink-mute: #8a938d;
+			--color-ink-faint: #5f6863;
+
+			--color-line: #232826;
+			--color-line-2: #2f3532;
+			--color-line-strong: #4a544e;
+
+			--color-brand: #327f48;
+			--color-brand-mid: #2f7b45;
+			--color-brand-strong: #8fd39c;
+			--color-brand-ink: #c9eecf;
+			--color-brand-soft: #14271b;
+			--color-brand-deep: #7fc88c;
+
+			--color-signal: #c2ea64;
+			--color-signal-soft: #1b250b;
+			--color-signal-ink: #d7f39c;
+
+			--color-danger: #ec6a53;
+			--color-danger-strong: #f4917f;
+			--color-danger-soft: #371a14;
+			--color-danger-faint: #1f1311;
+			--color-danger-ink: #f7baad;
+			--color-danger-container: #371a14;
+
+			--color-warning: #e0a940;
+			--color-warn-soft: #2d230d;
+			--color-warn-ink: #f0d392;
+			--color-warning-container: #2d230d;
+
+			--color-info: #7aa6ee;
+			--color-info-soft: #121d2f;
+
+			--shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+			--shadow-md: 0 2px 6px -1px rgb(0 0 0 / 0.35);
+			--shadow-lg: 0 8px 20px -6px rgb(0 0 0 / 0.5);
+			--shadow-xl: 0 16px 32px -12px rgb(0 0 0 / 0.55);
+			--shadow-2xl: 0 24px 48px -16px rgb(0 0 0 / 0.6);
+		}
+	}
+
+	@media screen and (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			--color-canvas: #0c0e0d;
+			--color-surface: #131615;
+			--color-surface-2: #191d1b;
+			--color-surface-3: #212623;
+			--color-elevated: #1a1e1c;
+
+			--color-slate: #3a433e;
+			--color-slate-mid: #29302c;
+			--color-slate-2: #4a544e;
+			--color-slate-deep: #0f1211;
+
+			--color-ink: #ecf0ed;
+			--color-ink-soft: #bcc4bf;
+			--color-ink-mute: #8a938d;
+			--color-ink-faint: #5f6863;
+
+			--color-line: #232826;
+			--color-line-2: #2f3532;
+			--color-line-strong: #4a544e;
+
+			--color-brand: #327f48;
+			--color-brand-mid: #2f7b45;
+			--color-brand-strong: #8fd39c;
+			--color-brand-ink: #c9eecf;
+			--color-brand-soft: #14271b;
+			--color-brand-deep: #7fc88c;
+
+			--color-signal: #c2ea64;
+			--color-signal-soft: #1b250b;
+			--color-signal-ink: #d7f39c;
+
+			--color-danger: #ec6a53;
+			--color-danger-strong: #f4917f;
+			--color-danger-soft: #371a14;
+			--color-danger-faint: #1f1311;
+			--color-danger-ink: #f7baad;
+			--color-danger-container: #371a14;
+
+			--color-warning: #e0a940;
+			--color-warn-soft: #2d230d;
+			--color-warn-ink: #f0d392;
+			--color-warning-container: #2d230d;
+
+			--color-info: #7aa6ee;
+			--color-info-soft: #121d2f;
+
+			--shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+			--shadow-md: 0 2px 6px -1px rgb(0 0 0 / 0.35);
+			--shadow-lg: 0 8px 20px -6px rgb(0 0 0 / 0.5);
+			--shadow-xl: 0 16px 32px -12px rgb(0 0 0 / 0.55);
+			--shadow-2xl: 0 24px 48px -16px rgb(0 0 0 / 0.6);
+		}
+	}
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+@layer base {
+	:root {
+		color-scheme: light;
+		--scrim: rgba(12, 16, 14, 0.4);
+	}
+
+	@media screen {
+		:root[data-theme='dark'] {
+			color-scheme: dark;
+			--scrim: rgba(0, 0, 0, 0.6);
+		}
+	}
+
+	@media screen and (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			color-scheme: dark;
+			--scrim: rgba(0, 0, 0, 0.6);
+		}
+	}
+
+	html {
+		font-family: var(--font-sans);
+		color: var(--color-ink);
+		background-color: var(--color-canvas);
+		overflow-x: hidden;
+		font-feature-settings: 'ss01', 'cv11';
+		-webkit-font-smoothing: antialiased;
+		text-rendering: optimizeLegibility;
+	}
+
+	body {
+		background-color: var(--color-canvas);
+		color: var(--color-ink);
+	}
+
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		letter-spacing: -0.018em;
+	}
+
+	h1 {
+		letter-spacing: -0.028em;
+	}
+
+	code,
+	kbd,
+	samp {
+		font-family: var(--font-mono);
+	}
+
+	:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+		outline: 2px solid var(--color-brand);
+		outline-offset: 2px;
+	}
+
+	:where(input, select, textarea) {
+		color: var(--color-ink);
+	}
+
+	::placeholder {
+		color: var(--color-ink-faint);
+		opacity: 1;
+	}
+
+	::selection {
+		background: color-mix(in oklab, var(--color-brand) 22%, transparent);
+		color: inherit;
+	}
+}
+
+/* ==========================================================================
+   Components: layered, so any utility on the element still wins.
+   Prefer the Svelte components in src/lib/components; these are the
+   primitives they (and the odd one-off) are built from.
+   ========================================================================== */
+
+@layer components {
+	/* ---- Card: one recipe ---- */
+	.card {
+		position: relative;
+		background: var(--color-surface);
+		border: 1px solid var(--color-line);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-sm);
+		transition:
+			border-color var(--duration-fast) var(--ease-out-soft),
+			box-shadow var(--duration-fast) var(--ease-out-soft);
+	}
+
+	:is(a, button).card:hover {
+		border-color: var(--color-line-2);
+		box-shadow: var(--shadow-md);
+	}
+
+	/* ---- Type moments ---- */
+	.eyebrow {
+		font-size: var(--text-meta);
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	.section-title {
+		font-size: 15px;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		color: var(--color-ink);
+	}
+
+	.section-sub {
+		font-size: 12.5px;
+		color: var(--color-ink-mute);
+	}
+
+	.num {
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+
+	/* ---- Interaction primitives ---- */
+	.interactive {
+		transition:
+			background-color var(--duration-fast) var(--ease-out-soft),
+			border-color var(--duration-fast) var(--ease-out-soft),
+			color var(--duration-fast) var(--ease-out-soft),
+			transform var(--duration-fast) var(--ease-out-soft);
+	}
+
+	.interactive:not(:disabled):active {
+		transform: scale(0.98);
+	}
+
+	.link-underline {
+		text-decoration: underline;
+		text-decoration-color: transparent;
+		text-underline-offset: 3px;
+		transition: text-decoration-color var(--duration-fast) var(--ease-out-soft);
+	}
+
+	.link-underline:hover {
+		text-decoration-color: currentColor;
+	}
+
+	/* ---- Skeleton ---- */
+	.skeleton {
+		background: var(--color-surface-2);
+		border-radius: var(--radius-lg);
+		animation: skeleton-pulse 1.4s ease-in-out infinite;
+	}
+
+	/* ---- Icons: Material Symbols Outlined ---- */
+	.material-symbols-outlined {
+		font-variation-settings:
+			'FILL' 0,
+			'wght' 350,
+			'GRAD' 0,
+			'opsz' 24;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		vertical-align: middle;
+		line-height: 1;
+		user-select: none;
+	}
+
+	.material-symbols-outlined.fill-1 {
+		font-variation-settings:
+			'FILL' 1,
+			'wght' 400,
+			'GRAD' 0,
+			'opsz' 24;
+	}
+
+	/* ---- Live beacon (design.md §7.4) ---- */
+	.beacon {
+		position: relative;
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		border-radius: 9999px;
+		background: var(--color-signal);
+	}
+
+	.beacon::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: inherit;
+		animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+	}
+
+	.beacon.off {
+		background: var(--color-ink-faint);
+	}
+
+	.beacon.off::after {
+		display: none;
+	}
+
+	/* ══ Dialog primitives ═══════════════════════════════════════════════════
+	   One recipe for every dialog. The overlay never scrolls; the panel is
+	   capped to the viewport and only its body scrolls. */
+
+	.modal-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		display: grid;
+		place-items: center;
+		padding: 1rem;
+		overflow: hidden;
+		background: var(--scrim);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		animation: reveal-fade 0.18s var(--ease-out-soft) both;
+	}
+
+	@media (min-width: 40rem) {
+		.modal-overlay {
+			padding: 1.5rem;
+		}
+	}
+
+	.modal-panel {
+		display: flex;
+		width: 100%;
+		min-height: 0;
+		max-height: calc(100dvh - 2rem);
+		flex-direction: column;
+		overflow: hidden;
+		border: 1px solid var(--color-line);
+		border-radius: var(--radius-panel);
+		background: var(--color-surface);
+		box-shadow: var(--shadow-2xl);
+		animation: modal-in 0.22s var(--ease-spring) both;
+	}
+
+	@media (min-width: 40rem) {
+		.modal-panel {
+			max-height: calc(100dvh - 3rem);
+		}
+	}
+
+	.modal-head,
+	.modal-foot {
+		flex: 0 0 auto;
+	}
+
+	.modal-body {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+}
+
+/* ==========================================================================
+   Page transitions (View Transitions API, see +layout.svelte)
+   The sidebar and header hold still; the page cross-fades.
+   ========================================================================== */
+
+.vt-sidebar {
+	view-transition-name: sidebar;
+}
+
+.vt-header {
+	view-transition-name: header;
+}
+
+.vt-page {
+	view-transition-name: page;
+}
+
+::view-transition-old(page) {
+	animation: page-out 0.14s var(--ease-snap) both;
+}
+
+::view-transition-new(page) {
+	animation: page-in 0.28s var(--ease-spring) both;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 0.2s;
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+/* ==========================================================================
+   Entrance animation
+   ========================================================================== */
+
+@keyframes reveal-up {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes reveal-fade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes modal-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.99);
+	}
+}
+
+@keyframes skeleton-pulse {
+	50% {
+		opacity: 0.55;
+	}
+}
+
+.reveal {
+	animation: reveal-up var(--duration-slow) var(--ease-spring) both;
+}
+
+.reveal-fade {
+	animation: reveal-fade var(--duration-slow) var(--ease-out-soft) both;
+}
+
+.stagger > * {
+	animation: reveal-up var(--duration-slow) var(--ease-spring) both;
+}
+
+.stagger > *:nth-child(2) {
+	animation-delay: 30ms;
+}
+.stagger > *:nth-child(3) {
+	animation-delay: 60ms;
+}
+.stagger > *:nth-child(4) {
+	animation-delay: 90ms;
+}
+.stagger > *:nth-child(5) {
+	animation-delay: 120ms;
+}
+.stagger > *:nth-child(n + 6) {
+	animation-delay: 150ms;
+}
+
+/* ==========================================================================
+   Scrollbar
+   ========================================================================== */
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--color-line-2) transparent;
+}
+
+::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	background: var(--color-line-2);
+	border: 2px solid transparent;
+	background-clip: padding-box;
+	border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background-color: var(--color-ink-faint);
+}
+
+/* ==========================================================================
+   Reduced motion: honour the OS setting everywhere.
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+
+	::view-transition-old(page),
+	::view-transition-new(page) {
+		animation: none;
+	}
+}
+
+/* ==========================================================================
+   Print
+   ========================================================================== */
+
+@media print {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

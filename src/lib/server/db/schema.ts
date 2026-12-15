@@ -1,0 +1,203 @@
+/**
+ * Phase 0 schema.
+ *
+ * Two kinds of table:
+ * - Platform-owned (no store_id): Sympho Admin accounts and the list of stores.
+ * - Store-owned (store_id NOT NULL): everything that belongs to one merchant.
+ *   Their keys and indexes lead with store_id, and references between
+ *   store-owned rows use composite (store_id, id) foreign keys, so a row can
+ *   never point at another store's row even if application code slips.
+ *
+ * The three logins never share a table: platform_* for Sympho Admin,
+ * merchant_* for merchants, customer_* (Phase 2) for shoppers.
+ */
+import { sql } from 'drizzle-orm';
+import {
+	bigserial,
+	foreignKey,
+	index,
+	jsonb,
+	pgEnum,
+	pgTable,
+	text,
+	timestamp,
+	unique,
+	uniqueIndex,
+	uuid
+} from 'drizzle-orm/pg-core';
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+// ---------------------------------------------------------------------------
+// Platform: Sympho Admin
+// ---------------------------------------------------------------------------
+
+export const platformRole = pgEnum('platform_role', ['owner', 'admin']);
+
+export const platformUsers = pgTable(
+	'platform_users',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		email: text('email').notNull(),
+		name: text('name').notNull(),
+		passwordHash: text('password_hash').notNull(),
+		role: platformRole('role').notNull().default('admin'),
+		createdAt: createdAt(),
+		lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+		disabledAt: timestamp('disabled_at', { withTimezone: true })
+	},
+	(t) => [uniqueIndex('platform_users_email_key').on(sql`lower(${t.email})`)]
+);
+
+export const platformSessions = pgTable(
+	'platform_sessions',
+	{
+		/** SHA-256 of the session token. The token itself is only ever in the cookie. */
+		id: text('id').primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => platformUsers.id, { onDelete: 'cascade' }),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [index('platform_sessions_user_idx').on(t.userId)]
+);
+
+// ---------------------------------------------------------------------------
+// Tenant: stores
+// ---------------------------------------------------------------------------
+
+/**
+ * setup:     onboarded, merchant setting up (Phase 1); storefront shows "coming soon"
+ * live:      published (Phase 2)
+ * suspended: switched off by the platform team
+ */
+export const storeStatus = pgEnum('store_status', ['setup', 'live', 'suspended']);
+
+export const stores = pgTable(
+	'stores',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		/** The subdomain: {slug}.symphokart.com. Validated against the reserved list. */
+		slug: text('slug').notNull(),
+		name: text('name').notNull(),
+		status: storeStatus('status').notNull().default('setup'),
+		createdByPlatformUserId: uuid('created_by_platform_user_id').references(
+			() => platformUsers.id,
+			{ onDelete: 'set null' }
+		),
+		createdAt: createdAt(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [unique('stores_slug_key').on(t.slug)]
+);
+
+// ---------------------------------------------------------------------------
+// Store-owned: merchant accounts
+// ---------------------------------------------------------------------------
+
+export const merchantRole = pgEnum('merchant_role', ['owner', 'staff']);
+export const merchantStatus = pgEnum('merchant_status', ['invited', 'active', 'disabled']);
+
+export const merchantUsers = pgTable(
+	'merchant_users',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id')
+			.notNull()
+			.references(() => stores.id, { onDelete: 'cascade' }),
+		email: text('email').notNull(),
+		name: text('name').notNull(),
+		/** Null until the invite is accepted and a password chosen. */
+		passwordHash: text('password_hash'),
+		role: merchantRole('role').notNull().default('owner'),
+		status: merchantStatus('status').notNull().default('invited'),
+		createdAt: createdAt(),
+		lastLoginAt: timestamp('last_login_at', { withTimezone: true })
+	},
+	(t) => [
+		// One account per email *per store*: the same person can own two stores.
+		uniqueIndex('merchant_users_store_email_key').on(t.storeId, sql`lower(${t.email})`),
+		// Target for composite foreign keys from other store-owned tables.
+		unique('merchant_users_store_id_key').on(t.storeId, t.id)
+	]
+);
+
+export const merchantSessions = pgTable(
+	'merchant_sessions',
+	{
+		/** SHA-256 of the session token. */
+		id: text('id').primaryKey(),
+		storeId: uuid('store_id').notNull(),
+		merchantUserId: uuid('merchant_user_id').notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'merchant_sessions_user_fk',
+			columns: [t.storeId, t.merchantUserId],
+			foreignColumns: [merchantUsers.storeId, merchantUsers.id]
+		}).onDelete('cascade'),
+		index('merchant_sessions_store_user_idx').on(t.storeId, t.merchantUserId)
+	]
+);
+
+export const merchantInvites = pgTable(
+	'merchant_invites',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		merchantUserId: uuid('merchant_user_id').notNull(),
+		/** SHA-256 of the invite token. The token itself is only in the email. */
+		tokenHash: text('token_hash').notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+		revokedAt: timestamp('revoked_at', { withTimezone: true }),
+		createdByPlatformUserId: uuid('created_by_platform_user_id').references(
+			() => platformUsers.id,
+			{ onDelete: 'set null' }
+		),
+		createdAt: createdAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'merchant_invites_user_fk',
+			columns: [t.storeId, t.merchantUserId],
+			foreignColumns: [merchantUsers.storeId, merchantUsers.id]
+		}).onDelete('cascade'),
+		unique('merchant_invites_token_hash_key').on(t.tokenHash),
+		index('merchant_invites_store_user_idx').on(t.storeId, t.merchantUserId)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+export const actorType = pgEnum('actor_type', ['platform', 'merchant', 'customer', 'system']);
+
+/**
+ * Who did what, when. store_id is null for platform-wide events.
+ * Never put secrets, tokens, passwords or gateway keys in `metadata`.
+ */
+export const auditLog = pgTable(
+	'audit_log',
+	{
+		id: bigserial('id', { mode: 'number' }).primaryKey(),
+		storeId: uuid('store_id').references(() => stores.id, { onDelete: 'set null' }),
+		actorType: actorType('actor_type').notNull(),
+		actorId: uuid('actor_id'),
+		action: text('action').notNull(),
+		metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		index('audit_log_store_created_idx').on(t.storeId, t.createdAt),
+		index('audit_log_created_idx').on(t.createdAt)
+	]
+);
+
+export type PlatformUser = typeof platformUsers.$inferSelect;
+export type Store = typeof stores.$inferSelect;
+export type MerchantUser = typeof merchantUsers.$inferSelect;

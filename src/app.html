@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en-IN" %theme.attrs%>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#f6f7f5" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#0c0e0d" media="(prefers-color-scheme: dark)" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..600&display=swap"
+		/>
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,300..400,0..1,0&display=block"
+		/>
+		<script>
+			// Apply the saved theme before first paint, so there is no flash.
+			// Pages that lock the theme (storefront, public pages) carry
+			// data-theme-locked from the server and are left alone.
+			(function () {
+				var root = document.documentElement;
+				if (root.hasAttribute('data-theme-locked')) return;
+				try {
+					var t = localStorage.getItem('symphokart-theme');
+					if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t);
+				} catch (e) {}
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

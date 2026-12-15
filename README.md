@@ -111,6 +111,10 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 | Merchant admin URL | `storename.symphokart.com/admin` |
 | Customer accounts | One account per store |
 | Market | India (INR, GST) |
+| Tech stack | TypeScript, SvelteKit, Tailwind CSS, Neon Postgres (Drizzle) |
+| Hosting | Vercel |
+| Auth | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store |
+| Design language | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme |
 
 ---
 
@@ -131,4 +135,60 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 
 ## Tech stack
 
-_To be decided. Add the languages, frameworks, database, hosting, and the commands to install, run and test the project here._
+| Layer | Choice |
+|---|---|
+| Language | TypeScript |
+| Frontend and backend | Svelte 5 (runes) and SvelteKit 2 |
+| Styling | Tailwind CSS 4, tokens from [`design.md`](design.md) in [`src/routes/layout.css`](src/routes/layout.css) |
+| Database | Neon Postgres, via Drizzle ORM and the Neon HTTP driver |
+| Auth | Our own session layer: one user table, session table and cookie per login type. Passwords use argon2id, and only token hashes are stored |
+| Email | SMTP through Nodemailer. Without SMTP in local dev, emails are written to `./.mail` |
+| Hosting | Vercel (`@sveltejs/adapter-vercel`, Node 22) |
+| Tests | Vitest |
+
+### Getting started
+
+```sh
+npm install
+cp .env.example .env              # then set DATABASE_URL to a Neon dev branch
+npm run db:migrate                # create the tables
+npm run platform:seed -- you@symphozen.com "Your Name"   # first Sympho Admin account (asks for a password)
+npm run dev
+```
+
+Browsers resolve `*.localhost` on their own, so every host works locally with no hosts-file changes:
+
+| URL | Serves |
+|---|---|
+| `http://localhost:5173` | Marketing site |
+| `http://admin.localhost:5173` | Sympho Admin |
+| `http://{store}.localhost:5173` | That store's storefront |
+| `http://{store}.localhost:5173/admin` | That store's merchant admin |
+
+### Commands
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` | Production build (Vercel output) |
+| `npm run check` | Type-check Svelte and TypeScript |
+| `npm test` | Unit tests |
+| `npm run db:generate` | Write a SQL migration from changes to `src/lib/server/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:studio` | Browse the database |
+| `npm run platform:seed` | Create a Sympho Admin account or reset its password |
+
+### How a request finds its store
+
+1. `src/hooks.ts` (`reroute`) maps the host to a route folder. `admin.` goes to `src/routes/platform`, `{store}.` to `src/routes/store`, the root domain to `src/routes/site`, and anything else to a 404. Every path is prefixed, so no host can reach another host's pages.
+2. `src/hooks.server.ts` looks up the store by its subdomain, loads the session for that host's login type, and redirects signed-out visitors away from the `(app)` route groups. It does this before form actions run.
+3. Store-owned queries always take the store id from `locals.store`, never from the request body or query string.
+
+The host rules live in `src/lib/tenant/host.ts`, and the reserved subdomains in `src/lib/tenant/reserved.ts`.
+
+### Deploying to Vercel
+
+- Add `symphokart.com` and `*.symphokart.com` to the Vercel project. Wildcard domains need the domain's nameservers to point at Vercel.
+- Set `DATABASE_URL` (the Neon production branch, pooled), `PUBLIC_ROOT_DOMAIN=symphokart.com`, `SMTP_URL` and `MAIL_FROM`.
+- Preview deployments on `*.vercel.app` don't match the root domain, so they show a 404. To use previews, give them a wildcard preview domain and set `PUBLIC_ROOT_DOMAIN` for the Preview environment.
+- Run `npm run db:migrate` against each Neon branch before deploying code that needs it.
