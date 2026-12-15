@@ -6,17 +6,20 @@ import {
 	getRazorpayConnection,
 	KEY_ID,
 	saveRazorpayConnection,
+	saveRazorpayWebhookSecret,
 	verifyRazorpayKeys
 } from '$lib/server/payment/razorpay';
+import { storeUrl } from '$lib/server/tenant/urls';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const { store, user } = requireMerchant(locals);
 	return {
 		// Key id, mode and dates only. The secret never leaves the server.
 		connection: await getRazorpayConnection(store.id),
 		canManage: user.role === 'owner',
-		configured: secretsConfigured()
+		configured: secretsConfigured(),
+		webhookUrl: storeUrl(url, store.slug, '/webhooks/razorpay')
 	};
 };
 
@@ -64,5 +67,29 @@ export const actions: Actions = {
 			return fail(403, { message: 'Only the store owner can change payment settings.' });
 		await disconnectRazorpay(store.id, user.id);
 		return { disconnected: true };
+	},
+
+	webhook: async ({ request, locals }) => {
+		const { store, user } = requireMerchant(locals);
+		if (user.role !== 'owner')
+			return fail(403, { message: 'Only the store owner can change payment settings.' });
+		if (!(await getRazorpayConnection(store.id)))
+			return fail(400, { message: 'Connect Razorpay first.' });
+		const secret = String((await request.formData()).get('webhookSecret') ?? '').trim();
+		if (secret.length < 8 || secret.length > 128 || /\s/.test(secret))
+			return fail(400, {
+				webhookError:
+					'Paste the secret you typed when creating the webhook (8 to 128 characters, no spaces).'
+			});
+		await saveRazorpayWebhookSecret(store.id, user.id, secret);
+		return { webhookSaved: true };
+	},
+
+	clearWebhook: async ({ locals }) => {
+		const { store, user } = requireMerchant(locals);
+		if (user.role !== 'owner')
+			return fail(403, { message: 'Only the store owner can change payment settings.' });
+		await saveRazorpayWebhookSecret(store.id, user.id, null);
+		return { webhookCleared: true };
 	}
 };

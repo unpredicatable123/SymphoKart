@@ -11,6 +11,8 @@
 	let { data, form } = $props();
 	let busy = $state(false);
 	let replacing = $state(false);
+	let webhookBusy = $state(false);
+	let copied = $state(false);
 
 	const c = $derived(data.connection);
 	const showForm = $derived(data.canManage && data.configured && (!c || replacing));
@@ -40,6 +42,12 @@
 		<Alert tone="info">
 			Razorpay is disconnected. Customers cannot pay until you connect it again.
 		</Alert>
+	{:else if form && 'webhookSaved' in form}
+		<Alert tone="success">
+			Webhook secret saved. Razorpay's payment updates will now be accepted.
+		</Alert>
+	{:else if form && 'webhookCleared' in form}
+		<Alert tone="info">Webhook secret removed.</Alert>
 	{:else if form && 'message' in form}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}
@@ -185,4 +193,104 @@
 			</p>
 		{/if}
 	</section>
+
+	{#if c}
+		<section class="card overflow-hidden">
+			<div class="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+				<div>
+					<h2 class="section-title">Payment updates (webhook)</h2>
+					<p class="section-sub">
+						Confirms an order even if the customer closes the page before returning to your store.
+					</p>
+				</div>
+				<Badge tone={c.hasWebhookSecret ? 'success' : 'neutral'}>
+					{c.hasWebhookSecret ? 'Set up' : 'Not set up'}
+				</Badge>
+			</div>
+			<div class="space-y-4 border-t border-line p-5 sm:p-6">
+				<ol class="list-decimal space-y-1.5 pl-5 text-ui text-ink-soft">
+					<li>
+						In Razorpay, open <span class="font-medium text-ink">
+							Account &amp; Settings → Webhooks
+						</span>
+						and add a new webhook{c.mode === 'test' ? ' (in test mode)' : ''}.
+					</li>
+					<li>
+						Webhook URL:
+						<span class="inline-flex flex-wrap items-center gap-1.5">
+							<code class="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-ink">
+								{data.webhookUrl}
+							</code>
+							<button
+								type="button"
+								class="text-xs font-medium text-brand-strong hover:underline"
+								onclick={async () => {
+									await navigator.clipboard.writeText(data.webhookUrl);
+									copied = true;
+									setTimeout(() => (copied = false), 2000);
+								}}
+							>
+								{copied ? 'Copied' : 'Copy'}
+							</button>
+						</span>
+					</li>
+					<li>
+						Type a secret of your own, and tick the <span class="font-medium text-ink">
+							payment.captured
+						</span>
+						and <span class="font-medium text-ink">order.paid</span> events.
+					</li>
+					<li>Paste the same secret below.</li>
+				</ol>
+				{#if /localhost|127\.0\.0\.1/.test(data.webhookUrl)}
+					<Alert tone="info">
+						Razorpay cannot reach a localhost address, so it will refuse this URL. That is fine
+						while testing: checkout confirms payments on its own. Add the webhook once the store
+						runs on its real domain.
+					</Alert>
+				{/if}
+				{#if data.canManage}
+					<form
+						method="POST"
+						action="?/webhook"
+						autocomplete="off"
+						class="flex flex-wrap items-end gap-3"
+						use:enhance={() => {
+							webhookBusy = true;
+							return async ({ update }) => {
+								await update();
+								webhookBusy = false;
+							};
+						}}
+					>
+						<div class="min-w-64 flex-1">
+							<TextField
+								label={c.hasWebhookSecret ? 'Replace webhook secret' : 'Webhook secret'}
+								name="webhookSecret"
+								type="password"
+								autocomplete="new-password"
+								spellcheck={false}
+								required
+								error={form && 'webhookError' in form ? form.webhookError : undefined}
+								hint="Encrypted before it is saved."
+							/>
+						</div>
+						<Button type="submit" icon="save" loading={webhookBusy} class="sm:mb-6">
+							Save secret
+						</Button>
+					</form>
+					{#if c.hasWebhookSecret}
+						<form method="POST" action="?/clearWebhook" use:enhance>
+							<button
+								type="submit"
+								class="text-xs font-medium text-ink-mute hover:text-danger-strong"
+							>
+								Remove the saved secret
+							</button>
+						</form>
+					{/if}
+				{/if}
+			</div>
+		</section>
+	{/if}
 </div>

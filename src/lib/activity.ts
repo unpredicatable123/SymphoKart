@@ -28,7 +28,17 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'catalog.images_added': { text: 'Added product photos', icon: 'add_photo_alternate' },
 	'catalog.image_deleted': { text: 'Deleted a product photo', icon: 'hide_image' },
 	'payment.razorpay_connected': { text: 'Connected Razorpay', icon: 'account_balance' },
-	'payment.razorpay_disconnected': { text: 'Disconnected Razorpay', icon: 'link_off' }
+	'payment.razorpay_disconnected': { text: 'Disconnected Razorpay', icon: 'link_off' },
+	'payment.webhook_secret_saved': { text: 'Saved the Razorpay webhook secret', icon: 'webhook' },
+	'payment.webhook_secret_cleared': {
+		text: 'Removed the Razorpay webhook secret',
+		icon: 'webhook'
+	},
+	'store.published': { text: 'Published the store', icon: 'rocket_launch' },
+	'store.unpublished': { text: 'Took the store offline', icon: 'visibility_off' },
+	'store.storefront_updated': { text: 'Changed storefront settings', icon: 'palette' },
+	'order.paid': { text: 'Order paid', icon: 'receipt_long' },
+	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' }
 };
 
 export function activityLabel(action: string): { text: string; icon: string } {

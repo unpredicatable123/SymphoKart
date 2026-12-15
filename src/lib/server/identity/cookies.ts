@@ -11,8 +11,8 @@ import { dev } from '$app/environment';
  */
 export const COOKIE = {
 	platform: { name: 'sk_platform', path: '/' },
-	merchant: { name: 'sk_merchant', path: '/admin' }
-	// customer: { name: 'sk_customer', path: '/' }  (Phase 2)
+	merchant: { name: 'sk_merchant', path: '/admin' },
+	customer: { name: 'sk_customer', path: '/' }
 } as const;
 
 type Kind = keyof typeof COOKIE;

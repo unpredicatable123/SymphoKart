@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Alert from '$lib/components/Alert.svelte';
-	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import StatTile from '$lib/components/StatTile.svelte';
-	import { firstName, greeting } from '$lib/format';
+	import { firstName, formatINR, greeting } from '$lib/format';
 
 	let { data } = $props();
 
 	const welcome = $derived(page.url.searchParams.get('welcome') === '1');
 	const setupDone = $derived(page.url.searchParams.get('setup') === 'done');
 	const s = $derived(data.setup);
+	const live = $derived(data.store.status === 'live');
 
 	const steps = $derived([
 		{
@@ -52,10 +52,12 @@
 		{
 			icon: 'rocket_launch',
 			title: 'Publish your store',
-			body: 'Go live for customers. Coming with the storefront.',
-			done: false,
-			href: null,
-			cta: ''
+			body: live
+				? 'Your store is open to customers.'
+				: 'Preview your storefront, pick a theme, then open it to customers.',
+			done: live,
+			href: '/admin/settings/storefront',
+			cta: live ? 'Manage' : 'Publish'
 		}
 	]);
 	const doneCount = $derived(steps.filter((x) => x.done).length);
@@ -72,20 +74,22 @@
 				{greeting(data.now)}, {firstName(data.user.name)}
 			</h1>
 			<p class="mt-1 max-w-2xl text-sm text-ink-mute">
-				{doneCount === 3
-					? `${data.store.name} is set up. Publishing arrives with the storefront.`
-					: `Here is what is left before ${data.store.name} can open to customers.`}
+				{live
+					? `${data.store.name} is open for orders.`
+					: doneCount === 3
+						? `${data.store.name} is set up. Publish it when you are ready.`
+						: `Here is what is left before ${data.store.name} can open to customers.`}
 			</p>
 		</div>
 		<Button
-			href="/"
+			href={live ? '/' : '/admin/preview'}
 			variant="secondary"
 			trailingIcon="open_in_new"
 			target="_blank"
 			rel="noopener"
 			data-sveltekit-reload
 		>
-			View storefront
+			{live ? 'View storefront' : 'Preview storefront'}
 		</Button>
 	</header>
 
@@ -102,12 +106,12 @@
 	{/if}
 
 	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-		<StatTile label="Products" value={data.catalog.products} icon="inventory_2" />
+		<StatTile label="Paid orders" value={data.orders.paid} icon="receipt_long" hint="All time" />
 		<StatTile
-			label="Active"
-			value={data.catalog.active}
-			icon="visibility"
-			hint="On sale once you publish"
+			label="Sales"
+			value={formatINR(data.orders.revenue)}
+			icon="payments"
+			hint="Live payments, all time"
 		/>
 		<StatTile
 			label="Low stock"
@@ -156,13 +160,9 @@
 						</p>
 						<p class="text-xs text-ink-mute">{step.body}</p>
 					</div>
-					{#if step.href}
-						<Button href={step.href} variant={step.done ? 'ghost' : 'secondary'} size="sm">
-							{step.cta}
-						</Button>
-					{:else}
-						<Badge tone="neutral" dot={false}>Coming soon</Badge>
-					{/if}
+					<Button href={step.href} variant={step.done ? 'ghost' : 'secondary'} size="sm">
+						{step.cta}
+					</Button>
 				</li>
 			{/each}
 		</ol>

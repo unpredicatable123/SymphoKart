@@ -30,3 +30,9 @@ export function safeNext(next: string | null, fallback: string, mustStartWith = 
 	}
 	return next;
 }
+
+export function requireCustomer(locals: App.Locals) {
+	const store = requireStore(locals);
+	if (!locals.customerUser) redirect(303, '/account/login');
+	return { store, user: locals.customerUser };
+}

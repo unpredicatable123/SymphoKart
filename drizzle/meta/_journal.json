@@ -22,6 +22,20 @@
       "when": 1797325482399,
       "tag": "0002_product_images",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797329295958,
+      "tag": "0003_phase2_storefront_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797329514776,
+      "tag": "0004_storefront_theme",
+      "breakpoints": true
     }
   ]
 }

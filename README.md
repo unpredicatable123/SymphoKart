@@ -86,13 +86,13 @@ These rules apply to every part of the product.
 | ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | **0** | Foundation                     | Multi-tenant data model, subdomain routing, reserved names, Sympho Admin login, merchant onboarding and basic monitoring, merchant login with invite, transactional email    | Sympho Admin onboards a merchant into an isolated store |
 | **1** | Catalog setup                  | Onboarding wizard (store details, GSTIN), dashboard shell, inventory (products, variants, SKU, MOQ, stock, images, categories, tags), HSN/SAC and GST rate, connect Razorpay | Merchant store fully configured                         |
-| **2** | Storefront and checkout        | 1 theme, product pages, basic search, customer login, cart, checkout, Razorpay payment and webhooks, orders, GST invoice, order emails, publish store                        | First real order                                        |
+| **2** | Storefront and checkout        | 3 themes, product pages, basic search, customer login, cart, checkout, Razorpay payment and webhooks, orders, GST invoice, order emails, publish store                       | First real order                                        |
 | **3** | Order operations               | Orders workflow, payments and refunds, customers, shipping partners, AWB, tracking, returns and exchanges, dashboard with real data                                          | Pilot merchants                                         |
 | **4** | Monetization and launch        | Subscription billing, custom domains with SSL, staff roles for merchants and the SymphoKart team, full Sympho Admin, marketing site with signup                              | Public launch (paid)                                    |
-| **5** | Customer experience and offers | Customer profile, home page sections, search filters and sort, reviews, offers and coupons, referral, remaining 4 themes                                                     | Better conversion                                       |
+| **5** | Customer experience and offers | Customer profile, home page sections, search filters and sort, reviews, offers and coupons, referral, 2 more themes                                                          | Better conversion                                       |
 | **6** | Growth and AI                  | AI engine, WhatsApp notifications, more payment gateways, advanced analytics                                                                                                 | Competitive edge                                        |
 
-**Current phase:** Phase 1 (merchant side). Sympho Admin is handled separately by the platform team.
+**Current phase:** Phase 2 (storefront and checkout). Phase 1 is done. Sympho Admin is handled separately by the platform team.
 
 The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Plan.pdf).
 
@@ -100,25 +100,33 @@ The full plan is in [`docs/SymphoKart-Phase-Plan.pdf`](docs/SymphoKart-Phase-Pla
 
 ## Product decisions
 
-| Decision              | Choice                                                                                                                                                                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product name          | SymphoKart                                                                                                                                                                                                                                                            |
-| Revenue model         | Monthly merchant subscription, no commission                                                                                                                                                                                                                          |
-| Who holds payments    | The merchant, through their own gateway account                                                                                                                                                                                                                       |
-| First payment gateway | Razorpay                                                                                                                                                                                                                                                              |
-| Merchant onboarding   | Done by the SymphoKart team in Sympho Admin. The Phase 4 signup form feeds into the same flow                                                                                                                                                                         |
-| Sympho Admin URL      | `admin.symphokart.com`                                                                                                                                                                                                                                                |
-| Merchant admin URL    | `storename.symphokart.com/admin`                                                                                                                                                                                                                                      |
-| Customer accounts     | One account per store                                                                                                                                                                                                                                                 |
-| Market                | India (INR, GST)                                                                                                                                                                                                                                                      |
-| Tech stack            | TypeScript, SvelteKit, Tailwind CSS, Neon Postgres (Drizzle)                                                                                                                                                                                                          |
-| Hosting               | Vercel                                                                                                                                                                                                                                                                |
-| Auth                  | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store                                                                                            |
-| Design language       | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme                                                                                                                                   |
-| Email provider        | Resend. For now sent from `team@symphozen.com` (already verified); move to a verified `mail.symphokart.com` subdomain before public launch. Transactional email only on that sender; any future marketing email uses a separate one so it cannot hurt inbox placement |
-| Money and tax storage | Prices in integer paise; GST rates in basis points; prices include GST by default (a per-store setting)                                                                                                                                                               |
-| Gateway secrets       | Merchant Razorpay key secrets are encrypted with AES-256-GCM (`GATEWAY_SECRETS_KEY`), bound to their store, checked with Razorpay before saving, and only the store owner can change them                                                                             |
-| File storage          | Cloudflare R2. One bucket, files under `stores/{store_id}/`, served from a public custom domain. Uploads go through the server, one file per request (Vercel's 4.5 MB limit)                                                                                          |
+| Decision                  | Choice                                                                                                                                                                                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product name              | SymphoKart                                                                                                                                                                                                                                                                               |
+| Revenue model             | Monthly merchant subscription, no commission                                                                                                                                                                                                                                             |
+| Who holds payments        | The merchant, through their own gateway account                                                                                                                                                                                                                                          |
+| First payment gateway     | Razorpay                                                                                                                                                                                                                                                                                 |
+| Merchant onboarding       | Done by the SymphoKart team in Sympho Admin. The Phase 4 signup form feeds into the same flow                                                                                                                                                                                            |
+| Sympho Admin URL          | `admin.symphokart.com`                                                                                                                                                                                                                                                                   |
+| Merchant admin URL        | `storename.symphokart.com/admin`                                                                                                                                                                                                                                                         |
+| Customer accounts         | One account per store                                                                                                                                                                                                                                                                    |
+| Market                    | India (INR, GST)                                                                                                                                                                                                                                                                         |
+| Tech stack                | TypeScript, SvelteKit, Tailwind CSS, Neon Postgres (Drizzle)                                                                                                                                                                                                                             |
+| Hosting                   | Vercel                                                                                                                                                                                                                                                                                   |
+| Auth                      | Own session layer, separate per login type. Not better-auth, whose user table allows each email only once, but SymphoKart needs one customer or merchant account per store                                                                                                               |
+| Design language           | SymphoZen ([`design.md`](design.md)). Storefront and marketing pages are always light; the admin consoles follow the viewer's theme                                                                                                                                                      |
+| Email provider            | Resend. For now sent from `team@symphozen.com` (already verified); move to a verified `mail.symphokart.com` subdomain before public launch. Transactional email only on that sender; any future marketing email uses a separate one so it cannot hurt inbox placement                    |
+| Money and tax storage     | Prices in integer paise; GST rates in basis points; prices include GST by default (a per-store setting)                                                                                                                                                                                  |
+| Gateway secrets           | Merchant Razorpay key secrets are encrypted with AES-256-GCM (`GATEWAY_SECRETS_KEY`), bound to their store, checked with Razorpay before saving, and only the store owner can change them                                                                                                |
+| File storage              | Cloudflare R2. One bucket, files under `stores/{store_id}/`, served from a public custom domain. Uploads go through the server, one file per request (Vercel's 4.5 MB limit)                                                                                                             |
+| Storefront themes         | 3 themes for now (Lotus, Studio, Bazaar), chosen by the merchant in Storefront settings; 2 more in Phase 5. Every theme is light and built from the design.md tokens: a theme changes the accent colour and layout, never the components                                                 |
+| Customer checkout         | Guest checkout is allowed; a customer account (one per store) is optional and keeps orders and invoices together. Guests open their order from a signed link in the confirmation email                                                                                                   |
+| Order and invoice numbers | Orders run #1001, #1002… per store. Invoice numbers are assigned when an order is paid, one series per store per financial year: INV/26-27/00001 (GST rule 46, at most 16 characters)                                                                                                    |
+| Delivery charges          | One flat charge per order, optionally free above an order value. GST on delivery follows the principal supply: the highest GST rate among the items                                                                                                                                      |
+| GST on orders             | Same state as the seller: CGST + SGST; other states: IGST, decided by the delivery address. Split line by line so invoice rows add up exactly. Sellers not registered for GST charge none                                                                                                |
+| Stock                     | Checked when adding to cart and at checkout, taken off when the payment is captured. Not held while the customer pays, so two buyers can rarely take the last unit; refunds arrive in Phase 3                                                                                            |
+| Payment confirmation      | Razorpay Checkout's signature is verified with the merchant's key secret and the payment is captured on the merchant's account. A Razorpay webhook (per store, signed with a secret the merchant saves) confirms payments if the customer closes the page; each delivery is handled once |
+| Publishing                | The store owner publishes from Storefront settings once business details, one active product and Razorpay are in place. Before that, only the merchant's signed preview can see the storefront. A suspended store stays offline                                                          |
 
 ---
 
@@ -206,29 +214,33 @@ src/
 │  │  ├─ (app)/                signed-in pages, one folder per section
 │  │  └─ logout
 │  ├─ store/                   {store}.symphokart.com
-│  │  ├─ (storefront)/         customer-facing store (Phase 2 onwards)
+│  │  ├─ (storefront)/         storefront: home, products, cart, checkout, orders, account
+│  │  ├─ webhooks/razorpay     that store's Razorpay webhook
 │  │  └─ admin/                merchant admin: (auth)/login, (auth)/invite, (app)/…
 │  └─ unknown/                 every other host: 404
 ├─ lib/
 │  ├─ navigation.ts            the section map for each console, tagged by phase
 │  ├─ components/              shared UI (design.md): Button, TextField, SelectField, ConsoleShell…
-│  │  └─ merchant/             merchant admin form pieces (business details, address)
+│  │  ├─ merchant/             merchant admin form pieces (business details, address)
+│  │  └─ storefront/           storefront shell, product cards, totals, GST invoice
 │  ├─ tenant/                  host and store-name rules, GST rules (GSTIN, HSN/SAC, rates)
-│  ├─ commerce/                product form rules shared by the editor and the server
+│  ├─ commerce/                product and checkout form rules, GST maths (tax.ts), amounts in words
+│  ├─ storefront/              the storefront themes
 │  ├─ money.ts                 rupees ↔ paise
 │  └─ server/                  server-only, grouped by module
 │     ├─ db/                   Drizzle schema (schema.ts platform + identity, schema-store.ts store-owned) and Neon client
-│     ├─ identity/             sessions, passwords and guards for each login type
-│     ├─ tenant/               stores, onboarding, store URLs, business profile
-│     ├─ commerce/             categories, products, variants, stock
-│     ├─ payment/              merchant's Razorpay connection, secret encryption
+│     ├─ identity/             sessions, passwords and guards for each login type (customers since Phase 2)
+│     ├─ tenant/               stores, onboarding, store URLs, business profile, publishing
+│     ├─ commerce/             categories, products, variants, stock, carts, orders
+│     ├─ payment/              merchant's Razorpay connection, checkout, webhooks, secret encryption
+│     ├─ storefront/           what shoppers can see, merchant preview
 │     ├─ storage/              file uploads: Cloudflare R2, local folder in dev
 │     ├─ communication/        email and templates
 │     └─ platform-ops/         audit log and activity
 └─ static/brand/               logo files
 ```
 
-New modules (`billing/`, `shipping/`, `offers/`, `storefront/`, `ai/`) get a folder under `src/lib/server/` when their phase starts.
+New modules (`billing/`, `shipping/`, `offers/`, `ai/`) get a folder under `src/lib/server/` when their phase starts.
 
 ### Sympho Admin sections
 
@@ -260,21 +272,37 @@ Listed in `merchantNav` (`src/lib/navigation.ts`); pages live in `src/routes/sto
 
 | Group      | Section                                 | Path                                                             | Phase |
 | ---------- | --------------------------------------- | ---------------------------------------------------------------- | ----- |
-| Store      | Home (setup checklist, catalog counts)  | `/admin`                                                         | 1 ✅  |
+| Store      | Home (setup checklist, orders, stock)   | `/admin`                                                         | 1 ✅  |
 | Store      | Setup wizard (business, GSTIN, address) | `/admin/setup`                                                   | 1 ✅  |
 | Catalog    | Products, add / edit product, photos    | `/admin/products`, `/admin/products/new`, `/admin/products/[id]` | 1 ✅  |
 | Catalog    | Categories                              | `/admin/categories`                                              | 1 ✅  |
 | Catalog    | Inventory                               | `/admin/inventory`                                               | 1 ✅  |
-| Sales      | Orders                                  | `/admin/orders`                                                  | 2     |
+| Sales      | Orders, order detail, invoice           | `/admin/orders`                                                  | 2 ✅  |
 | Sales      | Customers                               | `/admin/customers`                                               | 3     |
 | Sales      | Offers                                  | `/admin/offers`                                                  | 5     |
 | Fulfilment | Shipping, Returns                       | `/admin/shipping`, `/admin/returns`                              | 3     |
 | Settings   | Business details                        | `/admin/settings/business`                                       | 1 ✅  |
 | Settings   | Payments (Razorpay)                     | `/admin/settings/payments`                                       | 1 ✅  |
-| Settings   | Storefront                              | `/admin/settings/storefront`                                     | 2     |
+| Settings   | Storefront (publish, theme, delivery)   | `/admin/settings/storefront`                                     | 2 ✅  |
 | Settings   | Staff                                   | `/admin/settings/staff`                                          | 4     |
 
 Catalog rules: every product has at least one variant (one per combination of up to 3 options). Money is stored as integer paise, GST rates as basis points (1800 = 18%). SKUs are unique per store. Up to 10 photos per product (JPEG, PNG or WebP, 4 MB each, type checked from the file's bytes), stored under `stores/{store_id}/` in R2. HSN codes have 4, 6 or 8 digits, SAC codes 6 digits starting with 99. A GSTIN is checked with its checksum and must match the business address's state.
+
+### Storefront pages
+
+Served at `{store}.symphokart.com` from `src/routes/store/(storefront)/`. While a store is unpublished, every page except the home page (which says the store is getting ready) redirects there, and nothing about the store is loaded. The merchant sees it through **Preview** in the admin, which sets a short-lived signed cookie.
+
+| Page                | Path                                                                 | Notes                                                                    |
+| ------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Home                | `/`                                                                  | Hero and latest products, in the store's theme                           |
+| Products and search | `/products?q=&category=`                                             | Active products only                                                     |
+| Product             | `/products/[slug]`                                                   | Photos, options, MRP saving, stock, MOQ, add to cart, buy now            |
+| Cart                | `/cart`                                                              | Quantities, problems (out of stock, below MOQ), totals with GST          |
+| Checkout            | `/checkout`                                                          | Contact and delivery address, optional business GSTIN, Razorpay Checkout |
+| Order               | `/orders/[id]`                                                       | Opened by the customer's account or the signed link in their email       |
+| Invoice             | `/orders/[id]/invoice`                                               | GST tax invoice, printable                                               |
+| Account             | `/account`, `/account/login`, `/account/register`, `/account/forgot` | Customer login, separate from merchants (`sk_customer` cookie)           |
+| Webhook             | `/webhooks/razorpay`                                                 | Razorpay payment events for that store, checked with its webhook secret  |
 
 ### Deploying to Vercel
 
@@ -287,3 +315,4 @@ Catalog rules: every product has at least one variant (one per combination of up
   - Templates in `src/lib/server/communication/` stay transactional: text wordmark, no remote images, one call to action, a plain-text part, factual subjects.
 - Preview deployments on `*.vercel.app` don't match the root domain, so they show a 404. To use previews, give them a wildcard preview domain and set `PUBLIC_ROOT_DOMAIN` for the Preview environment.
 - Run `npm run db:migrate` against each Neon branch before deploying code that needs it.
+- Each merchant adds a Razorpay webhook to `https://{store}.symphokart.com/webhooks/razorpay` (the Payments page shows the URL and steps). Razorpay must be able to reach it, so it does not work against `localhost`.

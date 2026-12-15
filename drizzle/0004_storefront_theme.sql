@@ -1,0 +1,1 @@
+ALTER TABLE "store_profiles" ADD COLUMN "theme" text DEFAULT 'lotus' NOT NULL;

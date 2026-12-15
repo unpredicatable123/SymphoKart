@@ -106,3 +106,198 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 		tag: 'merchant_invite'
 	};
 }
+
+// ---------------------------------------------------------------------------
+// Storefront (Phase 2): sent to a store's customers, in the store's name
+// ---------------------------------------------------------------------------
+
+const inr = (paise: number) =>
+	new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100);
+
+export type OrderEmailItem = {
+	name: string;
+	variantLabel: string;
+	quantity: number;
+	totalPaise: number;
+};
+
+export type OrderEmailInput = {
+	storeName: string;
+	storeUrl: string;
+	replyTo: string | null;
+	to: string;
+	customerName: string;
+	orderNumber: number;
+	orderUrl: string;
+	invoiceNumber: string | null;
+	items: OrderEmailItem[];
+	shippingPaise: number;
+	totalPaise: number;
+	address: string;
+};
+
+function itemRows(items: OrderEmailItem[]) {
+	return items.map((i) => ({
+		label: `${i.quantity} × ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}`,
+		value: inr(i.totalPaise)
+	}));
+}
+
+export function orderConfirmationEmail(i: OrderEmailInput): Email {
+	const first = firstNameOf(i.customerName);
+	const rows = [
+		...itemRows(i.items),
+		{ label: 'Delivery', value: i.shippingPaise ? inr(i.shippingPaise) : 'Free' },
+		{ label: 'Total paid', value: inr(i.totalPaise) }
+	];
+	const html = emailLayout({
+		homeUrl: i.storeUrl,
+		storeName: i.storeName,
+		preheader: `We have your payment for order #${i.orderNumber}. Here is what you bought.`,
+		heading: `Thank you for your order`,
+		footerReason: `You are receiving this because you placed order #${i.orderNumber} at ${i.storeName}. Reply to this email to contact the store.`,
+		body: [
+			paragraph(`Hi ${e(first)},`),
+			paragraph(
+				`Your payment went through and ${e(i.storeName)} has your order <strong style="color:#121614">#${i.orderNumber}</strong>. They will let you know when it ships.`
+			),
+			details(rows),
+			paragraph(`<strong style="color:#121614">Delivering to</strong><br>${e(i.address)}`, {
+				small: true
+			}),
+			button(i.orderUrl, 'View order and invoice'),
+			i.invoiceNumber
+				? note(`Your GST invoice number is <strong>${e(i.invoiceNumber)}</strong>.`)
+				: '',
+			divider(),
+			linkFallback(i.orderUrl)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${first},`,
+		'',
+		`Your payment went through and ${i.storeName} has your order #${i.orderNumber}.`,
+		'',
+		...rows.map((r) => `${r.label}: ${r.value}`),
+		'',
+		`Delivering to: ${i.address}`,
+		i.invoiceNumber ? `Invoice: ${i.invoiceNumber}` : '',
+		'',
+		'View your order and invoice:',
+		i.orderUrl,
+		'',
+		`${i.storeName} · Powered by SymphoKart`
+	]
+		.filter((l, n, a) => l !== '' || a[n - 1] !== '')
+		.join('\n');
+	return {
+		to: i.to,
+		subject: `Order #${i.orderNumber} confirmed · ${i.storeName}`,
+		html,
+		text,
+		tag: 'order_confirmation',
+		fromName: `${i.storeName} via SymphoKart`,
+		replyTo: i.replyTo ?? undefined
+	};
+}
+
+export type NewOrderInput = Brand & {
+	to: string;
+	storeName: string;
+	orderNumber: number;
+	adminOrderUrl: string;
+	customerName: string;
+	customerEmail: string;
+	items: OrderEmailItem[];
+	totalPaise: number;
+	testMode: boolean;
+};
+
+export function newOrderMerchantEmail(i: NewOrderInput): Email {
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.customerName} paid ${inr(i.totalPaise)} for order #${i.orderNumber}.`,
+		heading: `New order #${i.orderNumber}`,
+		footerReason: `You are receiving this because you manage ${i.storeName} on SymphoKart.`,
+		body: [
+			i.testMode
+				? note('This order was paid in Razorpay <strong>test mode</strong>. No real money moved.')
+				: '',
+			paragraph(
+				`${e(i.customerName)} has paid for an order at ${e(i.storeName)}. The payment went to your own Razorpay account.`
+			),
+			details([
+				{ label: 'Customer', value: `${i.customerName} · ${i.customerEmail}` },
+				...itemRows(i.items),
+				{ label: 'Total', value: inr(i.totalPaise) }
+			]),
+			button(i.adminOrderUrl, 'Open the order'),
+			linkFallback(i.adminOrderUrl)
+		].join('\n')
+	});
+	const text = [
+		i.testMode ? 'Test mode: no real money moved.\n' : '',
+		`${i.customerName} (${i.customerEmail}) has paid for order #${i.orderNumber} at ${i.storeName}.`,
+		'',
+		...itemRows(i.items).map((r) => `${r.label}: ${r.value}`),
+		`Total: ${inr(i.totalPaise)}`,
+		'',
+		'Open the order:',
+		i.adminOrderUrl
+	]
+		.filter(Boolean)
+		.join('\n');
+	return {
+		to: i.to,
+		subject: `New order #${i.orderNumber} · ${inr(i.totalPaise)}${i.testMode ? ' (test)' : ''}`,
+		html,
+		text,
+		tag: 'merchant_new_order'
+	};
+}
+
+export type CustomerResetInput = {
+	storeName: string;
+	storeUrl: string;
+	replyTo: string | null;
+	to: string;
+	name: string;
+	resetUrl: string;
+};
+
+export function customerPasswordResetEmail(i: CustomerResetInput): Email {
+	const html = emailLayout({
+		homeUrl: i.storeUrl,
+		storeName: i.storeName,
+		preheader: `Choose a new password for your ${i.storeName} account. The link works for one hour.`,
+		heading: 'Reset your password',
+		footerReason: `You are receiving this because someone asked to reset the password for this email at ${i.storeName}. If it was not you, ignore this email: your password stays the same.`,
+		body: [
+			paragraph(`Hi ${e(firstNameOf(i.name))},`),
+			paragraph(
+				`Use the button below to choose a new password for your ${e(i.storeName)} account.`
+			),
+			button(i.resetUrl, 'Choose a new password'),
+			note('This link works once and expires in <strong>1 hour</strong>.'),
+			divider(),
+			linkFallback(i.resetUrl)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${firstNameOf(i.name)},`,
+		'',
+		`Choose a new password for your ${i.storeName} account:`,
+		i.resetUrl,
+		'',
+		'This link works once and expires in 1 hour. If you did not ask for this, ignore this email.'
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `Reset your ${i.storeName} password`,
+		html,
+		text,
+		tag: 'customer_password_reset',
+		fromName: `${i.storeName} via SymphoKart`,
+		replyTo: i.replyTo ?? undefined
+	};
+}

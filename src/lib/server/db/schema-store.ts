@@ -57,6 +57,12 @@ export const storeProfiles = pgTable('store_profiles', {
 	/** 10-digit Indian mobile number. */
 	phone: text('phone'),
 	supportEmail: text('support_email'),
+	/** Flat delivery charge per order, in paise (0 = free delivery). */
+	shippingFeePaise: integer('shipping_fee_paise').notNull().default(0),
+	/** Orders at or above this subtotal ship free. Null = no threshold. */
+	freeShippingOverPaise: integer('free_shipping_over_paise'),
+	/** Storefront theme id from src/lib/storefront/themes.ts. */
+	theme: text('theme').notNull().default('lotus'),
 	/** Set when the setup wizard's last step is saved. */
 	completedAt: timestamp('completed_at', { withTimezone: true }),
 	createdAt: createdAt(),
@@ -155,6 +161,8 @@ export const productVariants = pgTable(
 			foreignColumns: [products.storeId, products.id]
 		}).onDelete('cascade'),
 		uniqueIndex('product_variants_store_sku_key').on(t.storeId, sql`lower(${t.sku})`),
+		// Target for composite foreign keys (cart items).
+		unique('product_variants_store_id_key').on(t.storeId, t.id),
 		index('product_variants_store_product_idx').on(t.storeId, t.productId)
 	]
 );
@@ -208,6 +216,8 @@ export const storePaymentGateways = pgTable(
 		/** Public key id (rzp_test_… / rzp_live_…), safe to show and to use in checkout. */
 		keyId: text('key_id').notNull(),
 		keySecretEnc: text('key_secret_enc').notNull(),
+		/** Webhook signing secret the merchant chose in Razorpay, encrypted like the key secret. */
+		webhookSecretEnc: text('webhook_secret_enc'),
 		verifiedAt: timestamp('verified_at', { withTimezone: true }),
 		connectedByMerchantUserId: uuid('connected_by_merchant_user_id'),
 		createdAt: createdAt(),
@@ -223,8 +233,257 @@ export const storePaymentGateways = pgTable(
 	]
 );
 
+// ---------------------------------------------------------------------------
+// Customer accounts (Phase 2). Separate from merchant and platform accounts
+// (core rule 3): one account per email per store.
+// ---------------------------------------------------------------------------
+
+export const customerUsers = pgTable(
+	'customer_users',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		email: text('email').notNull(),
+		name: text('name').notNull(),
+		phone: text('phone'),
+		passwordHash: text('password_hash').notNull(),
+		createdAt: createdAt(),
+		lastLoginAt: timestamp('last_login_at', { withTimezone: true })
+	},
+	(t) => [
+		uniqueIndex('customer_users_store_email_key').on(t.storeId, sql`lower(${t.email})`),
+		unique('customer_users_store_id_key').on(t.storeId, t.id)
+	]
+);
+
+export const customerSessions = pgTable(
+	'customer_sessions',
+	{
+		/** SHA-256 of the session token. */
+		id: text('id').primaryKey(),
+		storeId: uuid('store_id').notNull(),
+		customerUserId: uuid('customer_user_id').notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'customer_sessions_user_fk',
+			columns: [t.storeId, t.customerUserId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}).onDelete('cascade'),
+		index('customer_sessions_store_user_idx').on(t.storeId, t.customerUserId)
+	]
+);
+
+export const customerPasswordResets = pgTable(
+	'customer_password_resets',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		customerUserId: uuid('customer_user_id').notNull(),
+		/** SHA-256 of the token; the token itself is only in the email. */
+		tokenHash: text('token_hash').notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		usedAt: timestamp('used_at', { withTimezone: true }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'customer_password_resets_user_fk',
+			columns: [t.storeId, t.customerUserId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}).onDelete('cascade'),
+		unique('customer_password_resets_token_hash_key').on(t.tokenHash)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Cart: one per browser, found by the hash of the sk_cart cookie token
+// ---------------------------------------------------------------------------
+
+export const carts = pgTable(
+	'carts',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		tokenHash: text('token_hash').notNull(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('carts_store_id_key').on(t.storeId, t.id),
+		unique('carts_token_hash_key').on(t.tokenHash)
+	]
+);
+
+export const cartItems = pgTable(
+	'cart_items',
+	{
+		storeId: uuid('store_id').notNull(),
+		cartId: uuid('cart_id').notNull(),
+		variantId: uuid('variant_id').notNull(),
+		quantity: integer('quantity').notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ name: 'cart_items_pkey', columns: [t.cartId, t.variantId] }),
+		foreignKey({
+			name: 'cart_items_cart_fk',
+			columns: [t.storeId, t.cartId],
+			foreignColumns: [carts.storeId, carts.id]
+		}).onDelete('cascade'),
+		// A variant deleted by the merchant simply drops out of carts.
+		foreignKey({
+			name: 'cart_items_variant_fk',
+			columns: [t.storeId, t.variantId],
+			foreignColumns: [productVariants.storeId, productVariants.id]
+		}).onDelete('cascade'),
+		index('cart_items_store_cart_idx').on(t.storeId, t.cartId)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Orders and GST invoices
+// ---------------------------------------------------------------------------
+
+/** Phase 2 tracks payment; the fulfilment workflow arrives in Phase 3. */
+export const orderStatus = pgEnum('order_status', ['pending', 'paid', 'cancelled']);
+
+export type OrderAddress = {
+	name: string;
+	phone: string;
+	line1: string;
+	line2: string;
+	city: string;
+	stateCode: string;
+	pincode: string;
+};
+
+/** The seller as printed on the invoice, copied when the order is placed. */
+export type OrderSeller = {
+	legalName: string;
+	storeName: string;
+	gstin: string | null;
+	address: string;
+	stateCode: string;
+	phone: string | null;
+	email: string | null;
+};
+
+export const orders = pgTable(
+	'orders',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** Per-store running number shown to people: #1001, #1002… */
+		number: integer('number').notNull(),
+		status: orderStatus('status').notNull().default('pending'),
+		customerUserId: uuid('customer_user_id'),
+		email: text('email').notNull(),
+		shippingAddress: jsonb('shipping_address').$type<OrderAddress>().notNull(),
+		/** Buyer's GSTIN for a business purchase, printed on the invoice. */
+		customerGstin: text('customer_gstin'),
+		seller: jsonb('seller').$type<OrderSeller>().notNull(),
+		/** GST state code of the delivery address: decides CGST+SGST or IGST. */
+		placeOfSupply: text('place_of_supply').notNull(),
+		gstRegistered: boolean('gst_registered').notNull(),
+		pricesIncludeGst: boolean('prices_include_gst').notNull(),
+		subtotalPaise: integer('subtotal_paise').notNull(),
+		shippingPaise: integer('shipping_paise').notNull(),
+		taxablePaise: integer('taxable_paise').notNull(),
+		cgstPaise: integer('cgst_paise').notNull(),
+		sgstPaise: integer('sgst_paise').notNull(),
+		igstPaise: integer('igst_paise').notNull(),
+		totalPaise: integer('total_paise').notNull(),
+		/** SHA-256 of the token in the order link a guest gets by email. */
+		accessTokenHash: text('access_token_hash').notNull(),
+		gatewayMode: gatewayMode('gateway_mode').notNull(),
+		razorpayOrderId: text('razorpay_order_id'),
+		razorpayPaymentId: text('razorpay_payment_id'),
+		paidAt: timestamp('paid_at', { withTimezone: true }),
+		/** e.g. INV/26-27/00001: one series per store per financial year. */
+		invoiceNumber: text('invoice_number'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('orders_store_id_key').on(t.storeId, t.id),
+		unique('orders_store_number_key').on(t.storeId, t.number),
+		unique('orders_store_invoice_key').on(t.storeId, t.invoiceNumber),
+		unique('orders_razorpay_order_key').on(t.razorpayOrderId),
+		foreignKey({
+			name: 'orders_customer_fk',
+			columns: [t.storeId, t.customerUserId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}),
+		index('orders_store_created_idx').on(t.storeId, t.createdAt),
+		index('orders_store_customer_idx').on(t.storeId, t.customerUserId)
+	]
+);
+
+/** Each line is a snapshot: later catalog edits never change a placed order. */
+export const orderItems = pgTable(
+	'order_items',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: uuid('store_id').notNull(),
+		orderId: uuid('order_id').notNull(),
+		/** Kept for stock and links; not foreign keys, so deleting a product keeps the order. */
+		productId: uuid('product_id'),
+		variantId: uuid('variant_id'),
+		name: text('name').notNull(),
+		variantLabel: text('variant_label').notNull().default(''),
+		sku: text('sku').notNull(),
+		hsnSac: text('hsn_sac').notNull(),
+		gstRateBp: integer('gst_rate_bp').notNull(),
+		unitPricePaise: integer('unit_price_paise').notNull(),
+		quantity: integer('quantity').notNull(),
+		/** What the customer pays for this line. */
+		totalPaise: integer('total_paise').notNull(),
+		taxablePaise: integer('taxable_paise').notNull(),
+		taxPaise: integer('tax_paise').notNull(),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [
+		foreignKey({
+			name: 'order_items_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		index('order_items_store_order_idx').on(t.storeId, t.orderId)
+	]
+);
+
+/** Per-store counters: order numbers and invoice series. */
+export const storeCounters = pgTable(
+	'store_counters',
+	{
+		storeId: storeId(),
+		name: text('name').notNull(),
+		value: integer('value').notNull()
+	},
+	(t) => [primaryKey({ name: 'store_counters_pkey', columns: [t.storeId, t.name] })]
+);
+
+/** Webhook deliveries already handled, so a retried delivery does nothing twice. */
+export const paymentEvents = pgTable(
+	'payment_events',
+	{
+		storeId: storeId(),
+		provider: text('provider').notNull(),
+		eventId: text('event_id').notNull(),
+		type: text('type').notNull(),
+		receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ name: 'payment_events_pkey', columns: [t.storeId, t.provider, t.eventId] })]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type ProductVariant = typeof productVariants.$inferSelect;
 export type ProductImage = typeof productImages.$inferSelect;
+export type CustomerUser = typeof customerUsers.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;

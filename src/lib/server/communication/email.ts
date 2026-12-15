@@ -27,6 +27,10 @@ export type Email = {
 	tag?: string;
 	/** Stops a retried request from sending the same email twice. */
 	idempotencyKey?: string;
+	/** Display name instead of MAIL_FROM's, e.g. "Acme via SymphoKart". The address stays the verified one. */
+	fromName?: string;
+	/** Where replies go instead of MAIL_REPLY_TO, e.g. the store's support email. */
+	replyTo?: string;
 };
 
 /** How an email left the app: really sent, or saved to the local dev mailbox. */
@@ -35,8 +39,16 @@ export type Delivery = 'sent' | 'saved';
 const RESEND_URL = 'https://api.resend.com/emails';
 
 // A real-looking sender with a reply address does better than "no-reply@".
-function from() {
-	return env.MAIL_FROM || 'SymphoKart <team@symphokart.com>';
+function from(name?: string) {
+	const sender = env.MAIL_FROM || 'SymphoKart <team@symphokart.com>';
+	if (!name) return sender;
+	const address = sender.match(/<([^>]+)>/)?.[1] ?? sender;
+	// Display names cannot carry quotes, angle brackets or line breaks.
+	const clean = name
+		.replace(/["<>\r\n\\]/g, '')
+		.trim()
+		.slice(0, 80);
+	return clean ? `"${clean}" <${address}>` : sender;
 }
 
 export async function sendEmail(email: Email): Promise<Delivery> {
@@ -61,12 +73,12 @@ async function sendWithResend(email: Email, apiKey: string) {
 		headers,
 		signal: AbortSignal.timeout(10_000),
 		body: JSON.stringify({
-			from: from(),
+			from: from(email.fromName),
 			to: [email.to],
 			subject: email.subject,
 			html: email.html,
 			text: email.text,
-			reply_to: env.MAIL_REPLY_TO || undefined,
+			reply_to: email.replyTo || env.MAIL_REPLY_TO || undefined,
 			// A unique id per email stops Gmail folding a re-sent invite into the
 			// old thread, where the expired link would show first.
 			headers: { 'X-Entity-Ref-ID': crypto.randomUUID() },

@@ -1,0 +1,84 @@
+import { fail } from '@sveltejs/kit';
+import { requireMerchant } from '$lib/server/identity/guards';
+import { getProfile } from '$lib/server/tenant/profile';
+import {
+	publishChecklist,
+	publishStore,
+	saveStorefrontSettings,
+	unpublishStore
+} from '$lib/server/tenant/publish';
+import { storeDisplayHost } from '$lib/server/tenant/urls';
+import { isThemeId } from '$lib/storefront/themes';
+import { paiseToInput, parseRupees } from '$lib/money';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const { store, user } = requireMerchant(locals);
+	const [checklist, profile] = await Promise.all([
+		publishChecklist(store.id),
+		getProfile(store.id)
+	]);
+	return {
+		checklist,
+		host: storeDisplayHost(store.slug),
+		canPublish: user.role === 'owner',
+		hasProfile: !!profile,
+		settings: {
+			theme: profile?.theme ?? 'lotus',
+			shippingFee: paiseToInput(profile?.shippingFeePaise ?? 0),
+			freeOver: paiseToInput(profile?.freeShippingOverPaise)
+		}
+	};
+};
+
+export const actions: Actions = {
+	publish: async ({ locals }) => {
+		const { store, user } = requireMerchant(locals);
+		if (user.role !== 'owner')
+			return fail(403, { message: 'Only the store owner can publish the store.' });
+		const checklist = await publishChecklist(store.id);
+		if (!checklist.ready)
+			return fail(400, { message: 'Finish the steps above before you publish.' });
+		if (!(await publishStore(store.id, user.id)))
+			return fail(400, {
+				message: 'This store cannot be published right now. Contact SymphoKart support.'
+			});
+		return { published: true };
+	},
+
+	unpublish: async ({ locals }) => {
+		const { store, user } = requireMerchant(locals);
+		if (user.role !== 'owner')
+			return fail(403, { message: 'Only the store owner can unpublish the store.' });
+		await unpublishStore(store.id, user.id);
+		return { unpublished: true };
+	},
+
+	settings: async ({ locals, request }) => {
+		const { store, user } = requireMerchant(locals);
+		const form = await request.formData();
+		const theme = String(form.get('theme') ?? '');
+		const feeRaw = String(form.get('shippingFee') ?? '').trim();
+		const overRaw = String(form.get('freeOver') ?? '').trim();
+		const errors: { shippingFee?: string; freeOver?: string; theme?: string } = {};
+
+		const themeId = isThemeId(theme) ? theme : null;
+		if (!themeId) errors.theme = 'Choose a theme.';
+		const fee = feeRaw === '' ? 0 : parseRupees(feeRaw);
+		if (fee == null || fee > 1_000_000)
+			errors.shippingFee = 'Enter an amount in rupees, such as 49 or 0.';
+		const over = overRaw === '' ? null : parseRupees(overRaw);
+		if (overRaw !== '' && over == null)
+			errors.freeOver = 'Enter an amount in rupees, or leave it empty.';
+		if (!themeId || fee == null || Object.keys(errors).length)
+			return fail(400, { errors, values: { theme, shippingFee: feeRaw, freeOver: overRaw } });
+
+		const saved = await saveStorefrontSettings(store.id, user.id, {
+			theme: themeId,
+			shippingFeePaise: fee,
+			freeShippingOverPaise: fee === 0 ? null : over
+		});
+		if (!saved) return fail(400, { message: 'Add your business details first.' });
+		return { saved: true };
+	}
+};
