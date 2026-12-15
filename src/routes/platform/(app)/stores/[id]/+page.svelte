@@ -169,10 +169,27 @@
 								<dt class="text-ink-mute">UPI transaction</dt>
 								<dd class="font-mono text-[11.5px] text-ink">{sub.upiTransactionId}</dd>
 							</div>
-							<div class="flex justify-between gap-4 sm:col-span-2">
+							<div class="flex justify-between gap-4">
 								<dt class="text-ink-mute">Runs</dt>
 								<dd class="text-ink tabular-nums">
 									{formatDate(sub.startsAt)} → {formatDate(sub.endsAt)}
+								</dd>
+							</div>
+							<div class="flex justify-between gap-4">
+								<dt class="text-ink-mute">Invoice</dt>
+								<dd>
+									{#if data.invoice}
+										<a
+											href="/billing/subscriptions/invoice/{data.invoice.id}"
+											class="link-underline font-mono text-[11.5px] font-semibold text-brand-strong"
+										>
+											{data.invoice.number}
+										</a>
+									{:else}
+										<a href="/billing/subscriptions" class="text-xs text-danger-strong underline">
+											Not issued: create it
+										</a>
+									{/if}
 								</dd>
 							</div>
 						{:else}

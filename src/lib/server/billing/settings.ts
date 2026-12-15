@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { billingSettings, type BillingSettings } from '$lib/server/db/schema';
 import { audit } from '$lib/server/platform-ops/audit';
-import { gstinProblem, SAC, stateName } from '$lib/gst';
+import { gstinProblem, isPincode, isStateCode, normaliseGstin, stateName } from '$lib/tenant/gst';
 
 const FIELDS = [
 	'legalName',
@@ -48,28 +48,31 @@ export function missingForInvoices(s: SettingsValues): string[] {
 }
 
 const UPI_ID = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
-const PINCODE = /^[1-9]\d{5}$/;
 
 export function parseSettingsForm(form: FormData) {
 	const values = Object.fromEntries(
 		FIELDS.map((f) => [f, String(form.get(f) ?? '').trim()])
 	) as SettingsValues;
-	values.gstin = values.gstin.toUpperCase().replace(/\s/g, '');
+	values.gstin = normaliseGstin(values.gstin);
 	values.address = values.address.replace(/\r\n/g, '\n');
 
 	const errors: SettingsErrors = {};
 	if (values.legalName.length < 2) errors.legalName = 'Enter SymphoKart’s registered legal name.';
 	if (values.legalName.length > 120) errors.legalName = 'Keep it under 120 characters.';
-	if (values.stateCode && !stateName(values.stateCode)) errors.stateCode = 'Choose a state.';
+	if (values.stateCode && !isStateCode(values.stateCode)) errors.stateCode = 'Choose a state.';
 	if (values.gstin) {
-		const problem = gstinProblem(values.gstin, values.stateCode || undefined);
+		const problem =
+			gstinProblem(values.gstin) ??
+			(values.stateCode && values.gstin.slice(0, 2) !== values.stateCode
+				? `This GSTIN is registered in ${stateName(values.gstin.slice(0, 2))}, not the state chosen below.`
+				: null);
 		if (problem) errors.gstin = problem;
 	}
 	if (values.address.length > 300) errors.address = 'Keep the address under 300 characters.';
 	if (values.city.length > 60) errors.city = 'Keep the city under 60 characters.';
-	if (values.pincode && !PINCODE.test(values.pincode))
+	if (values.pincode && !isPincode(values.pincode))
 		errors.pincode = 'A PIN code is 6 digits, not starting with 0.';
-	if (values.sacCode && !SAC.test(values.sacCode))
+	if (values.sacCode && !/^99\d{4}$/.test(values.sacCode))
 		errors.sacCode = 'A SAC code is 6 digits starting with 99, like 998315.';
 	if (values.upiId && !UPI_ID.test(values.upiId))
 		errors.upiId = 'A UPI ID looks like name@bank, e.g. symphokart@okhdfcbank.';

@@ -85,8 +85,8 @@ export const platformNav: NavGroup[] = [
 				name: 'Subscriptions',
 				href: '/billing/subscriptions',
 				icon: 'autorenew',
-				hint: 'Track each store’s plan',
-				phase: 4
+				hint: 'Each store’s plan and invoice',
+				phase: 0
 			},
 			{
 				name: 'Plans',
@@ -94,13 +94,6 @@ export const platformNav: NavGroup[] = [
 				icon: 'sell',
 				hint: 'Set plan lengths and prices',
 				phase: 0
-			},
-			{
-				name: 'Invoices',
-				href: '/billing/invoices',
-				icon: 'receipt_long',
-				hint: 'Bill merchants every month',
-				phase: 4
 			},
 			{
 				name: 'Billing settings',

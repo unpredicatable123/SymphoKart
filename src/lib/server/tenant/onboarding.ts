@@ -12,11 +12,17 @@
  */
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, isUniqueViolation } from '$lib/server/db';
-import { merchantInvites, merchantUsers, stores, subscriptions } from '$lib/server/db/schema';
+import {
+	merchantInvites,
+	merchantUsers,
+	stores,
+	subscriptionInvoices,
+	subscriptions
+} from '$lib/server/db/schema';
 import { audit, auditInsert } from '$lib/server/platform-ops/audit';
 import { DAY_MS, generateToken, hashToken, INVITE_TTL_MS } from '$lib/server/identity/tokens';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
-import { merchantInviteEmail } from '$lib/server/communication/templates';
+import { merchantInviteEmail, type InvoiceSummary } from '$lib/server/communication/templates';
 import { rootUrl, storeUrl } from '$lib/server/tenant/urls';
 import {
 	emailPaymentRequest,
@@ -24,6 +30,13 @@ import {
 	newPaymentReference
 } from '$lib/server/billing/subscriptions';
 import { addMonths, priceBreakdown, type Plan } from '$lib/plans';
+import {
+	emailInvoice,
+	invoiceSummary,
+	markInvoiceEmailed,
+	tryIssueInvoice
+} from '$lib/server/billing/invoices';
+import type { SubscriptionInvoice } from '$lib/server/db/schema';
 
 export type OnboardInput = {
 	storeName: string;
@@ -143,7 +156,8 @@ export async function resendPaymentRequest(storeId: string, actorId: string, cur
 
 /**
  * The team saw the payment arrive. Starts the subscription today, moves the
- * store to "setup" and emails the owner's invite link.
+ * store to "setup", issues the GST invoice and emails the owner one message
+ * with their invite link and the invoice.
  */
 export async function confirmPayment(
 	storeId: string,
@@ -204,10 +218,23 @@ export async function confirmPayment(
 		})
 	]);
 
-	const invite = await sendOwnerInvite(storeId, actorId, current, 'store.invite_sent');
+	// Never throws: if it fails, Billing → Subscriptions offers to create it.
+	const invoice = await tryIssueInvoice(sub.id);
+	const invite = await sendOwnerInvite(storeId, actorId, current, 'store.invite_sent', invoice);
+	let invoiceDelivery: Delivery | 'failed' | null = null;
+	if (invoice) {
+		if (invite.ok) {
+			invoiceDelivery = invite.delivery;
+			if (invite.delivery !== 'failed') await markInvoiceEmailed(invoice.id);
+		} else {
+			// No invite to carry it (the owner already joined): send it on its own.
+			invoiceDelivery = await emailInvoice(invoice, current);
+		}
+	}
 	return {
 		ok: true as const,
 		endsAt,
+		invoice: invoice ? { number: invoice.number, delivery: invoiceDelivery } : null,
 		inviteDelivery: invite.ok ? invite.delivery : ('failed' as const)
 	};
 }
@@ -225,7 +252,8 @@ async function sendOwnerInvite(
 	storeId: string,
 	actorId: string,
 	current: URL,
-	action: 'store.invite_sent' | 'store.invite_resent'
+	action: 'store.invite_sent' | 'store.invite_resent',
+	invoice?: SubscriptionInvoice | null
 ) {
 	const row = await ownerOf(storeId);
 	if (!row || row.ownerStatus !== 'invited') {
@@ -261,7 +289,13 @@ async function sendOwnerInvite(
 		auditInsert({ storeId, actorType: 'platform', actorId, action })
 	]);
 
-	const delivery = await emailInvite({ ...row, storeId, token, current });
+	const delivery = await emailInvite({
+		...row,
+		storeId,
+		token,
+		current,
+		invoice: invoice ? invoiceSummary(invoice, current) : undefined
+	});
 	return { ok: true as const, delivery };
 }
 
@@ -277,7 +311,9 @@ export async function deletePendingStore(storeId: string, actorId: string) {
 			and(
 				eq(stores.id, storeId),
 				inArray(stores.status, ['setup', 'awaiting_payment']),
-				sql`not exists (select 1 from ${merchantUsers} where ${merchantUsers.storeId} = ${stores.id} and ${merchantUsers.status} <> 'invited')`
+				sql`not exists (select 1 from ${merchantUsers} where ${merchantUsers.storeId} = ${stores.id} and ${merchantUsers.status} <> 'invited')`,
+				// An issued invoice must be kept (GST records), so its store stays.
+				sql`not exists (select 1 from ${subscriptionInvoices} where ${subscriptionInvoices.storeId} = ${stores.id})`
 			)
 		)
 		.returning({ slug: stores.slug, name: stores.name });
@@ -285,7 +321,8 @@ export async function deletePendingStore(storeId: string, actorId: string) {
 	if (!deleted) {
 		return {
 			ok: false as const,
-			reason: 'Only a store whose owner has not accepted the invite can be deleted.'
+			reason:
+				'Only a store whose owner has not accepted the invite, and that has no invoice, can be deleted.'
 		};
 	}
 	// The store row is gone, so the entry keeps its name and address in metadata.
@@ -306,6 +343,7 @@ async function emailInvite(args: {
 	ownerEmail: string;
 	token: string;
 	current: URL;
+	invoice?: InvoiceSummary;
 }): Promise<Delivery | 'failed'> {
 	try {
 		return await sendEmail(
@@ -316,7 +354,8 @@ async function emailInvite(args: {
 				storeName: args.storeName,
 				storeUrl: storeUrl(args.current, args.slug),
 				inviteUrl: storeUrl(args.current, args.slug, `/admin/invite/${args.token}`),
-				expiresInDays: Math.round(INVITE_TTL_MS / DAY_MS)
+				expiresInDays: Math.round(INVITE_TTL_MS / DAY_MS),
+				invoice: args.invoice
 			})
 		);
 	} catch (err) {

@@ -8,6 +8,7 @@ import {
 	resendPayment
 } from '$lib/server/tenant/pending-store-actions';
 import { paymentPageUrl } from '$lib/server/billing/subscriptions';
+import { invoiceForSubscription } from '$lib/server/billing/invoices';
 import { durationLabel } from '$lib/plans';
 import { listActivity } from '$lib/server/platform-ops/activity';
 import { storeDisplayHost, storeUrl } from '$lib/server/tenant/urls';
@@ -22,6 +23,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		listActivity({ storeId: params.id, limit: 10 })
 	]);
 	if (!detail) error(404, 'Store not found');
+	const invoice = detail.subscription ? await invoiceForSubscription(detail.subscription.id) : null;
 
 	return {
 		...detail,
@@ -34,6 +36,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		paymentPageUrl: detail.subscription
 			? paymentPageUrl(url, detail.subscription.paymentReference)
 			: null,
+		invoice: invoice ? { id: invoice.id, number: invoice.number } : null,
 		activity: activity.entries
 	};
 };

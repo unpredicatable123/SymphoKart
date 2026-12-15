@@ -71,6 +71,13 @@
       "when": 1797334128816,
       "tag": "0009_billing_plans_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797342562923,
+      "tag": "0010_subscription_invoices",
+      "breakpoints": true
     }
   ]
 }

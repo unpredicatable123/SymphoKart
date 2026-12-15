@@ -23,6 +23,7 @@ import {
 	pgEnum,
 	smallint,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	unique,
@@ -372,6 +373,89 @@ export const subscriptions = pgTable(
 		unique('subscriptions_upi_transaction_id_key').on(t.upiTransactionId),
 		index('subscriptions_store_idx').on(t.storeId, t.createdAt)
 	]
+);
+
+/** SymphoKart's details as printed on an invoice, copied when it is issued. */
+export type InvoiceSeller = {
+	legalName: string;
+	gstin: string;
+	address: string;
+	stateCode: string;
+};
+
+/** The merchant's details as printed on an invoice, copied when it is issued. */
+export type InvoiceBuyer = {
+	storeName: string;
+	/** Business name from the merchant's setup, else the owner's name. */
+	name: string;
+	contactName: string;
+	email: string;
+	phone: string | null;
+	gstin: string | null;
+	address: string | null;
+	stateCode: string | null;
+};
+
+/**
+ * SymphoKart's GST invoices to merchants, one per paid subscription. Issued
+ * when the team confirms the payment and never edited afterwards: seller and
+ * buyer details are copies from that moment. Numbered SK/26-27/00001, one
+ * series per financial year (GST rule 46).
+ */
+export const subscriptionInvoices = pgTable(
+	'subscription_invoices',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		number: text('number').notNull(),
+		financialYear: text('financial_year').notNull(),
+		storeId: uuid('store_id')
+			.notNull()
+			.references(() => stores.id, { onDelete: 'restrict' }),
+		subscriptionId: uuid('subscription_id')
+			.notNull()
+			.references(() => subscriptions.id, { onDelete: 'restrict' }),
+		issuedAt: timestamp('issued_at', { withTimezone: true }).notNull(),
+		seller: jsonb('seller').$type<InvoiceSeller>().notNull(),
+		buyer: jsonb('buyer').$type<InvoiceBuyer>().notNull(),
+		/** GST state code of the place of supply: the merchant's state, else SymphoKart's. */
+		placeOfSupply: text('place_of_supply').notNull(),
+		sacCode: text('sac_code').notNull(),
+		description: text('description').notNull(),
+		periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+		periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+		/** 1800 = 18%. */
+		gstRateBp: integer('gst_rate_bp').notNull(),
+		taxablePaise: integer('taxable_paise').notNull(),
+		cgstPaise: integer('cgst_paise').notNull(),
+		sgstPaise: integer('sgst_paise').notNull(),
+		igstPaise: integer('igst_paise').notNull(),
+		totalPaise: integer('total_paise').notNull(),
+		paymentReference: text('payment_reference').notNull(),
+		upiTransactionId: text('upi_transaction_id'),
+		/** Random key in the merchant's link to view the invoice without signing in. */
+		viewKey: text('view_key').notNull(),
+		emailedAt: timestamp('emailed_at', { withTimezone: true }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		unique('subscription_invoices_number_key').on(t.number),
+		unique('subscription_invoices_subscription_key').on(t.subscriptionId),
+		index('subscription_invoices_store_idx').on(t.storeId, t.issuedAt),
+		index('subscription_invoices_issued_idx').on(t.issuedAt)
+	]
+);
+
+export type SubscriptionInvoice = typeof subscriptionInvoices.$inferSelect;
+
+/** Last number used per series, e.g. ("invoice", "2026-27") → 12. */
+export const billingCounters = pgTable(
+	'billing_counters',
+	{
+		name: text('name').notNull(),
+		financialYear: text('financial_year').notNull(),
+		value: integer('value').notNull()
+	},
+	(t) => [primaryKey({ name: 'billing_counters_pkey', columns: [t.name, t.financialYear] })]
 );
 
 // ---------------------------------------------------------------------------

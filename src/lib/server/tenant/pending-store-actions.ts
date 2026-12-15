@@ -77,21 +77,27 @@ export async function markPaid(event: RequestEvent, storeId: string) {
 	if (!result.ok) return fail(400, msg('warning', result.reason));
 
 	const until = `The subscription runs until ${formatDate(result.endsAt)}.`;
+	const inv = result.invoice;
+	if (!inv)
+		return msg(
+			'warning',
+			`Payment confirmed. ${until} The invoice could not be created: create it from Billing → Subscriptions. The setup invite was ${result.inviteDelivery === 'failed' ? 'not sent: use “Resend link”' : 'sent'}.`
+		);
 	switch (result.inviteDelivery) {
 		case 'sent':
 			return msg(
 				'success',
-				`Payment confirmed. ${until} The setup invite is on its way to the owner.`
+				`Payment confirmed. ${until} The setup invite and invoice ${inv.number} are on their way to the owner in one email.`
 			);
 		case 'saved':
 			return msg(
 				'info',
-				`Payment confirmed. ${until} The invite was saved to the dev mailbox (.mail/), because RESEND_API_KEY is not set.`
+				`Payment confirmed. ${until} The invite with invoice ${inv.number} was saved to the dev mailbox (.mail/), because RESEND_API_KEY is not set.`
 			);
 		default:
 			return msg(
 				'danger',
-				`Payment confirmed. ${until} But the invite email could not be sent: use “Resend link”.`
+				`Payment confirmed. ${until} Invoice ${inv.number} was issued, but the email with the invite could not be sent: use “Resend link”, and send the invoice from Billing → Subscriptions.`
 			);
 	}
 }
