@@ -109,6 +109,82 @@ export function merchantInviteEmail(i: MerchantInviteInput): Email {
 }
 
 // ---------------------------------------------------------------------------
+// Staff invite (Phase 4): sent when a store owner adds someone to their team
+// ---------------------------------------------------------------------------
+
+export type StaffInviteInput = Brand & {
+	to: string;
+	name: string;
+	invitedBy: string;
+	storeName: string;
+	/** e.g. https://acme.symphokart.com */
+	storeUrl: string;
+	inviteUrl: string;
+	roleLabel: string;
+	roleSummary: string;
+	expiresInDays: number;
+};
+
+export function staffInviteEmail(i: StaffInviteInput): Email {
+	const firstName = firstNameOf(i.name);
+	const storeHost = i.storeUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+	const days = `${i.expiresInDays} day${i.expiresInDays === 1 ? '' : 's'}`;
+
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.invitedBy} added you to the ${i.storeName} team. Choose a password to sign in.`,
+		heading: `Join the ${i.storeName} team`,
+		footerReason: `You are receiving this because ${i.invitedBy} added you to their store on SymphoKart. If this was not expected, you can ignore this email: nothing happens until the link is used.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.invitedBy)} added you to the team for <strong style="color:${C.ink}">${e(i.storeName)}</strong>. Choose a password to open the store admin.`
+			),
+			details([
+				{ label: 'Store', value: i.storeName },
+				{ label: 'Admin', value: `${storeHost}/admin`, mono: true },
+				{ label: 'Sign in as', value: i.to },
+				{ label: 'Role', value: `${i.roleLabel}: ${i.roleSummary}` }
+			]),
+			button(i.inviteUrl, 'Choose a password'),
+			note(
+				`This link works once and expires in <strong>${e(days)}</strong>. If it expires, ask ${e(i.invitedBy)} to send a new one.`
+			),
+			divider(),
+			linkFallback(i.inviteUrl)
+		].join('\n')
+	});
+
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.invitedBy} added you to the team for ${i.storeName}.`,
+		'',
+		`Store:      ${i.storeName}`,
+		`Admin:      ${storeHost}/admin`,
+		`Sign in as: ${i.to}`,
+		`Role:       ${i.roleLabel}: ${i.roleSummary}`,
+		'',
+		'Choose a password to open the store admin:',
+		i.inviteUrl,
+		'',
+		`This link works once and expires in ${days}.`,
+		'',
+		'If this was not expected, you can ignore this email.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+
+	return {
+		to: i.to,
+		subject: `You've been added to the ${i.storeName} team`,
+		html,
+		text,
+		tag: 'staff_invite'
+	};
+}
+
+// ---------------------------------------------------------------------------
 // Storefront (Phase 2): sent to a store's customers, in the store's name
 // ---------------------------------------------------------------------------
 

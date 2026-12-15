@@ -7,6 +7,7 @@ import { validatePlatformSession } from '$lib/server/identity/platform';
 import { validateMerchantSession } from '$lib/server/identity/merchant';
 import { validateCustomerSession } from '$lib/server/identity/customer';
 import { isPreviewing } from '$lib/server/storefront/preview';
+import { areaForRoute, canAccess } from '$lib/identity/merchant-access';
 import {
 	clearSessionCookie,
 	readSessionCookie,
@@ -63,6 +64,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 			await loadMerchantUser(event, event.locals.store.id);
 			if (routeId?.startsWith(MERCHANT_APP) && !event.locals.merchantUser) {
 				redirect(303, loginRedirect('/admin/login', event.url));
+			}
+			// Staff roles: checked here so it covers page data and form actions alike.
+			// (Read back through the type: TypeScript thinks the assignment above still holds.)
+			const merchant = event.locals.merchantUser as App.Locals['merchantUser'];
+			if (routeId?.startsWith(MERCHANT_APP) && merchant) {
+				const area = areaForRoute(routeId);
+				if (!canAccess(merchant.access, area)) {
+					redirect(303, `/admin?denied=${area ?? 'page'}`);
+				}
 			}
 		}
 

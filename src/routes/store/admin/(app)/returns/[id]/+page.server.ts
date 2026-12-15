@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { requireMerchant } from '$lib/server/identity/guards';
+import { can } from '$lib/identity/merchant-access';
 import { getOrder } from '$lib/server/commerce/orders';
 import {
 	approveReturn,
@@ -15,7 +16,7 @@ import { parseRupees } from '$lib/money';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const { store } = requireMerchant(locals);
+	const { store, user } = requireMerchant(locals);
 	const r = await getReturn(store.id, params.id);
 	const found = r ? await getOrder(store.id, r.orderId) : null;
 	if (!r || !found) error(404, 'Return not found.');
@@ -34,6 +35,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			gatewayMode: o.gatewayMode
 		},
 		items: found.items,
+		canRefund: can(user.access, 'refunds'),
 		suggestedPaise: suggestedRefund(found.items, r.items, {
 			shippingPaise: o.shippingPaise,
 			includeShipping: false,
@@ -73,6 +75,8 @@ export const actions: Actions = {
 	},
 	refund: async ({ locals, params, request, url }) => {
 		const { store, user } = requireMerchant(locals);
+		if (!can(user.access, 'refunds'))
+			return fail(403, { refundError: 'Your role cannot refund. Ask the owner or a manager.' });
 		const form = await request.formData();
 		const amountPaise = parseRupees(String(form.get('amount') ?? ''));
 		if (amountPaise == null) return fail(400, { refundError: 'Enter the amount to refund.' });

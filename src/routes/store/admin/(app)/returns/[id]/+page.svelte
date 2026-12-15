@@ -147,7 +147,14 @@
 				</section>
 			{/if}
 
-			{#if open && r.kind === 'return'}
+			{#if open && r.kind === 'return' && !data.canRefund}
+				<section class="card p-5 text-ui">
+					<h2 class="section-title">Refund</h2>
+					<p class="mt-1 text-xs text-ink-mute">
+						The store owner or a manager refunds the customer and completes the return.
+					</p>
+				</section>
+			{:else if open && r.kind === 'return'}
 				<section class="card p-5 text-ui">
 					<h2 class="section-title">Refund</h2>
 					<p class="mt-1 text-xs text-ink-mute">

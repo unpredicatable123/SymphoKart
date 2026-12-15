@@ -370,7 +370,14 @@
 				{/if}
 			</section>
 
-			{#if canRefund}
+			{#if canRefund && !data.canRefund}
+				<section class="card p-5 text-ui">
+					<h2 class="section-title">Refund</h2>
+					<p class="mt-1 text-xs text-ink-mute">
+						Refunds and cancellations are done by the store owner or a manager.
+					</p>
+				</section>
+			{:else if canRefund}
 				<section class="card p-5 text-ui">
 					<h2 class="section-title">Refund</h2>
 					<p class="mt-1 text-xs text-ink-mute">

@@ -636,6 +636,34 @@ export const returnRequests = pgTable(
 	]
 );
 
+// ---------------------------------------------------------------------------
+// Merchant staff (Phase 4): the role of each staff account. Owners are
+// merchant_users with role 'owner' and have no row here. Kept in this file so
+// the shared identity tables in schema.ts stay as Sympho Admin uses them.
+// ---------------------------------------------------------------------------
+
+export const staffRole = pgEnum('staff_role', ['manager', 'orders', 'catalog']);
+
+export const merchantStaff = pgTable(
+	'merchant_staff',
+	{
+		storeId: storeId(),
+		merchantUserId: uuid('merchant_user_id').notNull(),
+		role: staffRole('role').notNull(),
+		invitedByMerchantUserId: uuid('invited_by_merchant_user_id'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		primaryKey({ name: 'merchant_staff_pkey', columns: [t.storeId, t.merchantUserId] }),
+		foreignKey({
+			name: 'merchant_staff_user_fk',
+			columns: [t.storeId, t.merchantUserId],
+			foreignColumns: [merchantUsers.storeId, merchantUsers.id]
+		}).onDelete('cascade')
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -647,3 +675,4 @@ export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderEvent = typeof orderEvents.$inferSelect;
 export type Refund = typeof refunds.$inferSelect;
 export type ReturnRequest = typeof returnRequests.$inferSelect;
+export type MerchantStaff = typeof merchantStaff.$inferSelect;

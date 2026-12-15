@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { merchantNav } from '$lib/navigation';
+import { areaForRoute, can, canAccess, navFor } from './merchant-access';
+
+const R = '/store/admin/(app)';
+
+describe('areaForRoute', () => {
+	it('maps route folders to sections', () => {
+		expect(areaForRoute(R)).toBe('home');
+		expect(areaForRoute(`${R}/orders/[id]/credit-notes/[refundId]`)).toBe('orders');
+		expect(areaForRoute(`${R}/returns/[id]`)).toBe('orders');
+		expect(areaForRoute(`${R}/products/new`)).toBe('catalog');
+		expect(areaForRoute(`${R}/settings/payments`)).toBe('payments');
+		expect(areaForRoute(`${R}/settings/staff`)).toBe('staff');
+	});
+
+	it('matches whole segments only', () => {
+		expect(areaForRoute(`${R}/ordersx`)).toBeNull();
+		expect(areaForRoute(`${R}/settings`)).toBeNull();
+	});
+
+	it('ignores routes outside the merchant admin', () => {
+		expect(areaForRoute('/store/(storefront)/orders/[id]')).toBeNull();
+		expect(areaForRoute('/platform/(app)/stores')).toBeNull();
+	});
+});
+
+describe('canAccess', () => {
+	it('lets the owner open everything, including unmapped routes', () => {
+		expect(canAccess('owner', 'staff')).toBe(true);
+		expect(canAccess('owner', null)).toBe(true);
+	});
+
+	it('keeps staff to their sections', () => {
+		expect(canAccess('manager', 'orders')).toBe(true);
+		expect(canAccess('manager', 'staff')).toBe(false);
+		expect(canAccess('orders', 'orders')).toBe(true);
+		expect(canAccess('orders', 'catalog')).toBe(false);
+		expect(canAccess('orders', 'business')).toBe(false);
+		expect(canAccess('catalog', 'catalog')).toBe(true);
+		expect(canAccess('catalog', 'orders')).toBe(false);
+	});
+
+	it('closes unmapped routes to staff', () => {
+		expect(canAccess('manager', null)).toBe(false);
+	});
+
+	it('gives an account with no role Home only', () => {
+		expect(canAccess(null, 'home')).toBe(true);
+		expect(canAccess(null, 'orders')).toBe(false);
+	});
+});
+
+describe('can', () => {
+	it('limits money and account actions', () => {
+		expect(can('owner', 'refunds')).toBe(true);
+		expect(can('manager', 'refunds')).toBe(true);
+		expect(can('orders', 'refunds')).toBe(false);
+		expect(can('manager', 'payments.manage')).toBe(false);
+		expect(can('manager', 'publish')).toBe(false);
+		expect(can('manager', 'staff.manage')).toBe(false);
+		expect(can(null, 'sales')).toBe(false);
+	});
+});
+
+describe('navFor', () => {
+	const hrefs = (a: Parameters<typeof navFor>[1]) =>
+		navFor(merchantNav, a).flatMap((g) => g.items.map((i) => i.href));
+
+	it('shows the owner every section', () => {
+		expect(hrefs('owner')).toEqual(merchantNav.flatMap((g) => g.items.map((i) => i.href)));
+	});
+
+	it('shows Orders staff only their sections', () => {
+		expect(hrefs('orders')).toEqual([
+			'/admin',
+			'/admin/orders',
+			'/admin/customers',
+			'/admin/shipping',
+			'/admin/returns'
+		]);
+	});
+
+	it('every merchant nav item belongs to a section', () => {
+		for (const item of merchantNav.flatMap((g) => g.items)) {
+			expect(areaForRoute(R + item.href.replace(/^\/admin/, ''))).not.toBeNull();
+		}
+	});
+});

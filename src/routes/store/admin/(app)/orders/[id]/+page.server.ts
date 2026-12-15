@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { requireMerchant } from '$lib/server/identity/guards';
+import { can } from '$lib/identity/merchant-access';
 import { cancelPendingOrder, getOrder } from '$lib/server/commerce/orders';
 import { listOrderEvents } from '$lib/server/commerce/events';
 import {
@@ -17,7 +18,7 @@ import type { Actions, PageServerLoad } from './$types';
 const UUID = /^[0-9a-f-]{36}$/i;
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const { store } = requireMerchant(locals);
+	const { store, user } = requireMerchant(locals);
 	if (!UUID.test(params.id)) error(404, 'Order not found.');
 	// Refunds Razorpay has not confirmed yet are looked up again on every visit.
 	await syncPendingRefunds(store, params.id, url);
@@ -29,7 +30,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listOrderReturns(store.id, params.id)
 	]);
 	const { accessTokenHash: _hash, ...order } = found.order;
-	return { order, items: found.items, events, refunds, returns };
+	return {
+		order,
+		items: found.items,
+		events,
+		refunds,
+		returns,
+		canRefund: can(user.access, 'refunds')
+	};
 };
 
 function orderId(id: string) {
@@ -85,6 +93,8 @@ export const actions: Actions = {
 
 	refund: async ({ locals, params, request, url }) => {
 		const { store, user } = requireMerchant(locals);
+		if (!can(user.access, 'refunds'))
+			return fail(403, { refundError: 'Your role cannot refund or cancel paid orders.' });
 		const id = orderId(params.id);
 		const form = await request.formData();
 		const cancel = form.get('cancel') === '1';

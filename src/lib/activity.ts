@@ -49,7 +49,13 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'return.approved': { text: 'Approved a return', icon: 'thumb_up' },
 	'return.rejected': { text: 'Declined a return', icon: 'thumb_down' },
 	'return.received': { text: 'Received a return', icon: 'move_to_inbox' },
-	'return.completed': { text: 'Completed a return', icon: 'task_alt' }
+	'return.completed': { text: 'Completed a return', icon: 'task_alt' },
+	// Merchant staff (Phase 4)
+	'staff.invited': { text: 'Invited a staff member', icon: 'person_add' },
+	'staff.invite_resent': { text: 'Re-sent a staff invite', icon: 'forward_to_inbox' },
+	'staff.role_changed': { text: 'Changed a staff role', icon: 'manage_accounts' },
+	'staff.disabled': { text: 'Removed a staff member’s access', icon: 'person_off' },
+	'staff.enabled': { text: 'Restored a staff member’s access', icon: 'person_check' }
 };
 
 export function activityLabel(action: string): { text: string; icon: string } {

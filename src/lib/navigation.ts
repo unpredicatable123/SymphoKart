@@ -21,6 +21,8 @@ export type NavItem = {
 	phase: Phase;
 	/** Match only the exact path (for dashboards and "new" pages). */
 	exact?: boolean;
+	/** Built ahead of CURRENT_PHASE, so not shown as planned. */
+	ready?: boolean;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -28,7 +30,7 @@ export type NavGroup = { label: string; items: NavItem[] };
 /** The phase being built now. Sections from later phases show as planned. */
 export const CURRENT_PHASE: Phase = 3;
 
-export const isPlanned = (item: NavItem) => item.phase > CURRENT_PHASE;
+export const isPlanned = (item: NavItem) => item.phase > CURRENT_PHASE && !item.ready;
 
 // ---------------------------------------------------------------------------
 // Sympho Admin (admin.symphokart.com): the SymphoKart platform team
@@ -294,7 +296,8 @@ export const merchantNav: NavGroup[] = [
 				href: '/admin/settings/staff',
 				icon: 'manage_accounts',
 				hint: 'Invite staff and set roles',
-				phase: 4
+				phase: 4,
+				ready: true
 			}
 		]
 	}

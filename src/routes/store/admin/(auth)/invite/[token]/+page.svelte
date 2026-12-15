@@ -86,8 +86,13 @@
 					What happens next
 				</div>
 				<p class="mt-2 text-ui leading-relaxed text-ink-mute">
-					You will add your business and GST details, your products and your Razorpay account, then
-					publish your store.
+					{#if data.invite?.owner}
+						You will add your business and GST details, your products and your Razorpay account,
+						then publish your store.
+					{:else}
+						You join the {data.store.name} team. The store owner chose your role, which decides the sections
+						you can open.
+					{/if}
 				</p>
 			</div>
 		{/snippet}
@@ -96,7 +101,7 @@
 	<AuthShell
 		eyebrow={data.store.name}
 		title="This link has expired"
-		subtitle="Invite links work once and last 7 days. If you have already set your password, sign in. Otherwise ask the SymphoKart team for a new invite."
+		subtitle="Invite links work once and last 7 days. If you have already set your password, sign in. Otherwise ask the store owner, or the SymphoKart team if you own the store, for a new invite."
 		logoSubtitle="Store admin"
 	>
 		<Button href="/admin/login" size="lg" block>Go to sign in</Button>
