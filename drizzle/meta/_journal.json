@@ -61,43 +61,71 @@
     {
       "idx": 8,
       "version": "7",
-      "when": 1797332440215,
-      "tag": "0008_platform_security_subscriptions",
+      "when": 1797343063360,
+      "tag": "0008_phase5_home_and_addresses",
       "breakpoints": true
     },
     {
       "idx": 9,
       "version": "7",
-      "when": 1797334128816,
-      "tag": "0009_billing_plans_settings",
+      "when": 1797345318337,
+      "tag": "0009_phase5_reviews",
       "breakpoints": true
     },
     {
       "idx": 10,
       "version": "7",
-      "when": 1797342562923,
-      "tag": "0010_subscription_invoices",
+      "when": 1797346677701,
+      "tag": "0010_phase5_offers",
       "breakpoints": true
     },
     {
       "idx": 11,
       "version": "7",
-      "when": 1797344465648,
-      "tag": "0011_support_access",
+      "when": 1797351833735,
+      "tag": "0011_phase5_slides",
       "breakpoints": true
     },
     {
       "idx": 12,
       "version": "7",
-      "when": 1797345371759,
-      "tag": "0012_support_tickets",
+      "when": 1797351833736,
+      "tag": "0012_platform_security_subscriptions",
       "breakpoints": true
     },
     {
       "idx": 13,
       "version": "7",
+      "when": 1797351833737,
+      "tag": "0013_billing_plans_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797351833738,
+      "tag": "0014_subscription_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797351833739,
+      "tag": "0015_support_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797351833740,
+      "tag": "0016_support_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
       "when": 1797353575728,
-      "tag": "0013_one_awaiting_subscription",
+      "tag": "0017_one_awaiting_subscription",
       "breakpoints": true
     }
   ]

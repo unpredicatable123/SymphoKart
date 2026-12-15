@@ -16,6 +16,7 @@ describe('areaForRoute', () => {
 		expect(areaForRoute(`${R}/settings/support`)).toBe('support');
 		expect(areaForRoute(`${R}/settings/subscription`)).toBe('subscription');
 		expect(areaForRoute(`${R}/help/[id]`)).toBe('help');
+		expect(areaForRoute(`${R}/reviews`)).toBe('reviews');
 	});
 
 	it('matches whole segments only', () => {
@@ -51,6 +52,9 @@ describe('canAccess', () => {
 		expect(canAccess('orders', 'business')).toBe(false);
 		expect(canAccess('catalog', 'catalog')).toBe(true);
 		expect(canAccess('catalog', 'orders')).toBe(false);
+		expect(canAccess('manager', 'reviews')).toBe(true);
+		expect(canAccess('catalog', 'reviews')).toBe(true);
+		expect(canAccess('orders', 'reviews')).toBe(false);
 	});
 
 	it('lets a support viewer read the store but never keys, staff, domain or support settings', () => {

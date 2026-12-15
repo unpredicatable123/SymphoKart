@@ -8,7 +8,7 @@
  *            SymphoKart's own subscription and its invoices
  * - manager: runs the store day to day; not payment keys, staff, domain or publishing
  * - orders:  packs, ships and handles returns; no refunds
- * - catalog: products, categories and stock
+ * - catalog: products, categories, stock and reviews
  *
  * 'support' is not a staff role: it is a SymphoKart team member viewing the
  * store read-only after the owner approved support access (core rule 5).
@@ -31,7 +31,7 @@ export const ROLE_INFO: Record<MerchantAccess, { label: string; summary: string 
 		label: 'Orders',
 		summary: 'Orders, shipping, returns and customers. No refunds'
 	},
-	catalog: { label: 'Catalog', summary: 'Products, categories and inventory' },
+	catalog: { label: 'Catalog', summary: 'Products, categories, inventory and reviews' },
 	support: {
 		label: 'SymphoKart support',
 		summary: 'Read-only, while the owner allows it. Not payments, staff or domain'
@@ -46,6 +46,7 @@ export type Area =
 	| 'home'
 	| 'setup'
 	| 'catalog'
+	| 'reviews'
 	| 'orders'
 	| 'offers'
 	| 'business'
@@ -62,6 +63,7 @@ export const AREA_LABEL: Record<Area, string> = {
 	home: 'Home',
 	setup: 'Setup',
 	catalog: 'Catalog',
+	reviews: 'Reviews',
 	orders: 'Orders',
 	offers: 'Offers',
 	business: 'Business details',
@@ -80,6 +82,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'home',
 		'setup',
 		'catalog',
+		'reviews',
 		'orders',
 		'offers',
 		'business',
@@ -96,6 +99,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'home',
 		'setup',
 		'catalog',
+		'reviews',
 		'orders',
 		'offers',
 		'business',
@@ -105,8 +109,17 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 		'preview'
 	]),
 	orders: new Set<Area>(['home', 'orders', 'help', 'preview']),
-	catalog: new Set<Area>(['home', 'catalog', 'help', 'preview']),
-	support: new Set<Area>(['home', 'setup', 'catalog', 'orders', 'offers', 'business', 'storefront'])
+	catalog: new Set<Area>(['home', 'catalog', 'reviews', 'help', 'preview']),
+	support: new Set<Area>([
+		'home',
+		'setup',
+		'catalog',
+		'orders',
+		'reviews',
+		'offers',
+		'business',
+		'storefront'
+	])
 };
 
 /** Actions inside a section that need more than access to it. */
@@ -144,6 +157,7 @@ const ROUTE_AREAS: [string, Area][] = [
 	['/products', 'catalog'],
 	['/categories', 'catalog'],
 	['/inventory', 'catalog'],
+	['/reviews', 'reviews'],
 	['/orders', 'orders'],
 	['/customers', 'orders'],
 	['/shipping', 'orders'],

@@ -11,6 +11,9 @@
 	import SelectField from '$lib/components/SelectField.svelte';
 	import TextareaField from '$lib/components/TextareaField.svelte';
 	import OrderTotals from '$lib/components/storefront/OrderTotals.svelte';
+	import Stars from '$lib/components/storefront/Stars.svelte';
+	import TextField from '$lib/components/TextField.svelte';
+	import { REVIEW_LIMITS } from '$lib/commerce/review';
 	import { REFUND_STATUS, RETURN_STATUS } from '$lib/commerce/order-status';
 	import { RETURN_REASONS, returnReasonLabel } from '$lib/commerce/refund';
 	import { formatDate, formatDateTime, formatINR } from '$lib/format';
@@ -28,6 +31,22 @@
 		const i = data.items.find((x) => x.id === id);
 		return i ? `${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}` : 'Item';
 	};
+
+	const reviewAction = $derived(token ? `?t=${encodeURIComponent(token)}&/review` : '?/review');
+	/** The product whose review form is open, and the stars chosen in it. */
+	// svelte-ignore state_referenced_locally
+	let reviewing = $state<string | null>(
+		form && 'reviewError' in form ? (form.reviewFor ?? null) : null
+	);
+	let stars = $state(0);
+	let hoverStars = $state(0);
+	let savingReview = $state(false);
+	function openReview(productId: string) {
+		reviewing = productId;
+		stars = data.reviewables.find((r) => r.productId === productId)?.review?.rating ?? 0;
+		hoverStars = 0;
+	}
+	const STAR_WORDS = ['', 'Poor', 'Not great', 'Okay', 'Good', 'Excellent'];
 
 	let showReturnForm = $state(false);
 	let submitting = $state(false);
@@ -155,7 +174,9 @@
 									<p class="text-xs text-ink-mute">{item.refundedQuantity} refunded</p>
 								{/if}
 							</div>
-							<p class="text-ink tabular-nums">{formatINR(item.totalPaise)}</p>
+							<p class="text-ink tabular-nums">
+								{formatINR(item.totalPaise + item.discountPaise)}
+							</p>
 						</li>
 					{/each}
 				</ul>
@@ -165,6 +186,7 @@
 						gstRegistered={o.gstRegistered}
 						pricesIncludeGst={o.pricesIncludeGst}
 						totalLabel={o.paidAt ? 'Total paid' : 'Total'}
+						discountLabel={o.offerCode ?? o.offerLabel}
 					/>
 					{#if o.refundedPaise}
 						<div class="mt-2 flex justify-between border-t border-line pt-2 text-sm">
@@ -174,6 +196,141 @@
 					{/if}
 				</div>
 			</section>
+
+			{#if data.reviewables.length}
+				<section id="reviews" class="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+					<h2 class="font-semibold text-ink">Review your items</h2>
+					<p class="mt-1 text-sm text-ink-mute">
+						Your review helps other shoppers. It shows on the product page with a Verified buyer
+						badge.
+					</p>
+					<ul class="mt-4 divide-y divide-line">
+						{#each data.reviewables as r (r.productId)}
+							<li class="py-3">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<div class="min-w-0">
+										<a
+											href="/products/{r.slug}"
+											class="text-sm font-medium text-ink hover:underline"
+										>
+											{r.name}
+										</a>
+										{#if r.review}
+											<div class="mt-0.5 flex items-center gap-2">
+												<Stars rating={r.review.rating} size={14} />
+												{#if r.review.hidden}
+													<span class="text-xs text-ink-mute">Hidden by the store</span>
+												{/if}
+											</div>
+										{/if}
+									</div>
+									{#if reviewing !== r.productId}
+										<Button
+											size="sm"
+											variant={r.review ? 'ghost' : 'secondary'}
+											icon={r.review ? 'edit' : 'star'}
+											onclick={() => openReview(r.productId)}
+										>
+											{r.review ? 'Edit review' : 'Write a review'}
+										</Button>
+									{/if}
+								</div>
+								{#if form && 'reviewSaved' in form && form.reviewFor === r.productId && reviewing !== r.productId}
+									<p class="mt-2 text-xs font-medium text-brand-strong">
+										{form.reviewSaved === 'created'
+											? 'Thank you, your review is live.'
+											: 'Your review is updated.'}
+									</p>
+								{/if}
+								{#if r.review?.reply && reviewing !== r.productId}
+									<p
+										class="mt-2 rounded-lg bg-surface-2 px-3 py-2 text-xs whitespace-pre-line text-ink-soft"
+									>
+										<span class="font-semibold text-ink">{data.store.name}:</span>
+										{r.review.reply}
+									</p>
+								{/if}
+								{#if reviewing === r.productId}
+									<form
+										method="POST"
+										action={reviewAction}
+										class="mt-3 space-y-4"
+										use:enhance={() => {
+											savingReview = true;
+											return async ({ result, update }) => {
+												await update({ reset: false });
+												savingReview = false;
+												if (result.type === 'success') reviewing = null;
+											};
+										}}
+									>
+										<input type="hidden" name="productId" value={r.productId} />
+										{#if form && 'reviewError' in form && form.reviewFor === r.productId}
+											<Alert tone="danger">{form.reviewError}</Alert>
+										{/if}
+										<fieldset>
+											<legend class="mb-1.5 text-ui font-medium text-ink-soft">Your rating</legend>
+											<div class="flex items-center gap-3">
+												<!-- svelte-ignore a11y_no_static_element_interactions -->
+												<div class="flex" onmouseleave={() => (hoverStars = 0)}>
+													{#each [1, 2, 3, 4, 5] as n (n)}
+														<label
+															class="cursor-pointer p-0.5 text-warning"
+															onmouseenter={() => (hoverStars = n)}
+														>
+															<input
+																type="radio"
+																name="rating"
+																value={n}
+																class="peer sr-only"
+																checked={stars === n}
+																onchange={() => (stars = n)}
+															/>
+															<span
+																class="block rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-brand"
+															>
+																<Icon
+																	name="star"
+																	size={28}
+																	filled={(hoverStars || stars) >= n}
+																	class={(hoverStars || stars) >= n ? '' : 'text-line-2'}
+																/>
+															</span>
+															<span class="sr-only">{n} star{n === 1 ? '' : 's'}</span>
+														</label>
+													{/each}
+												</div>
+												<span class="text-sm text-ink-mute">{STAR_WORDS[hoverStars || stars]}</span>
+											</div>
+										</fieldset>
+										<TextField
+											label="Headline (optional)"
+											name="title"
+											maxlength={REVIEW_LIMITS.title}
+											placeholder="Sum it up in a few words"
+											value={r.review?.title ?? ''}
+										/>
+										<TextareaField
+											label="Your review (optional)"
+											name="body"
+											rows={4}
+											maxlength={REVIEW_LIMITS.body}
+											placeholder="What did you like or not like? How did you use it?"
+											value={r.review?.body ?? ''}
+										/>
+										<div class="flex flex-wrap gap-2">
+											<Button type="submit" loading={savingReview} disabled={!stars}>
+												{r.review ? 'Update review' : 'Post review'}
+											</Button>
+											<Button variant="ghost" onclick={() => (reviewing = null)}>Cancel</Button>
+										</div>
+									</form>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 
 			{#if data.refunds.length}
 				<section class="rounded-2xl border border-line bg-surface p-5 shadow-sm">

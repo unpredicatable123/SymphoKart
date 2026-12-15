@@ -153,6 +153,29 @@ export async function setCartQuantity(
 	}
 }
 
+/** The coupon code saved on this browser's cart, if any. */
+export async function cartCoupon(storeId: string, cookies: Cookies): Promise<string | null> {
+	const token = cookies.get(COOKIE);
+	if (!token) return null;
+	const [row] = await db
+		.select({ code: carts.couponCode })
+		.from(carts)
+		.where(and(eq(carts.storeId, storeId), eq(carts.tokenHash, hashToken(token))))
+		.limit(1);
+	return row?.code ?? null;
+}
+
+/** Saves or clears the coupon code on this browser's cart. Needs a cart with items. */
+export async function setCartCoupon(storeId: string, cookies: Cookies, code: string | null) {
+	const cartId = await findCartId(storeId, cookies);
+	if (!cartId) return false;
+	await db
+		.update(carts)
+		.set({ couponCode: code, updatedAt: new Date() })
+		.where(and(eq(carts.storeId, storeId), eq(carts.id, cartId)));
+	return true;
+}
+
 export async function clearCart(storeId: string, cookies: Cookies) {
 	const cartId = await findCartId(storeId, cookies);
 	if (cartId) await db.delete(carts).where(and(eq(carts.storeId, storeId), eq(carts.id, cartId)));
@@ -162,6 +185,7 @@ export async function clearCart(storeId: string, cookies: Cookies) {
 export type CartLine = {
 	variantId: string;
 	productId: string;
+	categoryId: string | null;
 	productSlug: string;
 	name: string;
 	variantLabel: string;
@@ -187,6 +211,7 @@ export async function readCart(storeId: string, cookies: Cookies): Promise<CartL
 			variantId: cartItems.variantId,
 			quantity: cartItems.quantity,
 			productId: products.id,
+			categoryId: products.categoryId,
 			productSlug: products.slug,
 			name: products.name,
 			status: products.status,
@@ -229,6 +254,7 @@ export async function readCart(storeId: string, cookies: Cookies): Promise<CartL
 		return {
 			variantId: r.variantId,
 			productId: r.productId,
+			categoryId: r.categoryId,
 			productSlug: r.productSlug,
 			name: r.name,
 			variantLabel: variantLabel(r.options, r.optionValues),

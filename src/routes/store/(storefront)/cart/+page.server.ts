@@ -1,14 +1,22 @@
 import { fail } from '@sveltejs/kit';
 import { requireStore } from '$lib/server/identity/guards';
 import { setCartQuantity } from '$lib/server/commerce/cart';
-import { quote } from '$lib/server/commerce/orders';
+import { publicOffer, quote } from '$lib/server/commerce/orders';
+import { applyCoupon, removeCoupon } from '$lib/server/offers/coupon';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, setHeaders }) => {
 	const store = requireStore(locals);
 	setHeaders({ 'cache-control': 'private, no-store' });
-	const { lines, totals } = await quote(store.id, cookies, null);
-	return { lines, totals };
+	const q = await quote(store.id, cookies, null, locals.customerUser?.email ?? null);
+	return {
+		lines: q.lines,
+		totals: q.totals,
+		offer: publicOffer(q.offer),
+		savingPaise: q.savingPaise,
+		codeNote: q.codeNote,
+		couponCode: q.couponCode
+	};
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -29,5 +37,8 @@ export const actions: Actions = {
 		const variantId = String((await request.formData()).get('variantId') ?? '');
 		if (UUID.test(variantId)) await setCartQuantity(store.id, cookies, variantId, 0);
 		return { ok: true };
-	}
+	},
+	coupon: async ({ locals, request, cookies }) =>
+		applyCoupon(requireStore(locals).id, cookies, await request.formData()),
+	removeCoupon: async ({ locals, cookies }) => removeCoupon(requireStore(locals).id, cookies)
 };

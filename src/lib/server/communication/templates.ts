@@ -414,6 +414,9 @@ export type OrderEmailInput = {
 	orderUrl: string;
 	invoiceNumber: string | null;
 	items: OrderEmailItem[];
+	/** Taken off by an offer (Phase 5), with the offer's code or name. */
+	discountPaise?: number;
+	discountLabel?: string | null;
 	shippingPaise: number;
 	totalPaise: number;
 	address: string;
@@ -430,6 +433,14 @@ export function orderConfirmationEmail(i: OrderEmailInput): Email {
 	const first = firstNameOf(i.customerName);
 	const rows = [
 		...itemRows(i.items),
+		...(i.discountPaise
+			? [
+					{
+						label: `Discount${i.discountLabel ? ` (${i.discountLabel})` : ''}`,
+						value: `−${inr(i.discountPaise)}`
+					}
+				]
+			: []),
 		{ label: 'Delivery', value: i.shippingPaise ? inr(i.shippingPaise) : 'Free' },
 		{ label: 'Total paid', value: inr(i.totalPaise) }
 	];
@@ -492,9 +503,22 @@ export type NewOrderInput = Brand & {
 	customerName: string;
 	customerEmail: string;
 	items: OrderEmailItem[];
+	/** Taken off by an offer (Phase 5), with the offer's code or name. */
+	discountPaise?: number;
+	discountLabel?: string | null;
 	totalPaise: number;
 	testMode: boolean;
 };
+
+const discountRows = (i: { discountPaise?: number; discountLabel?: string | null }) =>
+	i.discountPaise
+		? [
+				{
+					label: `Discount${i.discountLabel ? ` (${i.discountLabel})` : ''}`,
+					value: `−${inr(i.discountPaise)}`
+				}
+			]
+		: [];
 
 export function newOrderMerchantEmail(i: NewOrderInput): Email {
 	const html = emailLayout({
@@ -512,6 +536,7 @@ export function newOrderMerchantEmail(i: NewOrderInput): Email {
 			details([
 				{ label: 'Customer', value: `${i.customerName} · ${i.customerEmail}` },
 				...itemRows(i.items),
+				...discountRows(i),
 				{ label: 'Total', value: inr(i.totalPaise) }
 			]),
 			button(i.adminOrderUrl, 'Open the order'),
@@ -522,7 +547,7 @@ export function newOrderMerchantEmail(i: NewOrderInput): Email {
 		i.testMode ? 'Test mode: no real money moved.\n' : '',
 		`${i.customerName} (${i.customerEmail}) has paid for order #${i.orderNumber} at ${i.storeName}.`,
 		'',
-		...itemRows(i.items).map((r) => `${r.label}: ${r.value}`),
+		...[...itemRows(i.items), ...discountRows(i)].map((r) => `${r.label}: ${r.value}`),
 		`Total: ${inr(i.totalPaise)}`,
 		'',
 		'Open the order:',

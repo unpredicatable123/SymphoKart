@@ -1,14 +1,24 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requireStore } from '$lib/server/identity/guards';
-import { getStorefrontProduct } from '$lib/server/storefront/catalog';
+import { getStorefrontProduct, relatedProducts } from '$lib/server/storefront/catalog';
 import { addToCart } from '$lib/server/commerce/cart';
+import { listProductReviews, ratingSummary, REVIEWS_PAGE_SIZE } from '$lib/server/commerce/reviews';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const store = requireStore(locals);
 	const found = await getStorefrontProduct(store.id, params.slug);
 	if (!found) error(404, 'This product is not available.');
-	return found;
+	const reviewPage = Math.min(
+		500,
+		Math.max(1, Math.floor(Number(url.searchParams.get('reviews'))) || 1)
+	);
+	const [rating, reviews, related] = await Promise.all([
+		ratingSummary(store.id, found.product.id),
+		listProductReviews(store.id, found.product.id, reviewPage),
+		relatedProducts(store.id, found.product.id, found.product.categoryId)
+	]);
+	return { ...found, rating, reviews, reviewPage, reviewPageSize: REVIEWS_PAGE_SIZE, related };
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;

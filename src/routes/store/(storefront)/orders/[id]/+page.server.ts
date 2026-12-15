@@ -10,6 +10,8 @@ import {
 	requestReturn,
 	returnEligibility
 } from '$lib/server/commerce/returns';
+import { reviewablesForOrder, saveReview } from '$lib/server/commerce/reviews';
+import { readReviewForm } from '$lib/commerce/review';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The order, if this visitor may see it: by the email link's token or their account. */
@@ -35,10 +37,11 @@ export const load: PageServerLoad = async (event) => {
 	event.setHeaders({ 'cache-control': 'private, no-store' });
 	const { store, found } = await shopperOrder(event);
 	const id = event.params.id;
-	const [events, refunds, returns] = await Promise.all([
+	const [events, refunds, returns, reviewables] = await Promise.all([
 		listOrderEvents(store.id, id, true),
 		listRefunds(store.id, id),
-		listOrderReturns(store.id, id)
+		listOrderReturns(store.id, id),
+		reviewablesForOrder(store.id, found.order, found.items)
 	]);
 	const eligibility = await returnEligibility(store.id, found.order, found.items, returns);
 	return {
@@ -47,7 +50,8 @@ export const load: PageServerLoad = async (event) => {
 		events,
 		refunds: refunds.filter((r) => r.status !== 'failed').map(shopperRefund),
 		returns: returns.map(({ storeId: _s, orderId: _o, refundId: _r, ...r }) => r),
-		eligibility
+		eligibility,
+		reviewables
 	};
 };
 
@@ -69,5 +73,16 @@ export const actions: Actions = {
 		);
 		if (!result.ok) return fail(400, { returnError: result.error });
 		return { requested: true };
+	},
+
+	review: async (event) => {
+		const { store, found } = await shopperOrder(event);
+		const form = await event.request.formData();
+		const productId = String(form.get('productId') ?? '');
+		const input = readReviewForm(form);
+		if (!input.ok) return fail(400, { reviewFor: productId, reviewError: input.errors[0] });
+		const result = await saveReview(store.id, found.order, found.items, productId, input.value);
+		if (!result.ok) return fail(400, { reviewFor: productId, reviewError: result.error });
+		return { reviewFor: productId, reviewSaved: result.created ? 'created' : 'updated' };
 	}
 };

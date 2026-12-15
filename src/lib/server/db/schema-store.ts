@@ -311,6 +311,8 @@ export const carts = pgTable(
 		id: uuid('id').primaryKey().defaultRandom(),
 		storeId: storeId(),
 		tokenHash: text('token_hash').notNull(),
+		/** A coupon code the shopper entered (Phase 5), checked again every time the cart is priced. */
+		couponCode: text('coupon_code'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -400,7 +402,14 @@ export const orders = pgTable(
 		placeOfSupply: text('place_of_supply').notNull(),
 		gstRegistered: boolean('gst_registered').notNull(),
 		pricesIncludeGst: boolean('prices_include_gst').notNull(),
+		/** Items before any discount. total = subtotal − discount + shipping. */
 		subtotalPaise: integer('subtotal_paise').notNull(),
+		/** Taken off the items by an offer (Phase 5), GST included. */
+		discountPaise: integer('discount_paise').notNull().default(0),
+		/** The offer used, as it was when the order was placed. Not a foreign key: offers can be deleted. */
+		offerId: uuid('offer_id'),
+		offerCode: text('offer_code'),
+		offerLabel: text('offer_label'),
 		shippingPaise: integer('shipping_paise').notNull(),
 		taxablePaise: integer('taxable_paise').notNull(),
 		cgstPaise: integer('cgst_paise').notNull(),
@@ -444,7 +453,9 @@ export const orders = pgTable(
 			foreignColumns: [customerUsers.storeId, customerUsers.id]
 		}),
 		index('orders_store_created_idx').on(t.storeId, t.createdAt),
-		index('orders_store_customer_idx').on(t.storeId, t.customerUserId)
+		index('orders_store_customer_idx').on(t.storeId, t.customerUserId),
+		// Counting how often an offer was used.
+		index('orders_store_offer_idx').on(t.storeId, t.offerId)
 	]
 );
 
@@ -465,8 +476,10 @@ export const orderItems = pgTable(
 		gstRateBp: integer('gst_rate_bp').notNull(),
 		unitPricePaise: integer('unit_price_paise').notNull(),
 		quantity: integer('quantity').notNull(),
-		/** What the customer pays for this line. */
+		/** What the customer pays for this line, after any discount. */
 		totalPaise: integer('total_paise').notNull(),
+		/** How much an offer took off this line (Phase 5), GST included. */
+		discountPaise: integer('discount_paise').notNull().default(0),
 		taxablePaise: integer('taxable_paise').notNull(),
 		taxPaise: integer('tax_paise').notNull(),
 		/** Units refunded so far (cancellations, returns). Never above the quantity. */
@@ -706,6 +719,197 @@ export const storeDomains = pgTable(
 	]
 );
 
+// ---------------------------------------------------------------------------
+// Storefront home page (Phase 5): what the merchant arranged. No row means
+// the defaults in src/lib/storefront/home.ts.
+// ---------------------------------------------------------------------------
+
+export const storefrontHome = pgTable('storefront_home', {
+	storeId: uuid('store_id')
+		.primaryKey()
+		.references(() => stores.id, { onDelete: 'cascade' }),
+	announcement: text('announcement'),
+	heroTitle: text('hero_title'),
+	heroSubtitle: text('hero_subtitle'),
+	heroButton: text('hero_button'),
+	/** stores/{store_id}/home/… in R2, or null for no picture. */
+	heroImageKey: text('hero_image_key'),
+	/** HomeSection[], one of each type, in display order. */
+	sections: jsonb('sections').$type<unknown>().notNull(),
+	updatedAt: updatedAt()
+});
+
+/**
+ * Banner slides at the top of the home page (Phase 5), up to 5 per store.
+ * `link` is where the button goes: 'all', 'sale', 'category:{id}' or
+ * 'product:{id}', checked against the store's own rows when saved and looked
+ * up again (store-scoped) when shown, so a deleted target falls back to all
+ * products.
+ */
+export const storefrontSlides = pgTable(
+	'storefront_slides',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** stores/{store_id}/slides/… in R2. */
+		imageKey: text('image_key').notNull(),
+		title: text('title'),
+		subtitle: text('subtitle'),
+		buttonLabel: text('button_label'),
+		link: text('link').notNull().default('all'),
+		position: integer('position').notNull().default(0),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('storefront_slides_image_key_key').on(t.imageKey),
+		index('storefront_slides_store_idx').on(t.storeId, t.position)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Customer address book (Phase 5): saved delivery addresses that prefill
+// checkout. Orders keep their own copy, so editing one never changes an order.
+// ---------------------------------------------------------------------------
+
+export const customerAddresses = pgTable(
+	'customer_addresses',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		customerUserId: uuid('customer_user_id').notNull(),
+		name: text('name').notNull(),
+		phone: text('phone').notNull(),
+		line1: text('line1').notNull(),
+		line2: text('line2').notNull().default(''),
+		city: text('city').notNull(),
+		stateCode: text('state_code').notNull(),
+		pincode: text('pincode').notNull(),
+		isDefault: boolean('is_default').notNull().default(false),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'customer_addresses_user_fk',
+			columns: [t.storeId, t.customerUserId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}).onDelete('cascade'),
+		unique('customer_addresses_store_id_key').on(t.storeId, t.id),
+		index('customer_addresses_store_user_idx').on(t.storeId, t.customerUserId),
+		// At most one default address per customer.
+		uniqueIndex('customer_addresses_one_default_key')
+			.on(t.storeId, t.customerUserId)
+			.where(sql`${t.isDefault}`)
+	]
+);
+
+/**
+ * Product reviews (Phase 5). Only a buyer whose order was delivered can write
+ * one, from that order's page; one review per product per buyer email, which
+ * they can edit. Reviews show at once; the merchant can hide abusive ones
+ * (hidden reviews leave the average) and reply in public.
+ */
+export const productReviews = pgTable(
+	'product_reviews',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		productId: uuid('product_id').notNull(),
+		/** The delivered order that proves the purchase. */
+		orderId: uuid('order_id').notNull(),
+		/** The buyer's email, lower-cased. Shown to the merchant, never to shoppers. */
+		email: text('email').notNull(),
+		/** Shown with the review, e.g. "Asha R." */
+		authorName: text('author_name').notNull(),
+		rating: integer('rating').notNull(),
+		title: text('title').notNull().default(''),
+		body: text('body').notNull().default(''),
+		hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+		hiddenReason: text('hidden_reason'),
+		reply: text('reply'),
+		repliedAt: timestamp('replied_at', { withTimezone: true }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('product_reviews_store_id_key').on(t.storeId, t.id),
+		unique('product_reviews_one_per_buyer_key').on(t.storeId, t.productId, t.email),
+		foreignKey({
+			name: 'product_reviews_product_fk',
+			columns: [t.storeId, t.productId],
+			foreignColumns: [products.storeId, products.id]
+		}).onDelete('cascade'),
+		foreignKey({
+			name: 'product_reviews_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		check('product_reviews_rating_check', sql`${t.rating} between 1 and 5`),
+		index('product_reviews_store_product_idx').on(t.storeId, t.productId, t.createdAt),
+		index('product_reviews_store_created_idx').on(t.storeId, t.createdAt)
+	]
+);
+
+/**
+ * Offers and coupons (Phase 5). With a code, a shopper enters it in the cart;
+ * without one, it applies by itself. One offer per order: the best saving.
+ * Product and category lists are plain arrays checked against the store's
+ * own catalog when a cart is priced.
+ */
+export const offerKind = pgEnum('offer_kind', ['percent', 'amount', 'free_shipping']);
+export const offerScope = pgEnum('offer_scope', ['all', 'products', 'categories']);
+
+export const offers = pgTable(
+	'offers',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** Shown to shoppers, e.g. "Diwali sale". */
+		name: text('name').notNull(),
+		/** Upper case; null for an automatic offer. */
+		code: text('code'),
+		kind: offerKind('kind').notNull(),
+		percentBp: integer('percent_bp'),
+		amountPaise: integer('amount_paise'),
+		maxDiscountPaise: integer('max_discount_paise'),
+		minSubtotalPaise: integer('min_subtotal_paise').notNull().default(0),
+		appliesTo: offerScope('applies_to').notNull().default('all'),
+		productIds: uuid('product_ids')
+			.array()
+			.notNull()
+			.default(sql`'{}'::uuid[]`),
+		categoryIds: uuid('category_ids')
+			.array()
+			.notNull()
+			.default(sql`'{}'::uuid[]`),
+		startsAt: timestamp('starts_at', { withTimezone: true }),
+		endsAt: timestamp('ends_at', { withTimezone: true }),
+		/** Paid orders allowed in all; null for no limit. */
+		usageLimit: integer('usage_limit'),
+		/** Paid orders allowed per buyer email; null for no limit. */
+		perCustomerLimit: integer('per_customer_limit'),
+		/** Only for an email with no paid order at this store yet. */
+		firstOrderOnly: boolean('first_order_only').notNull().default(false),
+		active: boolean('active').notNull().default(true),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('offers_store_id_key').on(t.storeId, t.id),
+		uniqueIndex('offers_store_code_key')
+			.on(t.storeId, t.code)
+			.where(sql`${t.code} is not null`),
+		check(
+			'offers_value_check',
+			sql`(${t.kind} = 'percent' and ${t.percentBp} between 1 and 9000)
+				or (${t.kind} = 'amount' and ${t.amountPaise} > 0)
+				or ${t.kind} = 'free_shipping'`
+		),
+		index('offers_store_active_idx').on(t.storeId, t.active)
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -719,3 +923,6 @@ export type Refund = typeof refunds.$inferSelect;
 export type ReturnRequest = typeof returnRequests.$inferSelect;
 export type MerchantStaff = typeof merchantStaff.$inferSelect;
 export type StoreDomain = typeof storeDomains.$inferSelect;
+export type CustomerAddress = typeof customerAddresses.$inferSelect;
+export type ProductReview = typeof productReviews.$inferSelect;
+export type Offer = typeof offers.$inferSelect;

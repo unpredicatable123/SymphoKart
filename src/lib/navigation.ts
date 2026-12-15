@@ -192,6 +192,14 @@ export const merchantNav: NavGroup[] = [
 				icon: 'warehouse',
 				hint: 'Keep stock counts right',
 				phase: 1
+			},
+			{
+				name: 'Reviews',
+				href: '/admin/reviews',
+				icon: 'reviews',
+				hint: 'Read and moderate reviews',
+				phase: 5,
+				ready: true
 			}
 		]
 	},
@@ -217,7 +225,8 @@ export const merchantNav: NavGroup[] = [
 				href: '/admin/offers',
 				icon: 'sell',
 				hint: 'Run discounts and coupons',
-				phase: 5
+				phase: 5,
+				ready: true
 			}
 		]
 	},

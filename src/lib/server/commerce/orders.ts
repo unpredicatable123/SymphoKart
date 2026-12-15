@@ -31,9 +31,11 @@ import {
 	ensureCaptured,
 	verifyPaymentSignature
 } from '$lib/server/payment/razorpay';
-import { computeTotals, financialYear, invoiceNumber } from '$lib/commerce/tax';
+import { financialYear, invoiceNumber, type Discount } from '$lib/commerce/tax';
+import type { OfferRule } from '$lib/commerce/offers';
 import { stateName } from '$lib/tenant/gst';
-import { readCart, type CartLine } from './cart';
+import { cartCoupon, readCart, type CartLine } from './cart';
+import { priceCart } from '$lib/server/offers/offers';
 import { addOrderEvent } from './events';
 
 /** Order numbers start at #1001, so a new store does not look empty. */
@@ -88,11 +90,27 @@ export type CheckoutInput = {
 
 export type Quote = Awaited<ReturnType<typeof quote>>;
 
-/** The cart priced for a delivery state (null: not chosen yet). */
-export async function quote(storeId: string, cookies: Cookies, buyerStateCode: string | null) {
-	const [lines, profile] = await Promise.all([readCart(storeId, cookies), getProfile(storeId)]);
-	const totals = computeTotals(
+/**
+ * The cart priced for a delivery state (null: not chosen yet), with the
+ * best offer or the shopper's code. The buyer's email, once known, lets
+ * per-buyer offer limits be checked.
+ */
+export async function quote(
+	storeId: string,
+	cookies: Cookies,
+	buyerStateCode: string | null,
+	buyerEmail: string | null = null
+) {
+	const [lines, profile, couponCode] = await Promise.all([
+		readCart(storeId, cookies),
+		getProfile(storeId),
+		cartCoupon(storeId, cookies)
+	]);
+	const priced = await priceCart(
+		storeId,
 		lines.map((l) => ({
+			productId: l.productId,
+			categoryId: l.categoryId,
 			unitPricePaise: l.unitPricePaise,
 			quantity: l.quantity,
 			gstRateBp: l.gstRateBp
@@ -106,9 +124,20 @@ export async function quote(storeId: string, cookies: Cookies, buyerStateCode: s
 		{
 			feePaise: profile?.shippingFeePaise ?? 0,
 			freeOverPaise: profile?.freeShippingOverPaise ?? null
-		}
+		},
+		couponCode,
+		buyerEmail
 	);
-	return { lines, totals, profile };
+	return {
+		lines,
+		totals: priced.totals,
+		profile,
+		offer: priced.offer,
+		discount: priced.discount,
+		savingPaise: priced.savingPaise,
+		codeNote: priced.codeNote,
+		couponCode: priced.couponCode
+	};
 }
 
 export type PlaceResult =
@@ -120,15 +149,36 @@ export type PlaceResult =
 			keyId: string;
 			amountPaise: number;
 	  }
-	| { ok: false; error: string };
+	| { ok: false; error: string; repriced?: { offer: PublicOffer | null; discount: Discount } };
+
+/** What the browser may know about an offer. */
+export type PublicOffer = { id: string; name: string; code: string | null };
+export const publicOffer = (o: OfferRule | null): PublicOffer | null =>
+	o ? { id: o.id, name: o.name, code: o.code } : null;
 
 export async function placeOrder(
 	storeId: string,
 	storeName: string,
 	cookies: Cookies,
-	input: CheckoutInput
+	input: CheckoutInput,
+	/** The offer the shopper saw at checkout (null for none), to catch a change. */
+	expectedOfferId: string | null
 ): Promise<PlaceResult> {
-	const { lines, totals, profile } = await quote(storeId, cookies, input.address.stateCode);
+	const { lines, totals, profile, offer, discount } = await quote(
+		storeId,
+		cookies,
+		input.address.stateCode,
+		input.email
+	);
+	// A per-buyer limit can only be checked once the email is known.
+	if ((offer?.id ?? null) !== expectedOfferId)
+		return {
+			ok: false,
+			error: offer
+				? `${offer.name} applies to your order, so the total has changed. Please check it and pay again.`
+				: 'The offer you saw does not apply to this email address, so the total has changed. Please check it and pay again.',
+			repriced: { offer: publicOffer(offer), discount }
+		};
 	if (!lines.length) return { ok: false, error: 'Your cart is empty.' };
 	if (lines.some((l) => l.problem))
 		return { ok: false, error: 'Some items in your cart need attention. Please review your cart.' };
@@ -172,6 +222,10 @@ export async function placeOrder(
 			gstRegistered: profile.gstRegistered,
 			pricesIncludeGst: profile.pricesIncludeGst,
 			subtotalPaise: totals.subtotalPaise,
+			discountPaise: totals.discountPaise,
+			offerId: offer?.id ?? null,
+			offerCode: offer?.code ?? null,
+			offerLabel: offer?.name ?? null,
 			shippingPaise: totals.shippingPaise,
 			taxablePaise: totals.taxablePaise,
 			cgstPaise: totals.cgstPaise,
@@ -195,6 +249,7 @@ export async function placeOrder(
 				unitPricePaise: l.unitPricePaise,
 				quantity: l.quantity,
 				totalPaise: totals.lines[n]!.totalPaise,
+				discountPaise: totals.lines[n]!.discountPaise,
 				taxablePaise: totals.lines[n]!.taxablePaise,
 				taxPaise: totals.lines[n]!.taxPaise,
 				position: n
@@ -360,7 +415,8 @@ async function sendOrderEmails(
 		name: i.name,
 		variantLabel: i.variantLabel,
 		quantity: i.quantity,
-		totalPaise: i.totalPaise
+		// Before the discount, which gets its own line.
+		totalPaise: i.totalPaise + i.discountPaise
 	}));
 
 	const customer = orderConfirmationEmail({
@@ -373,6 +429,8 @@ async function sendOrderEmails(
 		orderUrl: storeUrl(current, slug, orderPath(storeId, orderId)),
 		invoiceNumber: order.invoiceNumber,
 		items: emailItems,
+		discountPaise: order.discountPaise,
+		discountLabel: order.offerCode ?? order.offerLabel,
 		shippingPaise: order.shippingPaise,
 		totalPaise: order.totalPaise,
 		address: formatAddress(order.shippingAddress)
@@ -400,6 +458,8 @@ async function sendOrderEmails(
 				customerName: order.shippingAddress.name,
 				customerEmail: order.email,
 				items: emailItems,
+				discountPaise: order.discountPaise,
+				discountLabel: order.offerCode ?? order.offerLabel,
 				totalPaise: order.totalPaise,
 				testMode: order.gatewayMode === 'test'
 			}),
