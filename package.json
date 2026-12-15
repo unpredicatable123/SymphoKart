@@ -45,6 +45,7 @@
 	"dependencies": {
 		"@neondatabase/serverless": "^1.2.2",
 		"@node-rs/argon2": "^2.2.2",
+		"aws4fetch": "^1.0.20",
 		"drizzle-orm": "^0.45.4",
 		"qrcode": "^1.5.4"
 	}

@@ -12,7 +12,7 @@ export function requirePlatformUser(locals: App.Locals) {
 }
 
 export function requireStore(locals: App.Locals) {
-	if (locals.host.kind !== 'store' || !locals.store)
+	if ((locals.host.kind !== 'store' && locals.host.kind !== 'custom') || !locals.store)
 		error(404, 'There is no store at this address.');
 	return locals.store;
 }
@@ -29,4 +29,10 @@ export function safeNext(next: string | null, fallback: string, mustStartWith = 
 		return fallback;
 	}
 	return next;
+}
+
+export function requireCustomer(locals: App.Locals) {
+	const store = requireStore(locals);
+	if (!locals.customerUser) redirect(303, '/account/login');
+	return { store, user: locals.customerUser };
 }

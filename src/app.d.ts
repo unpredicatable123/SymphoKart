@@ -1,6 +1,7 @@
 import type { HostTarget } from '$lib/tenant/host';
 import type { PlatformSessionUser } from '$lib/server/identity/platform';
 import type { MerchantSessionUser } from '$lib/server/identity/merchant';
+import type { CustomerSessionUser } from '$lib/server/identity/customer';
 
 declare global {
 	namespace App {
@@ -20,6 +21,10 @@ declare global {
 			platformSessionId: string | null;
 			/** Signed-in merchant (store host, /admin only), always of `store`. */
 			merchantUser: MerchantSessionUser | null;
+			/** Signed-in shopper (store host, storefront paths only), always of `store`. */
+			customerUser: CustomerSessionUser | null;
+			/** Whether the storefront may be shown: published, or the merchant's own preview. */
+			storefront: { open: boolean; preview: boolean };
 		}
 		// interface Error {}
 		// interface PageData {}

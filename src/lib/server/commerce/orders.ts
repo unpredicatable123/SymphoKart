@@ -1,0 +1,557 @@
+/**
+ * Orders: placing them from a cart, marking them paid, numbering invoices,
+ * and reading them back for the customer, the order link and the merchant.
+ *
+ * Every query is scoped by the store id from locals.store. Prices, tax and
+ * stock are recomputed on the server from the catalog; the browser only says
+ * where to deliver.
+ */
+import { createHmac } from 'node:crypto';
+import type { Cookies } from '@sveltejs/kit';
+import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { db } from '$lib/server/db';
+import { merchantUsers } from '$lib/server/db/schema';
+import {
+	orderItems,
+	orders,
+	storeCounters,
+	type OrderAddress,
+	type OrderSeller
+} from '$lib/server/db/schema-store';
+import { audit } from '$lib/server/platform-ops/audit';
+import { derivedKey } from '$lib/server/identity/derived-keys';
+import { hashToken } from '$lib/server/identity/tokens';
+import { getProfile } from '$lib/server/tenant/profile';
+import { rootUrl, storeUrl } from '$lib/server/tenant/urls';
+import { sendEmail } from '$lib/server/communication/email';
+import { newOrderMerchantEmail, orderConfirmationEmail } from '$lib/server/communication/templates';
+import {
+	checkoutKey,
+	createRazorpayOrder,
+	ensureCaptured,
+	verifyPaymentSignature
+} from '$lib/server/payment/razorpay';
+import { computeTotals, financialYear, invoiceNumber } from '$lib/commerce/tax';
+import { stateName } from '$lib/tenant/gst';
+import { readCart, type CartLine } from './cart';
+import { addOrderEvent } from './events';
+
+/** Order numbers start at #1001, so a new store does not look empty. */
+const ORDER_NUMBER_BASE = 1000;
+/** Razorpay's smallest payment. */
+export const MIN_ORDER_PAISE = 100;
+
+export async function nextCounter(storeId: string, name: string): Promise<number> {
+	const [row] = await db
+		.insert(storeCounters)
+		.values({ storeId, name, value: 1 })
+		.onConflictDoUpdate({
+			target: [storeCounters.storeId, storeCounters.name],
+			set: { value: sql`${storeCounters.value} + 1` }
+		})
+		.returning({ value: storeCounters.value });
+	return row!.value;
+}
+
+// ---------------------------------------------------------------------------
+// Order links: a guest can open their order from the email without an
+// account. The token is derived from the order id, so any server path (the
+// checkout, a webhook) can rebuild the link; only its hash is stored.
+// ---------------------------------------------------------------------------
+
+function accessToken(storeId: string, orderId: string): string {
+	const key = derivedKey('order-access');
+	if (!key) throw new Error('GATEWAY_SECRETS_KEY is not set');
+	return createHmac('sha256', key).update(`${storeId}:${orderId}`).digest('base64url');
+}
+
+export function orderPath(storeId: string, orderId: string, suffix = ''): string {
+	return `/orders/${orderId}${suffix}?t=${accessToken(storeId, orderId)}`;
+}
+
+export function formatAddress(a: OrderAddress): string {
+	return [a.line1, a.line2, a.city, `${stateName(a.stateCode) || a.stateCode} ${a.pincode}`]
+		.filter(Boolean)
+		.join(', ');
+}
+
+// ---------------------------------------------------------------------------
+// Checkout
+// ---------------------------------------------------------------------------
+
+export type CheckoutInput = {
+	email: string;
+	address: OrderAddress;
+	customerGstin: string | null;
+	customerUserId: string | null;
+};
+
+export type Quote = Awaited<ReturnType<typeof quote>>;
+
+/** The cart priced for a delivery state (null: not chosen yet). */
+export async function quote(storeId: string, cookies: Cookies, buyerStateCode: string | null) {
+	const [lines, profile] = await Promise.all([readCart(storeId, cookies), getProfile(storeId)]);
+	const totals = computeTotals(
+		lines.map((l) => ({
+			unitPricePaise: l.unitPricePaise,
+			quantity: l.quantity,
+			gstRateBp: l.gstRateBp
+		})),
+		{
+			gstRegistered: profile?.gstRegistered ?? false,
+			pricesIncludeGst: profile?.pricesIncludeGst ?? true,
+			sellerStateCode: profile?.stateCode ?? '',
+			buyerStateCode
+		},
+		{
+			feePaise: profile?.shippingFeePaise ?? 0,
+			freeOverPaise: profile?.freeShippingOverPaise ?? null
+		}
+	);
+	return { lines, totals, profile };
+}
+
+export type PlaceResult =
+	| {
+			ok: true;
+			orderId: string;
+			number: number;
+			razorpayOrderId: string;
+			keyId: string;
+			amountPaise: number;
+	  }
+	| { ok: false; error: string };
+
+export async function placeOrder(
+	storeId: string,
+	storeName: string,
+	cookies: Cookies,
+	input: CheckoutInput
+): Promise<PlaceResult> {
+	const { lines, totals, profile } = await quote(storeId, cookies, input.address.stateCode);
+	if (!lines.length) return { ok: false, error: 'Your cart is empty.' };
+	if (lines.some((l) => l.problem))
+		return { ok: false, error: 'Some items in your cart need attention. Please review your cart.' };
+	if (!profile?.completedAt || !profile.stateCode)
+		return { ok: false, error: 'This store is not ready to take orders yet.' };
+	if (totals.totalPaise < MIN_ORDER_PAISE)
+		return { ok: false, error: 'The order total must be at least ₹1.' };
+	const gateway = await checkoutKey(storeId);
+	if (!gateway) return { ok: false, error: 'This store cannot take payments right now.' };
+
+	const number = ORDER_NUMBER_BASE + (await nextCounter(storeId, 'order'));
+	const orderId = crypto.randomUUID();
+	const seller: OrderSeller = {
+		legalName: profile.legalName,
+		storeName,
+		gstin: profile.gstRegistered ? profile.gstin : null,
+		address: [
+			profile.addressLine1,
+			profile.addressLine2,
+			profile.city,
+			`${stateName(profile.stateCode)} ${profile.pincode ?? ''}`.trim()
+		]
+			.filter(Boolean)
+			.join(', '),
+		stateCode: profile.stateCode,
+		phone: profile.phone,
+		email: profile.supportEmail
+	};
+
+	await db.batch([
+		db.insert(orders).values({
+			id: orderId,
+			storeId,
+			number,
+			customerUserId: input.customerUserId,
+			email: input.email,
+			shippingAddress: input.address,
+			customerGstin: input.customerGstin,
+			seller,
+			placeOfSupply: input.address.stateCode,
+			gstRegistered: profile.gstRegistered,
+			pricesIncludeGst: profile.pricesIncludeGst,
+			subtotalPaise: totals.subtotalPaise,
+			shippingPaise: totals.shippingPaise,
+			taxablePaise: totals.taxablePaise,
+			cgstPaise: totals.cgstPaise,
+			sgstPaise: totals.sgstPaise,
+			igstPaise: totals.igstPaise,
+			totalPaise: totals.totalPaise,
+			accessTokenHash: hashToken(accessToken(storeId, orderId)),
+			gatewayMode: gateway.mode
+		}),
+		db.insert(orderItems).values(
+			lines.map((l: CartLine, n) => ({
+				storeId,
+				orderId,
+				productId: l.productId,
+				variantId: l.variantId,
+				name: l.name,
+				variantLabel: l.variantLabel,
+				sku: l.sku,
+				hsnSac: l.hsnSac,
+				gstRateBp: profile.gstRegistered ? l.gstRateBp : 0,
+				unitPricePaise: l.unitPricePaise,
+				quantity: l.quantity,
+				totalPaise: totals.lines[n]!.totalPaise,
+				taxablePaise: totals.lines[n]!.taxablePaise,
+				taxPaise: totals.lines[n]!.taxPaise,
+				position: n
+			}))
+		)
+	]);
+
+	const rzp = await createRazorpayOrder(storeId, {
+		amountPaise: totals.totalPaise,
+		receipt: `#${number}`,
+		orderId
+	});
+	if (!rzp.ok) return rzp;
+
+	await db
+		.update(orders)
+		.set({ razorpayOrderId: rzp.razorpayOrderId, updatedAt: new Date() })
+		.where(and(eq(orders.storeId, storeId), eq(orders.id, orderId)));
+
+	return {
+		ok: true,
+		orderId,
+		number,
+		razorpayOrderId: rzp.razorpayOrderId,
+		keyId: rzp.keyId,
+		amountPaise: totals.totalPaise
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Payment
+// ---------------------------------------------------------------------------
+
+/**
+ * Pending → paid, exactly once. The status change and the stock decrement
+ * are one statement, so a webhook and the checkout handler arriving
+ * together cannot both win. Returns true for the caller that made the change.
+ *
+ * Stock is not reserved while the customer pays, so two people can buy the
+ * last unit at once; stock then stops at 0 and the merchant sees both paid
+ * orders, and can cancel and refund one.
+ */
+async function markPaid(storeId: string, orderId: string, paymentId: string): Promise<boolean> {
+	const result = await db.execute(sql`
+		with paid as (
+			update orders
+			set status = 'paid', paid_at = now(), razorpay_payment_id = ${paymentId}, updated_at = now()
+			where store_id = ${storeId} and id = ${orderId} and status = 'pending'
+			returning id
+		), stock as (
+			update product_variants v
+			set stock = greatest(v.stock - i.quantity, 0), updated_at = now()
+			from order_items i, paid
+			where i.store_id = ${storeId} and i.order_id = paid.id
+				and v.store_id = ${storeId} and v.id = i.variant_id and v.track_inventory
+			returning v.id
+		)
+		select id from paid`);
+	return result.rows.length > 0;
+}
+
+/** Numbers the invoice once the order is paid. Safe to call again. */
+async function assignInvoiceNumber(storeId: string, orderId: string, paidAt: Date) {
+	const fy = financialYear(paidAt);
+	const n = await nextCounter(storeId, `invoice:${fy}`);
+	await db
+		.update(orders)
+		.set({ invoiceNumber: invoiceNumber(fy, n) })
+		.where(
+			and(eq(orders.storeId, storeId), eq(orders.id, orderId), sql`${orders.invoiceNumber} is null`)
+		);
+}
+
+/**
+ * Record a captured payment for an order of this store. Called from the
+ * checkout handler and from webhooks; only the first call does anything.
+ */
+export async function recordPayment(
+	store: { id: string; slug: string },
+	orderId: string,
+	paymentId: string,
+	current: URL,
+	actor: { type: 'customer' | 'system'; id: string | null }
+): Promise<boolean> {
+	const storeId = store.id;
+	if (!(await markPaid(storeId, orderId, paymentId))) return false;
+	await assignInvoiceNumber(storeId, orderId, new Date());
+	await addOrderEvent(storeId, orderId, { type: 'paid', actor: actor.type });
+	await audit({
+		storeId,
+		actorType: actor.type,
+		actorId: actor.id,
+		action: 'order.paid',
+		metadata: { orderId }
+	});
+	await sendOrderEmails(store, orderId, current).catch((err) =>
+		console.error(
+			`Order emails failed for order ${orderId}:`,
+			err instanceof Error ? err.message : err
+		)
+	);
+	return true;
+}
+
+export type ConfirmResult = 'paid' | 'pending' | 'invalid';
+
+/** The checkout handler's callback: verify the signature, capture, record. */
+export async function confirmCheckoutPayment(
+	store: { id: string; slug: string },
+	orderId: string,
+	p: { razorpayOrderId: string; razorpayPaymentId: string; signature: string },
+	current: URL,
+	customerUserId: string | null
+): Promise<ConfirmResult> {
+	const storeId = store.id;
+	const [order] = await db
+		.select({
+			status: orders.status,
+			razorpayOrderId: orders.razorpayOrderId,
+			totalPaise: orders.totalPaise
+		})
+		.from(orders)
+		.where(and(eq(orders.storeId, storeId), eq(orders.id, orderId)))
+		.limit(1);
+	if (!order || !order.razorpayOrderId || order.razorpayOrderId !== p.razorpayOrderId)
+		return 'invalid';
+	if (order.status === 'paid') return 'paid';
+	if (!(await verifyPaymentSignature(storeId, p.razorpayOrderId, p.razorpayPaymentId, p.signature)))
+		return 'invalid';
+
+	const state = await ensureCaptured(storeId, p.razorpayPaymentId, {
+		amountPaise: order.totalPaise,
+		razorpayOrderId: order.razorpayOrderId
+	});
+	if (state === 'failed') return 'invalid';
+	if (state === 'pending') return 'pending';
+	await recordPayment(store, orderId, p.razorpayPaymentId, current, {
+		type: customerUserId ? 'customer' : 'system',
+		id: customerUserId
+	});
+	return 'paid';
+}
+
+/** For webhooks: the order of this store behind a Razorpay order id. */
+export async function findOrderByRazorpayId(storeId: string, razorpayOrderId: string) {
+	const [row] = await db
+		.select({ id: orders.id, totalPaise: orders.totalPaise, status: orders.status })
+		.from(orders)
+		.where(and(eq(orders.storeId, storeId), eq(orders.razorpayOrderId, razorpayOrderId)))
+		.limit(1);
+	return row ?? null;
+}
+
+async function sendOrderEmails(
+	{ id: storeId, slug }: { id: string; slug: string },
+	orderId: string,
+	current: URL
+) {
+	const data = await getOrder(storeId, orderId);
+	if (!data) return;
+	const { order, items } = data;
+	const emailItems = items.map((i) => ({
+		name: i.name,
+		variantLabel: i.variantLabel,
+		quantity: i.quantity,
+		totalPaise: i.totalPaise
+	}));
+
+	const customer = orderConfirmationEmail({
+		storeName: order.seller.storeName,
+		storeUrl: storeUrl(current, slug),
+		replyTo: order.seller.email,
+		to: order.email,
+		customerName: order.shippingAddress.name,
+		orderNumber: order.number,
+		orderUrl: storeUrl(current, slug, orderPath(storeId, orderId)),
+		invoiceNumber: order.invoiceNumber,
+		items: emailItems,
+		shippingPaise: order.shippingPaise,
+		totalPaise: order.totalPaise,
+		address: formatAddress(order.shippingAddress)
+	});
+	await sendEmail({ ...customer, idempotencyKey: `order-confirmation/${orderId}` });
+
+	const owners = await db
+		.select({ email: merchantUsers.email })
+		.from(merchantUsers)
+		.where(
+			and(
+				eq(merchantUsers.storeId, storeId),
+				eq(merchantUsers.role, 'owner'),
+				eq(merchantUsers.status, 'active')
+			)
+		);
+	for (const owner of owners) {
+		await sendEmail({
+			...newOrderMerchantEmail({
+				homeUrl: rootUrl(current),
+				to: owner.email,
+				storeName: order.seller.storeName,
+				orderNumber: order.number,
+				adminOrderUrl: storeUrl(current, slug, `/admin/orders/${orderId}`),
+				customerName: order.shippingAddress.name,
+				customerEmail: order.email,
+				items: emailItems,
+				totalPaise: order.totalPaise,
+				testMode: order.gatewayMode === 'test'
+			}),
+			idempotencyKey: `merchant-new-order/${orderId}/${owner.email}`
+		});
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------
+
+export async function getOrder(storeId: string, orderId: string) {
+	const [order] = await db
+		.select()
+		.from(orders)
+		.where(and(eq(orders.storeId, storeId), eq(orders.id, orderId)))
+		.limit(1);
+	if (!order) return null;
+	const items = await db
+		.select()
+		.from(orderItems)
+		.where(and(eq(orderItems.storeId, storeId), eq(orderItems.orderId, orderId)))
+		.orderBy(asc(orderItems.position));
+	return { order, items };
+}
+
+/**
+ * An order a shopper may see: with the link token from their email, or
+ * because it belongs to the signed-in customer.
+ */
+export async function getOrderForShopper(
+	storeId: string,
+	orderId: string,
+	viewer: { token: string | null; customerUserId: string | null }
+) {
+	if (!/^[0-9a-f-]{36}$/i.test(orderId)) return null;
+	const data = await getOrder(storeId, orderId);
+	if (!data) return null;
+	const byToken = viewer.token != null && hashToken(viewer.token) === data.order.accessTokenHash;
+	const byAccount =
+		viewer.customerUserId != null && data.order.customerUserId === viewer.customerUserId;
+	return byToken || byAccount ? data : null;
+}
+
+export async function listCustomerOrders(storeId: string, customerUserId: string) {
+	return db
+		.select({
+			id: orders.id,
+			number: orders.number,
+			status: orders.status,
+			fulfilment: orders.fulfilment,
+			totalPaise: orders.totalPaise,
+			refundedPaise: orders.refundedPaise,
+			createdAt: orders.createdAt,
+			itemCount:
+				sql<number>`(select coalesce(sum(quantity), 0) from ${orderItems} oi where oi.store_id = "orders"."store_id" and oi.order_id = "orders"."id")`.mapWith(
+					Number
+				)
+		})
+		.from(orders)
+		.where(and(eq(orders.storeId, storeId), eq(orders.customerUserId, customerUserId)))
+		.orderBy(desc(orders.createdAt))
+		.limit(100);
+}
+
+export const ORDERS_PAGE_SIZE = 25;
+export type OrderListStatus = 'paid' | 'pending' | 'all';
+
+export async function listOrders(
+	storeId: string,
+	f: { status?: OrderListStatus; q?: string; page?: number } = {}
+) {
+	const where: (SQL | undefined)[] = [eq(orders.storeId, storeId)];
+	if (f.status && f.status !== 'all') where.push(eq(orders.status, f.status));
+	if (f.q) {
+		const q = f.q.replace(/^#/, '');
+		const pattern = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+		where.push(
+			or(
+				/^\d+$/.test(q) ? eq(orders.number, Number(q)) : undefined,
+				ilike(orders.email, pattern),
+				sql`${orders.shippingAddress}->>'name' ilike ${pattern}`,
+				ilike(orders.invoiceNumber, pattern)
+			)
+		);
+	}
+	const page = Math.max(1, f.page ?? 1);
+	const [rows, [total]] = await Promise.all([
+		db
+			.select({
+				id: orders.id,
+				number: orders.number,
+				status: orders.status,
+				fulfilment: orders.fulfilment,
+				email: orders.email,
+				customerName: sql<string>`${orders.shippingAddress}->>'name'`,
+				totalPaise: orders.totalPaise,
+				refundedPaise: orders.refundedPaise,
+				gatewayMode: orders.gatewayMode,
+				invoiceNumber: orders.invoiceNumber,
+				createdAt: orders.createdAt,
+				paidAt: orders.paidAt
+			})
+			.from(orders)
+			.where(and(...where))
+			.orderBy(desc(orders.createdAt))
+			.limit(ORDERS_PAGE_SIZE)
+			.offset((page - 1) * ORDERS_PAGE_SIZE),
+		db
+			.select({ n: count() })
+			.from(orders)
+			.where(and(...where))
+	]);
+	return { rows, total: total?.n ?? 0, page, pageSize: ORDERS_PAGE_SIZE };
+}
+
+/** Paid orders and revenue, for the merchant home page. */
+export async function orderSummary(storeId: string) {
+	const [row] = await db
+		.select({
+			paid: sql<number>`count(*) filter (where ${orders.status} = 'paid')`.mapWith(Number),
+			revenue:
+				sql<number>`coalesce(sum(${orders.totalPaise}) filter (where ${orders.status} = 'paid' and ${orders.gatewayMode} = 'live'), 0)`.mapWith(
+					Number
+				)
+		})
+		.from(orders)
+		.where(eq(orders.storeId, storeId));
+	return row ?? { paid: 0, revenue: 0 };
+}
+
+/** Merchant cancels an unpaid order (e.g. an abandoned checkout). */
+export async function cancelPendingOrder(storeId: string, actorId: string, orderId: string) {
+	const updated = await db
+		.update(orders)
+		.set({ status: 'cancelled', cancelledAt: new Date(), updatedAt: new Date() })
+		.where(and(eq(orders.storeId, storeId), eq(orders.id, orderId), eq(orders.status, 'pending')))
+		.returning({ id: orders.id });
+	if (updated.length) {
+		await addOrderEvent(storeId, orderId, {
+			type: 'cancelled',
+			message: 'Cancelled before payment',
+			actor: 'merchant'
+		});
+		await audit({
+			storeId,
+			actorType: 'merchant',
+			actorId,
+			action: 'order.cancelled',
+			metadata: { orderId }
+		});
+	}
+	return updated.length > 0;
+}

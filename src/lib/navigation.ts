@@ -21,14 +21,16 @@ export type NavItem = {
 	phase: Phase;
 	/** Match only the exact path (for dashboards and "new" pages). */
 	exact?: boolean;
+	/** Built ahead of CURRENT_PHASE, so not shown as planned. */
+	ready?: boolean;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
 
 /** The phase being built now. Sections from later phases show as planned. */
-export const CURRENT_PHASE: Phase = 0;
+export const CURRENT_PHASE: Phase = 3;
 
-export const isPlanned = (item: NavItem) => item.phase > CURRENT_PHASE;
+export const isPlanned = (item: NavItem) => item.phase > CURRENT_PHASE && !item.ready;
 
 // ---------------------------------------------------------------------------
 // Sympho Admin (admin.symphokart.com): the SymphoKart platform team
@@ -198,6 +200,119 @@ export const merchantNav: NavGroup[] = [
 				hint: 'Your store at a glance',
 				phase: 0,
 				exact: true
+			}
+		]
+	},
+	{
+		label: 'Catalog',
+		items: [
+			{
+				name: 'Products',
+				href: '/admin/products',
+				icon: 'inventory_2',
+				hint: 'Add and edit what you sell',
+				phase: 1
+			},
+			{
+				name: 'Categories',
+				href: '/admin/categories',
+				icon: 'category',
+				hint: 'Group products for shoppers',
+				phase: 1
+			},
+			{
+				name: 'Inventory',
+				href: '/admin/inventory',
+				icon: 'warehouse',
+				hint: 'Keep stock counts right',
+				phase: 1
+			}
+		]
+	},
+	{
+		label: 'Sales',
+		items: [
+			{
+				name: 'Orders',
+				href: '/admin/orders',
+				icon: 'receipt_long',
+				hint: 'See and pack new orders',
+				phase: 2
+			},
+			{
+				name: 'Customers',
+				href: '/admin/customers',
+				icon: 'group',
+				hint: 'Know who buys from you',
+				phase: 3
+			},
+			{
+				name: 'Offers',
+				href: '/admin/offers',
+				icon: 'sell',
+				hint: 'Run discounts and coupons',
+				phase: 5
+			}
+		]
+	},
+	{
+		label: 'Fulfilment',
+		items: [
+			{
+				name: 'Shipping',
+				href: '/admin/shipping',
+				icon: 'local_shipping',
+				hint: 'Ship orders with couriers',
+				phase: 3
+			},
+			{
+				name: 'Returns',
+				href: '/admin/returns',
+				icon: 'assignment_return',
+				hint: 'Handle returns and exchanges',
+				phase: 3
+			}
+		]
+	},
+	{
+		label: 'Settings',
+		items: [
+			{
+				name: 'Business details',
+				href: '/admin/settings/business',
+				icon: 'badge',
+				hint: 'Legal name, GSTIN and address',
+				phase: 1
+			},
+			{
+				name: 'Payments',
+				href: '/admin/settings/payments',
+				icon: 'account_balance',
+				hint: 'Connect your Razorpay account',
+				phase: 1
+			},
+			{
+				name: 'Storefront',
+				href: '/admin/settings/storefront',
+				icon: 'palette',
+				hint: 'Theme, logo and publishing',
+				phase: 2
+			},
+			{
+				name: 'Staff',
+				href: '/admin/settings/staff',
+				icon: 'manage_accounts',
+				hint: 'Invite staff and set roles',
+				phase: 4,
+				ready: true
+			},
+			{
+				name: 'Domain',
+				href: '/admin/settings/domain',
+				icon: 'language',
+				hint: 'Use your own web address',
+				phase: 4,
+				ready: true
 			}
 		]
 	}

@@ -3,8 +3,12 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/public';
 import { resolveHost, routePrefixFor } from '$lib/tenant/host';
 import { findStoreBySlug } from '$lib/server/tenant/stores';
+import { findStoreByDomain } from '$lib/server/tenant/domains';
 import { requestMeta, validatePlatformSession } from '$lib/server/identity/platform';
 import { validateMerchantSession } from '$lib/server/identity/merchant';
+import { validateCustomerSession } from '$lib/server/identity/customer';
+import { isPreviewing } from '$lib/server/storefront/preview';
+import { areaForRoute, canAccess } from '$lib/identity/merchant-access';
 import {
 	clearSessionCookie,
 	readSessionCookie,
@@ -15,6 +19,8 @@ import {
  *  because form actions run before layout loads. */
 const PLATFORM_APP = '/platform/(app)';
 const MERCHANT_APP = '/store/admin/(app)';
+const STOREFRONT = '/store/(storefront)';
+const CUSTOMER_APP = '/store/(storefront)/account/(app)';
 
 const isAdminPath = (p: string) => p === '/admin' || p.startsWith('/admin/');
 
@@ -34,6 +40,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.platformUser = null;
 	event.locals.platformSessionId = null;
 	event.locals.merchantUser = null;
+	event.locals.customerUser = null;
+	event.locals.storefront = { open: false, preview: false };
 
 	// The route must belong to this host's folder. `reroute` guarantees it;
 	// this is the second lock on the same door.
@@ -50,22 +58,66 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	if (target.kind === 'store') {
-		// The store comes from the host and nothing else (README core rule 2).
-		event.locals.store = await findStoreBySlug(target.slug);
+	if (target.kind === 'store' || target.kind === 'custom') {
+		// The store comes from the host and nothing else (README core rule 2):
+		// its subdomain, or a custom domain the store has proven it owns.
+		if (target.kind === 'store') {
+			event.locals.store = await findStoreBySlug(target.slug);
+		} else {
+			const found = await findStoreByDomain(target.domain);
+			if (found.redirectTo) {
+				const port = event.url.port ? ':' + event.url.port : '';
+				redirect(
+					308,
+					`${event.url.protocol}//${found.redirectTo}${port}${event.url.pathname}${event.url.search}`
+				);
+			}
+			event.locals.store = found.store;
+		}
 
 		if (event.locals.store && isAdminPath(event.url.pathname)) {
 			await loadMerchantUser(event, event.locals.store.id);
 			if (routeId?.startsWith(MERCHANT_APP) && !event.locals.merchantUser) {
 				redirect(303, loginRedirect('/admin/login', event.url));
 			}
+			// Staff roles: checked here so it covers page data and form actions alike.
+			// (Read back through the type: TypeScript thinks the assignment above still holds.)
+			const merchant = event.locals.merchantUser as App.Locals['merchantUser'];
+			if (routeId?.startsWith(MERCHANT_APP) && merchant) {
+				const area = areaForRoute(routeId);
+				if (!canAccess(merchant.access, area)) {
+					redirect(303, `/admin?denied=${area ?? 'page'}`);
+				}
+			}
+		}
+
+		if (event.locals.store && !isAdminPath(event.url.pathname)) {
+			const store = event.locals.store;
+			// Live stores are open to everyone. Unpublished ones only to their
+			// merchant's preview; a suspended store is closed to all.
+			const preview = store.status === 'setup' && isPreviewing(event.cookies, store.id);
+			event.locals.storefront = { open: store.status === 'live' || preview, preview };
+
+			if (routeId?.startsWith(STOREFRONT)) {
+				// A closed store shows only its "getting ready" home page.
+				if (!event.locals.storefront.open && routeId !== STOREFRONT) redirect(303, '/');
+				if (event.locals.storefront.open) await loadCustomerUser(event, store.id);
+				if (routeId.startsWith(CUSTOMER_APP) && !event.locals.customerUser) {
+					redirect(303, loginRedirect('/account/login', event.url));
+				}
+			}
 		}
 	}
 
 	// Storefront and marketing pages are always light (design.md §8);
 	// the two admin consoles follow the viewer's theme choice.
+	// Invoices and credit notes are paper, so they are light in the admin too.
 	const lockLight =
-		target.kind === 'marketing' || (target.kind === 'store' && !isAdminPath(event.url.pathname));
+		target.kind === 'marketing' ||
+		((target.kind === 'store' || target.kind === 'custom') &&
+			(!isAdminPath(event.url.pathname) ||
+				event.url.pathname.endsWith('/invoice') ||
+				event.url.pathname.includes('/credit-notes/')));
 
 	const response = await resolve(event, {
 		transformPageChunk: ({ html }) =>
@@ -76,7 +128,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Frame-Options', 'DENY');
 	// Invite links carry a token in the path: never send the path to other sites.
 	response.headers.set('Referrer-Policy', 'same-origin');
-	if (event.locals.platformUser || event.locals.merchantUser) {
+	if (event.locals.platformUser || event.locals.merchantUser || event.locals.customerUser) {
 		response.headers.set('Cache-Control', 'private, no-store');
 	}
 	return response;
@@ -105,6 +157,18 @@ async function loadMerchantUser(event: RequestEvent, storeId: string) {
 	}
 	setSessionCookie(event.cookies, 'merchant', token, session.expiresAt);
 	event.locals.merchantUser = session.user;
+}
+
+async function loadCustomerUser(event: RequestEvent, storeId: string) {
+	const token = readSessionCookie(event.cookies, 'customer');
+	if (!token) return;
+	const session = await validateCustomerSession(storeId, token);
+	if (!session) {
+		clearSessionCookie(event.cookies, 'customer');
+		return;
+	}
+	setSessionCookie(event.cookies, 'customer', token, session.expiresAt);
+	event.locals.customerUser = session.user;
 }
 
 function loginRedirect(loginPath: string, url: URL): string {

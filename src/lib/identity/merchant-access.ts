@@ -1,0 +1,169 @@
+/**
+ * Who can do what in the merchant admin. Pure and browser-safe: the server
+ * hook enforces it on every page and form action, and the UI uses the same
+ * rules to hide what a person cannot open.
+ *
+ * Fixed roles, so an owner can explain them in one sentence each:
+ * - owner:   everything (the account the SymphoKart team onboarded)
+ * - manager: runs the store day to day; not payment keys, staff, domain or publishing
+ * - orders:  packs, ships and handles returns; no refunds
+ * - catalog: products, categories and stock
+ */
+import type { NavGroup } from '$lib/navigation';
+
+export const STAFF_ROLES = ['manager', 'orders', 'catalog'] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+export type MerchantAccess = 'owner' | StaffRole;
+
+export const ROLE_INFO: Record<MerchantAccess, { label: string; summary: string }> = {
+	owner: { label: 'Owner', summary: 'Everything, including payments, staff and publishing' },
+	manager: {
+		label: 'Manager',
+		summary:
+			'Orders, refunds, catalog, customers and store settings. Not payments, staff, domain or publishing'
+	},
+	orders: {
+		label: 'Orders',
+		summary: 'Orders, shipping, returns and customers. No refunds'
+	},
+	catalog: { label: 'Catalog', summary: 'Products, categories and inventory' }
+};
+
+export const isStaffRole = (v: unknown): v is StaffRole =>
+	typeof v === 'string' && (STAFF_ROLES as readonly string[]).includes(v);
+
+/** Sections of the merchant admin, one per route folder. */
+export type Area =
+	| 'home'
+	| 'setup'
+	| 'catalog'
+	| 'orders'
+	| 'offers'
+	| 'business'
+	| 'payments'
+	| 'storefront'
+	| 'staff'
+	| 'domain'
+	| 'preview';
+
+export const AREA_LABEL: Record<Area, string> = {
+	home: 'Home',
+	setup: 'Setup',
+	catalog: 'Catalog',
+	orders: 'Orders',
+	offers: 'Offers',
+	business: 'Business details',
+	payments: 'Payments',
+	storefront: 'Storefront settings',
+	staff: 'Staff',
+	domain: 'Domain',
+	preview: 'Preview'
+};
+
+const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
+	owner: new Set<Area>([
+		'home',
+		'setup',
+		'catalog',
+		'orders',
+		'offers',
+		'business',
+		'payments',
+		'storefront',
+		'staff',
+		'domain',
+		'preview'
+	]),
+	manager: new Set<Area>([
+		'home',
+		'setup',
+		'catalog',
+		'orders',
+		'offers',
+		'business',
+		'payments',
+		'storefront',
+		'preview'
+	]),
+	orders: new Set<Area>(['home', 'orders', 'preview']),
+	catalog: new Set<Area>(['home', 'catalog', 'preview'])
+};
+
+/** Actions inside a section that need more than access to it. */
+export type Capability =
+	| 'refunds' // refund or cancel a paid order, refund a return
+	| 'sales' // revenue figures on Home
+	| 'payments.manage' // connect or change Razorpay keys
+	| 'publish' // publish or take the store offline
+	| 'staff.manage';
+
+const CAPABILITIES: Record<MerchantAccess, ReadonlySet<Capability>> = {
+	owner: new Set<Capability>(['refunds', 'sales', 'payments.manage', 'publish', 'staff.manage']),
+	manager: new Set<Capability>(['refunds', 'sales']),
+	orders: new Set<Capability>(),
+	catalog: new Set<Capability>()
+};
+
+/** A staff account with no role row gets Home only: missing data never widens access. */
+export function canAccess(access: MerchantAccess | null, area: Area | null): boolean {
+	if (area === 'home') return true;
+	if (!access || !area) return access === 'owner';
+	return AREAS[access].has(area);
+}
+
+export function can(access: MerchantAccess | null, capability: Capability): boolean {
+	return !!access && CAPABILITIES[access].has(capability);
+}
+
+const MERCHANT_APP = '/store/admin/(app)';
+
+/** Route folder → section. Prefix match on whole segments. */
+const ROUTE_AREAS: [string, Area][] = [
+	['/setup', 'setup'],
+	['/products', 'catalog'],
+	['/categories', 'catalog'],
+	['/inventory', 'catalog'],
+	['/orders', 'orders'],
+	['/customers', 'orders'],
+	['/shipping', 'orders'],
+	['/returns', 'orders'],
+	['/offers', 'offers'],
+	['/settings/business', 'business'],
+	['/settings/payments', 'payments'],
+	['/settings/storefront', 'storefront'],
+	['/settings/staff', 'staff'],
+	['/settings/domain', 'domain'],
+	['/preview', 'preview']
+];
+
+/**
+ * The section a merchant admin route belongs to, from SvelteKit's route id.
+ * A route not listed here returns null, which only the owner may open, so a
+ * new page is closed to staff until it is given a section.
+ */
+export function areaForRoute(routeId: string): Area | null {
+	if (!routeId.startsWith(MERCHANT_APP)) return null;
+	const rest = routeId.slice(MERCHANT_APP.length);
+	if (rest === '') return 'home';
+	for (const [prefix, area] of ROUTE_AREAS) {
+		if (rest === prefix || rest.startsWith(prefix + '/')) return area;
+	}
+	return null;
+}
+
+/** The admin path for a nav href (/admin/orders → route id), for filtering the menu. */
+function areaForHref(href: string): Area | null {
+	const path = href.replace(/^\/admin/, '');
+	return areaForRoute(MERCHANT_APP + path);
+}
+
+/** The menu with only the sections this person can open; empty groups dropped. */
+export function navFor(nav: NavGroup[], access: MerchantAccess | null): NavGroup[] {
+	return nav
+		.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(access, areaForHref(i.href))) }))
+		.filter((g) => g.items.length > 0);
+}
+
+export function isArea(v: unknown): v is Area {
+	return typeof v === 'string' && v in AREA_LABEL;
+}

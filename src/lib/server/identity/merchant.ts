@@ -6,6 +6,8 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { merchantInvites, merchantSessions, merchantUsers } from '$lib/server/db/schema';
+import { merchantStaff } from '$lib/server/db/schema-store';
+import type { MerchantAccess } from '$lib/identity/merchant-access';
 import { burnPasswordCheck, verifyPassword } from './password';
 import { generateToken, hashToken, SESSION_RENEW_MS, SESSION_TTL_MS } from './tokens';
 
@@ -14,6 +16,8 @@ export type MerchantSessionUser = {
 	email: string;
 	name: string;
 	role: 'owner' | 'staff';
+	/** What this person can open: 'owner', their staff role, or null (Home only). */
+	access: MerchantAccess | null;
 };
 
 export async function authenticateMerchant(storeId: string, email: string, password: string) {
@@ -62,7 +66,8 @@ export async function validateMerchantSession(storeId: string, token: string) {
 				name: merchantUsers.name,
 				role: merchantUsers.role,
 				status: merchantUsers.status
-			}
+			},
+			staffRole: merchantStaff.role
 		})
 		.from(merchantSessions)
 		.innerJoin(
@@ -70,6 +75,13 @@ export async function validateMerchantSession(storeId: string, token: string) {
 			and(
 				eq(merchantUsers.storeId, merchantSessions.storeId),
 				eq(merchantUsers.id, merchantSessions.merchantUserId)
+			)
+		)
+		.leftJoin(
+			merchantStaff,
+			and(
+				eq(merchantStaff.storeId, merchantUsers.storeId),
+				eq(merchantStaff.merchantUserId, merchantUsers.id)
 			)
 		)
 		.where(and(eq(merchantSessions.id, id), eq(merchantSessions.storeId, storeId)))
@@ -94,8 +106,10 @@ export async function validateMerchantSession(storeId: string, token: string) {
 			.where(and(eq(merchantSessions.id, id), eq(merchantSessions.storeId, storeId)));
 	}
 
-	const { status: _status, ...user } = row.user;
-	return { user: user satisfies MerchantSessionUser, expiresAt };
+	const { status: _status, ...rest } = row.user;
+	const access: MerchantAccess | null = rest.role === 'owner' ? 'owner' : (row.staffRole ?? null);
+	const user: MerchantSessionUser = { ...rest, access };
+	return { user, expiresAt };
 }
 
 export async function invalidateMerchantSession(storeId: string, token: string) {
@@ -111,7 +125,8 @@ export async function findOpenInvite(storeId: string, token: string) {
 			inviteId: merchantInvites.id,
 			merchantUserId: merchantUsers.id,
 			email: merchantUsers.email,
-			name: merchantUsers.name
+			name: merchantUsers.name,
+			role: merchantUsers.role
 		})
 		.from(merchantInvites)
 		.innerJoin(

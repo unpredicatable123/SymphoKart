@@ -49,6 +49,8 @@ export type LayoutInput = Brand & {
 	body: string;
 	/** Why the recipient is getting this email. */
 	footerReason: string;
+	/** Emails to a store's customers show the store's name instead of the SymphoKart wordmark. */
+	storeName?: string;
 };
 
 /** The whole document: canvas, logo, card, footer. */
@@ -73,7 +75,7 @@ export function emailLayout(i: LayoutInput): string {
 <tr><td align="center" style="padding:32px 16px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
     <tr><td style="padding:0 4px 20px;font-family:${FONT};font-size:20px;font-weight:700;letter-spacing:-0.02em">
-      <a href="${e(i.homeUrl)}" style="text-decoration:none;color:${C.ink}">Sympho<span style="color:${C.brand}">Kart</span></a>
+      <a href="${e(i.homeUrl)}" style="text-decoration:none;color:${C.ink}">${i.storeName ? e(i.storeName) : `Sympho<span style="color:${C.brand}">Kart</span>`}</a>
     </td></tr>
     <tr><td class="card" style="background:${C.surface};border:1px solid ${C.line};border-radius:14px;padding:32px;font-family:${FONT};color:${C.ink}">
       <h1 class="h1" style="margin:0 0 16px;font-size:23px;line-height:1.3;font-weight:600;letter-spacing:-0.02em;color:${C.ink}">${e(i.heading)}</h1>
@@ -81,7 +83,7 @@ export function emailLayout(i: LayoutInput): string {
     </td></tr>
     <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${C.inkMute}">
       ${e(i.footerReason)}<br>
-      <span style="color:${C.inkMute}">Sympho<span style="color:${C.brandStrong};font-weight:600">Kart</span> · Online stores for Indian businesses</span>
+      <span style="color:${C.inkMute}">${i.storeName ? `${e(i.storeName)} · Powered by Sympho<span style="color:${C.brandStrong};font-weight:600">Kart</span>` : `Sympho<span style="color:${C.brandStrong};font-weight:600">Kart</span> · Online stores for Indian businesses`}</span>
     </td></tr>
   </table>
 </td></tr>

@@ -12,7 +12,11 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const store = requireStore(locals);
 	const invite = await findOpenInvite(store.id, params.token);
-	return { invite: invite ? { name: invite.name, email: invite.email } : null };
+	return {
+		invite: invite
+			? { name: invite.name, email: invite.email, owner: invite.role === 'owner' }
+			: null
+	};
 };
 
 export const actions: Actions = {
