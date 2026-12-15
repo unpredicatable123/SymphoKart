@@ -3,11 +3,12 @@
  * host. Drafts and archived products never appear, and every query is
  * scoped by store_id (core rule 1).
  */
-import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { categories, products, productVariants } from '$lib/server/db/schema-store';
 import { listImages, mainImages } from '$lib/server/commerce/images';
 import { getProfile } from '$lib/server/tenant/profile';
+import type { Sort } from '$lib/storefront/browse';
 
 export const STOREFRONT_PAGE_SIZE = 24;
 
@@ -39,12 +40,36 @@ export async function storefrontCategories(storeId: string) {
 		.orderBy(asc(categories.position), asc(categories.name));
 }
 
-export async function listStorefrontProducts(
-	storeId: string,
-	f: { q?: string; categoryId?: string | null; page?: number; limit?: number } = {}
-) {
+export type ListFilters = {
+	q?: string;
+	categoryId?: string | null;
+	sort?: Sort;
+	minPaise?: number | null;
+	maxPaise?: number | null;
+	inStock?: boolean;
+	onSale?: boolean;
+	/** Only these products, in this order (home page "Featured"). */
+	productIds?: string[];
+	page?: number;
+	limit?: number;
+};
+
+/** Units sold in the last 90 days, after refunds, for "Best selling". */
+const unitsSold = sql<number>`(
+	select coalesce(sum(i.quantity - i.refunded_quantity), 0)
+	from order_items i
+	join orders o on o.store_id = i.store_id and o.id = i.order_id
+	where i.store_id = "products"."store_id" and i.product_id = "products"."id"
+		and o.paid_at is not null and o.paid_at >= now() - interval '90 days'
+)`;
+
+export async function listStorefrontProducts(storeId: string, f: ListFilters = {}) {
 	const where: (SQL | undefined)[] = [eq(products.storeId, storeId), eq(products.status, 'active')];
 	if (f.categoryId) where.push(eq(products.categoryId, f.categoryId));
+	if (f.productIds) {
+		if (!f.productIds.length) return { cards: [], total: 0, page: 1, pageSize: 0 };
+		where.push(inArray(products.id, f.productIds));
+	}
 	if (f.q) {
 		const pattern = like(f.q);
 		where.push(
@@ -55,16 +80,39 @@ export async function listStorefrontProducts(
 			)
 		);
 	}
+
+	// Price, stock and sale are about a product's variants, so they filter the groups.
+	const minPrice = sql<number>`min(${productVariants.pricePaise})`;
+	const having: SQL[] = [];
+	if (f.minPaise != null) having.push(sql`${minPrice} >= ${f.minPaise}`);
+	if (f.maxPaise != null) having.push(sql`${minPrice} <= ${f.maxPaise}`);
+	if (f.inStock)
+		having.push(
+			sql`bool_or(not ${productVariants.trackInventory} or ${productVariants.stock} > 0)`
+		);
+	if (f.onSale)
+		having.push(
+			sql`bool_or(${productVariants.mrpPaise} is not null and ${productVariants.mrpPaise} > ${productVariants.pricePaise})`
+		);
+
+	const order = {
+		new: [desc(products.createdAt)],
+		popular: [desc(unitsSold), desc(products.createdAt)],
+		'price-asc': [asc(minPrice), asc(products.name)],
+		'price-desc': [desc(minPrice), asc(products.name)],
+		name: [asc(sql`lower(${products.name})`)]
+	}[f.sort ?? 'new'];
+
 	const limit = f.limit ?? STOREFRONT_PAGE_SIZE;
 	const page = Math.max(1, f.page ?? 1);
 
-	const [rows, [total]] = await Promise.all([
+	const grouped = () =>
 		db
 			.select({
 				id: products.id,
 				slug: products.slug,
 				name: products.name,
-				minPrice: sql<number>`min(${productVariants.pricePaise})`.mapWith(Number),
+				minPrice: minPrice.mapWith(Number),
 				maxPrice: sql<number>`max(${productVariants.pricePaise})`.mapWith(Number),
 				mrp: sql<number | null>`max(${productVariants.mrpPaise})`.mapWith(Number),
 				inStock: sql<boolean>`bool_or(not ${productVariants.trackInventory} or ${productVariants.stock} > 0)`
@@ -79,14 +127,21 @@ export async function listStorefrontProducts(
 			)
 			.where(and(...where))
 			.groupBy(products.id)
-			.orderBy(desc(products.createdAt))
+			.having(having.length ? and(...having) : undefined);
+
+	const [rows, [total]] = await Promise.all([
+		grouped()
+			.orderBy(...order)
 			.limit(limit)
 			.offset((page - 1) * limit),
-		db
-			.select({ n: count() })
-			.from(products)
-			.where(and(...where))
+		db.select({ n: count() }).from(grouped().as('matching'))
 	]);
+
+	// Featured products keep the merchant's order.
+	if (f.productIds) {
+		const at = new Map(f.productIds.map((id, i) => [id, i]));
+		rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
+	}
 
 	const images = await mainImages(
 		storeId,

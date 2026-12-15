@@ -4,7 +4,7 @@
  * store id resolved from the request's host and filters by it: a shopper's
  * account at one store does not exist at another.
  */
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { db, isUniqueViolation } from '$lib/server/db';
 import {
 	customerPasswordResets,
@@ -131,6 +131,40 @@ export async function updateCustomerProfile(
 		.update(customerUsers)
 		.set(v)
 		.where(and(eq(customerUsers.storeId, storeId), eq(customerUsers.id, customerUserId)));
+}
+
+/**
+ * Changes the password after checking the current one, and signs out every
+ * other session of this customer. The session making the change stays.
+ */
+export async function changeCustomerPassword(
+	storeId: string,
+	customerUserId: string,
+	currentSessionToken: string,
+	current: string,
+	next: string
+): Promise<boolean> {
+	const user = and(eq(customerUsers.storeId, storeId), eq(customerUsers.id, customerUserId));
+	const [row] = await db
+		.select({ passwordHash: customerUsers.passwordHash })
+		.from(customerUsers)
+		.where(user)
+		.limit(1);
+	if (!row || !(await verifyPassword(row.passwordHash, current))) return false;
+	const passwordHash = await hashPassword(next);
+	await db.batch([
+		db.update(customerUsers).set({ passwordHash }).where(user),
+		db
+			.delete(customerSessions)
+			.where(
+				and(
+					eq(customerSessions.storeId, storeId),
+					eq(customerSessions.customerUserId, customerUserId),
+					ne(customerSessions.id, hashToken(currentSessionToken))
+				)
+			)
+	]);
+	return true;
 }
 
 // ---------------------------------------------------------------------------

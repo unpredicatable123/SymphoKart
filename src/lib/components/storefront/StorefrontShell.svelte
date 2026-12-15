@@ -15,6 +15,7 @@
 		theme,
 		settings,
 		categories,
+		announcement = null,
 		cartCount,
 		customer,
 		preview,
@@ -31,6 +32,8 @@
 			city: string | null;
 		};
 		categories: { id: string; name: string; slug: string }[];
+		/** The merchant's own bar text (Home page settings); shown on every theme. */
+		announcement?: string | null;
 		cartCount: number;
 		customer: { name: string } | null;
 		preview: boolean;
@@ -117,7 +120,11 @@
 		</div>
 	{/if}
 
-	{#if theme.announcement && offer}
+	{#if announcement}
+		<div class="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">
+			{announcement}
+		</div>
+	{:else if theme.announcement && offer}
 		<div class="bg-brand px-4 py-1.5 text-center text-xs font-medium text-white">{offer}</div>
 	{/if}
 

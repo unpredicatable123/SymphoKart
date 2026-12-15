@@ -25,8 +25,48 @@
 		form && 'errors' in form ? (form.errors as Record<string, string>) : {}
 	);
 
+	// A signed-in customer starts from their default saved address.
 	// svelte-ignore state_referenced_locally
-	let stateCode = $state(v?.stateCode ?? '');
+	const start = data.addresses[0];
+	// svelte-ignore state_referenced_locally
+	let chosen = $state<string>(v ? '' : (start?.id ?? ''));
+	// svelte-ignore state_referenced_locally
+	let addr = $state({
+		name: v?.name ?? start?.name ?? data.prefill.name,
+		phone: v?.phone ?? start?.phone ?? data.prefill.phone,
+		line1: v?.line1 ?? start?.line1 ?? '',
+		line2: v?.line2 ?? start?.line2 ?? '',
+		city: v?.city ?? start?.city ?? '',
+		pincode: v?.pincode ?? start?.pincode ?? ''
+	});
+	// svelte-ignore state_referenced_locally
+	let stateCode = $state(v?.stateCode ?? start?.stateCode ?? '');
+
+	function useAddress(id: string) {
+		chosen = id;
+		const a = data.addresses.find((x) => x.id === id);
+		if (!a) {
+			addr = {
+				name: data.prefill.name,
+				phone: data.prefill.phone,
+				line1: '',
+				line2: '',
+				city: '',
+				pincode: ''
+			};
+			stateCode = '';
+			return;
+		}
+		addr = {
+			name: a.name,
+			phone: a.phone,
+			line1: a.line1,
+			line2: a.line2,
+			city: a.city,
+			pincode: a.pincode
+		};
+		stateCode = a.stateCode;
+	}
 	let submitting = $state(false);
 	let paying = $state(false);
 	let notice = $state<string | null>(null);
@@ -191,7 +231,7 @@
 						inputmode="tel"
 						size="lg"
 						required
-						value={v?.phone ?? data.prefill.phone}
+						bind:value={addr.phone}
 						error={errors.phone}
 						hint="For delivery updates."
 					/>
@@ -200,6 +240,52 @@
 
 			<section class="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
 				<h2 class="font-semibold text-ink">Delivery address</h2>
+				{#if data.addresses.length}
+					<fieldset class="mt-4">
+						<legend class="sr-only">Saved addresses</legend>
+						<div class="grid gap-2 sm:grid-cols-2">
+							{#each data.addresses as a (a.id)}
+								<label
+									class="interactive flex cursor-pointer gap-3 rounded-xl border p-3 text-sm {chosen ===
+									a.id
+										? 'border-brand bg-brand-soft/40'
+										: 'border-line hover:border-line-2'}"
+								>
+									<input
+										type="radio"
+										name="savedAddress"
+										value={a.id}
+										checked={chosen === a.id}
+										onchange={() => useAddress(a.id)}
+										class="mt-0.5"
+									/>
+									<span class="min-w-0">
+										<span class="block font-medium text-ink">{a.name}</span>
+										<span class="block truncate text-ink-mute">
+											{a.line1}, {a.city}
+											{a.pincode}
+										</span>
+									</span>
+								</label>
+							{/each}
+							<label
+								class="interactive flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm {chosen ===
+								''
+									? 'border-brand bg-brand-soft/40'
+									: 'border-line hover:border-line-2'}"
+							>
+								<input
+									type="radio"
+									name="savedAddress"
+									value=""
+									checked={chosen === ''}
+									onchange={() => useAddress('')}
+								/>
+								<span class="font-medium text-ink">A different address</span>
+							</label>
+						</div>
+					</fieldset>
+				{/if}
 				<div class="mt-4 grid gap-4 sm:grid-cols-2">
 					<div class="sm:col-span-2">
 						<TextField
@@ -208,7 +294,7 @@
 							autocomplete="name"
 							size="lg"
 							required
-							value={v?.name ?? data.prefill.name}
+							bind:value={addr.name}
 							error={errors.name}
 						/>
 					</div>
@@ -219,7 +305,7 @@
 							autocomplete="address-line1"
 							size="lg"
 							required
-							value={v?.line1 ?? ''}
+							bind:value={addr.line1}
 							error={errors.line1}
 						/>
 					</div>
@@ -229,7 +315,7 @@
 							name="line2"
 							autocomplete="address-line2"
 							size="lg"
-							value={v?.line2 ?? ''}
+							bind:value={addr.line2}
 						/>
 					</div>
 					<TextField
@@ -238,7 +324,7 @@
 						autocomplete="address-level2"
 						size="lg"
 						required
-						value={v?.city ?? ''}
+						bind:value={addr.city}
 						error={errors.city}
 					/>
 					<TextField
@@ -249,7 +335,7 @@
 						maxlength={6}
 						size="lg"
 						required
-						value={v?.pincode ?? ''}
+						bind:value={addr.pincode}
 						error={errors.pincode}
 					/>
 					<div class="sm:col-span-2">
@@ -265,6 +351,12 @@
 						/>
 					</div>
 				</div>
+				{#if data.customer}
+					<label class="mt-4 flex items-center gap-2 text-sm text-ink-soft">
+						<input type="checkbox" name="saveAddress" checked class="rounded border-line-2" />
+						Save this address to my account
+					</label>
+				{/if}
 				<details class="group mt-5" open={!!v?.gstin}>
 					<summary class="cursor-pointer text-sm font-medium text-ink-soft hover:text-ink">
 						Buying for a business? Add your GSTIN

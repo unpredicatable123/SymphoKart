@@ -10,6 +10,7 @@
 		theme={data.theme}
 		settings={data.settings}
 		categories={data.categories}
+		announcement={data.announcement}
 		cartCount={data.cartCount}
 		customer={data.customer}
 		preview={data.preview}

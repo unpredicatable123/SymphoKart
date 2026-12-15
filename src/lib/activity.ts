@@ -37,6 +37,7 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'store.published': { text: 'Published the store', icon: 'rocket_launch' },
 	'store.unpublished': { text: 'Took the store offline', icon: 'visibility_off' },
 	'store.storefront_updated': { text: 'Changed storefront settings', icon: 'palette' },
+	'store.home_updated': { text: 'Changed the home page', icon: 'home' },
 	'order.paid': { text: 'Order paid', icon: 'receipt_long' },
 	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' },
 	'order.packed': { text: 'Packed an order', icon: 'inventory_2' },

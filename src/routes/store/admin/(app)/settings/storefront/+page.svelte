@@ -160,6 +160,25 @@
 	</section>
 
 	<!-- Look and delivery -->
+	<a
+		href="/admin/settings/storefront/home"
+		class="card interactive flex items-center gap-4 p-5 hover:border-line-2 sm:p-6"
+	>
+		<span
+			class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"
+			aria-hidden="true"
+		>
+			<Icon name="home" size={20} />
+		</span>
+		<span class="min-w-0 flex-1">
+			<span class="section-title block">Home page</span>
+			<span class="section-sub block">
+				Headline, banner photo, announcement bar, featured products and sections.
+			</span>
+		</span>
+		<Icon name="chevron_right" size={20} class="text-ink-mute" />
+	</a>
+
 	<form
 		method="POST"
 		action="?/settings"

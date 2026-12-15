@@ -706,6 +706,63 @@ export const storeDomains = pgTable(
 	]
 );
 
+// ---------------------------------------------------------------------------
+// Storefront home page (Phase 5): what the merchant arranged. No row means
+// the defaults in src/lib/storefront/home.ts.
+// ---------------------------------------------------------------------------
+
+export const storefrontHome = pgTable('storefront_home', {
+	storeId: uuid('store_id')
+		.primaryKey()
+		.references(() => stores.id, { onDelete: 'cascade' }),
+	announcement: text('announcement'),
+	heroTitle: text('hero_title'),
+	heroSubtitle: text('hero_subtitle'),
+	heroButton: text('hero_button'),
+	/** stores/{store_id}/home/… in R2, or null for no picture. */
+	heroImageKey: text('hero_image_key'),
+	/** HomeSection[], one of each type, in display order. */
+	sections: jsonb('sections').$type<unknown>().notNull(),
+	updatedAt: updatedAt()
+});
+
+// ---------------------------------------------------------------------------
+// Customer address book (Phase 5): saved delivery addresses that prefill
+// checkout. Orders keep their own copy, so editing one never changes an order.
+// ---------------------------------------------------------------------------
+
+export const customerAddresses = pgTable(
+	'customer_addresses',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		customerUserId: uuid('customer_user_id').notNull(),
+		name: text('name').notNull(),
+		phone: text('phone').notNull(),
+		line1: text('line1').notNull(),
+		line2: text('line2').notNull().default(''),
+		city: text('city').notNull(),
+		stateCode: text('state_code').notNull(),
+		pincode: text('pincode').notNull(),
+		isDefault: boolean('is_default').notNull().default(false),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		foreignKey({
+			name: 'customer_addresses_user_fk',
+			columns: [t.storeId, t.customerUserId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}).onDelete('cascade'),
+		unique('customer_addresses_store_id_key').on(t.storeId, t.id),
+		index('customer_addresses_store_user_idx').on(t.storeId, t.customerUserId),
+		// At most one default address per customer.
+		uniqueIndex('customer_addresses_one_default_key')
+			.on(t.storeId, t.customerUserId)
+			.where(sql`${t.isDefault}`)
+	]
+);
+
 export type StoreProfile = typeof storeProfiles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -719,3 +776,4 @@ export type Refund = typeof refunds.$inferSelect;
 export type ReturnRequest = typeof returnRequests.$inferSelect;
 export type MerchantStaff = typeof merchantStaff.$inferSelect;
 export type StoreDomain = typeof storeDomains.$inferSelect;
+export type CustomerAddress = typeof customerAddresses.$inferSelect;
