@@ -54,7 +54,7 @@
 				aria-hidden="true"
 			>
 				{#each ticks as t (t)}
-					<span class="absolute right-0 -translate-y-1/2" style="bottom: {(t / max) * 100}%">
+					<span class="absolute right-0 translate-y-1/2" style="bottom: {(t / max) * 100}%">
 						₹{compact.format(t)}
 					</span>
 				{/each}

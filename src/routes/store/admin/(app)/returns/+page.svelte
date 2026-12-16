@@ -2,6 +2,7 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
 	import { RETURN_STATUS } from '$lib/commerce/order-status';
 	import { returnReasonLabel } from '$lib/commerce/refund';
 	import { formatDateTime } from '$lib/format';
@@ -21,7 +22,7 @@
 <div class="mx-auto max-w-6xl space-y-6">
 	<PageHeader
 		title="Returns"
-		description="Return and exchange requests customers send from their order page, within the return window you set in Storefront settings."
+		description="Requests customers send from their order page. Approve, receive the parcel, then refund or send a replacement."
 	/>
 
 	<nav
@@ -31,75 +32,61 @@
 		{#each TABS as t (t.id)}
 			<a
 				href="/admin/returns{t.id === 'open' ? '' : `?tab=${t.id}`}"
-				class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold {data.tab ===
-				t.id
-					? 'bg-brand text-white'
-					: 'text-ink-soft hover:bg-surface-2'}"
+				class="rounded-lg px-3 py-1.5 text-xs font-semibold {data.tab === t.id
+					? 'bg-surface-3 text-ink'
+					: 'text-ink-mute hover:text-ink'}"
 				aria-current={data.tab === t.id ? 'page' : undefined}
 			>
 				{t.label}
-				{#if t.id === 'open'}
-					<span
-						class="rounded-full px-1.5 tabular-nums {data.tab === t.id
-							? 'bg-white/20'
-							: 'bg-surface-2 text-ink-mute'}"
-					>
-						{data.open}
-					</span>
-				{/if}
 			</a>
 		{/each}
 	</nav>
 
 	{#if data.rows.length}
-		<div class="card overflow-hidden">
-			<div class="overflow-x-auto">
-				<table class="w-full text-left">
-					<thead>
-						<tr
-							class="bg-surface-2 text-[10.5px] font-semibold tracking-[0.05em] text-ink-mute uppercase"
+		<ul class="card divide-y divide-line overflow-hidden text-ui text-ink-soft">
+			{#each data.rows as r (r.id)}
+				<li
+					class="grid gap-x-5 gap-y-2.5 px-4 py-3.5 hover:bg-surface-2 sm:px-5 md:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center"
+				>
+					<div>
+						<a
+							href="/admin/orders/{r.orderId}#return-{r.id}"
+							class="font-semibold text-ink hover:underline"
 						>
-							<th class="px-3.5 py-2.5">Request</th>
-							<th class="px-3.5 py-2.5">Order</th>
-							<th class="px-3.5 py-2.5">Reason</th>
-							<th class="px-3.5 py-2.5">Status</th>
-							<th class="px-3.5 py-2.5">Asked</th>
-						</tr>
-					</thead>
-					<tbody class="divide-y divide-line text-ui text-ink-soft">
-						{#each data.rows as r (r.id)}
-							<tr class="hover:bg-surface-2">
-								<td class="px-3.5 py-3">
-									<a href="/admin/returns/{r.id}" class="font-semibold text-ink hover:underline">
-										R-{r.number}
-									</a>
-									<p class="text-xs text-ink-mute">
-										{r.kind === 'exchange' ? 'Exchange' : 'Return'} · {units(r.items)} unit{units(
-											r.items
-										) === 1
-											? ''
-											: 's'}
-									</p>
-								</td>
-								<td class="px-3.5 py-3">
-									<a href="/admin/orders/{r.orderId}" class="text-ink hover:underline">
-										#{r.orderNumber}
-									</a>
-									<p class="text-xs text-ink-mute">{r.customerName}</p>
-								</td>
-								<td class="px-3.5 py-3">{returnReasonLabel(r.reason)}</td>
-								<td class="px-3.5 py-3">
-									<Badge tone={RETURN_STATUS[r.status]!.tone}>
-										{RETURN_STATUS[r.status]!.label}
-									</Badge>
-								</td>
-								<td class="px-3.5 py-3 text-xs">{formatDateTime(r.createdAt)}</td>
-							</tr>
+							R-{r.number}
+						</a>
+						<p class="text-xs text-ink-mute">
+							{r.kind === 'exchange' ? 'Exchange' : 'Return'} · {units(r.items)} unit{units(
+								r.items
+							) === 1
+								? ''
+								: 's'}
+						</p>
+					</div>
+					<div class="min-w-0">
+						<p class="truncate text-ink">{returnReasonLabel(r.reason)}</p>
+						<p class="truncate text-xs text-ink-mute">
+							Order #{r.orderNumber} · {r.customerName}
+						</p>
+					</div>
+					<div>
+						<Badge tone={RETURN_STATUS[r.status]!.tone}>{RETURN_STATUS[r.status]!.label}</Badge>
+						<p class="mt-1 text-xs text-ink-mute">{formatDateTime(r.createdAt)}</p>
+					</div>
+					<div class="flex flex-wrap gap-2 md:justify-end">
+						{#each r.links.filter((l) => l.tone === 'primary' && !l.blocked) as link (link.rel)}
+							<ActionLink {link} title="{link.label}: R-{r.number}" />
 						{/each}
-					</tbody>
-				</table>
-			</div>
-		</div>
+						<a
+							href="/admin/orders/{r.orderId}#return-{r.id}"
+							class="interactive inline-flex h-8 items-center rounded-xl px-3 text-xs font-semibold text-ink-soft hover:bg-surface-3"
+						>
+							Open
+						</a>
+					</div>
+				</li>
+			{/each}
+		</ul>
 	{:else}
 		<EmptyState
 			icon="assignment_return"

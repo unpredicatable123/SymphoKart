@@ -23,6 +23,23 @@ export type NavItem = {
 	exact?: boolean;
 	/** Built ahead of CURRENT_PHASE, so not shown as planned. */
 	ready?: boolean;
+	/** The pages of this workspace, shown as tabs above the page (merchant admin). */
+	tabs?: NavTab[];
+	/** Which work waiting adds up to the number beside the item. */
+	counts?: WorkKey[];
+	/** Filled in by the server (src/lib/server/flow/workspace.ts). */
+	count?: number;
+};
+
+/** Work a merchant can have waiting. */
+export type WorkKey = 'pack' | 'ship' | 'transit' | 'returns' | 'outOfStock';
+
+export type NavTab = {
+	name: string;
+	/** May carry a query, such as ?stage=ship; the page then says which tab is open. */
+	href: string;
+	counts?: WorkKey;
+	count?: number;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -133,178 +150,122 @@ export const platformNav: NavGroup[] = [
 // ---------------------------------------------------------------------------
 // Merchant admin ({store}.symphokart.com/admin): built out from Phase 1
 // Routes live in src/routes/store/admin/(app)/<href minus /admin>
+//
+// One item per job, not per page: everything needed to finish a job is a tab
+// of its workspace, in the order the work happens.
 // ---------------------------------------------------------------------------
 
 export const merchantNav: NavGroup[] = [
 	{
-		label: 'Store',
+		label: 'Every day',
 		items: [
 			{
 				name: 'Home',
 				href: '/admin',
 				icon: 'space_dashboard',
-				hint: 'Your store at a glance',
+				hint: 'See what needs doing',
 				phase: 0,
 				exact: true
 			},
 			{
-				name: 'Analytics',
-				href: '/admin/analytics',
-				icon: 'monitoring',
-				hint: 'See what sells and why',
-				phase: 6,
-				ready: true
-			}
-		]
-	},
-	{
-		label: 'Catalog',
-		items: [
+				name: 'Orders',
+				href: '/admin/orders',
+				icon: 'receipt_long',
+				hint: 'Pack, ship and handle returns',
+				phase: 2,
+				counts: ['pack', 'ship', 'returns'],
+				tabs: [
+					{ name: 'To pack', href: '/admin/orders?stage=pack', counts: 'pack' },
+					{ name: 'To ship', href: '/admin/orders?stage=ship', counts: 'ship' },
+					{ name: 'On the way', href: '/admin/orders?stage=transit', counts: 'transit' },
+					{ name: 'Returns', href: '/admin/returns', counts: 'returns' },
+					{ name: 'All orders', href: '/admin/orders?stage=all' },
+					{ name: 'Customers', href: '/admin/customers' }
+				]
+			},
 			{
 				name: 'Products',
 				href: '/admin/products',
 				icon: 'inventory_2',
-				hint: 'Add and edit what you sell',
-				phase: 1
-			},
-			{
-				name: 'Categories',
-				href: '/admin/categories',
-				icon: 'category',
-				hint: 'Group products for shoppers',
-				phase: 1
-			},
-			{
-				name: 'Inventory',
-				href: '/admin/inventory',
-				icon: 'warehouse',
-				hint: 'Keep stock counts right',
-				phase: 1
-			},
-			{
-				name: 'Reviews',
-				href: '/admin/reviews',
-				icon: 'reviews',
-				hint: 'Read and moderate reviews',
-				phase: 5,
-				ready: true
+				hint: 'What you sell and its stock',
+				phase: 1,
+				tabs: [
+					{ name: 'All products', href: '/admin/products' },
+					{ name: 'Stock', href: '/admin/inventory', counts: 'outOfStock' },
+					{ name: 'Categories', href: '/admin/categories' },
+					{ name: 'Reviews', href: '/admin/reviews' }
+				]
 			}
 		]
 	},
 	{
-		label: 'Sales',
+		label: 'Grow',
 		items: [
-			{
-				name: 'Orders',
-				href: '/admin/orders',
-				icon: 'receipt_long',
-				hint: 'See and pack new orders',
-				phase: 2
-			},
-			{
-				name: 'Customers',
-				href: '/admin/customers',
-				icon: 'group',
-				hint: 'Know who buys from you',
-				phase: 3
-			},
 			{
 				name: 'Offers',
 				href: '/admin/offers',
 				icon: 'sell',
 				hint: 'Run discounts and coupons',
 				phase: 5,
-				ready: true
+				ready: true,
+				tabs: [
+					{ name: 'Offers', href: '/admin/offers' },
+					{ name: 'Refer a friend', href: '/admin/offers/referral' }
+				]
+			},
+			{
+				name: 'Money',
+				href: '/admin/analytics',
+				icon: 'monitoring',
+				hint: 'What comes in and what goes out',
+				phase: 6,
+				ready: true,
+				tabs: [
+					{ name: 'Sales', href: '/admin/analytics' },
+					{ name: 'Expenses', href: '/admin/expenses' }
+				]
 			}
 		]
 	},
 	{
-		label: 'Fulfilment',
+		label: 'Your store',
 		items: [
 			{
-				name: 'Shipping',
-				href: '/admin/shipping',
-				icon: 'local_shipping',
-				hint: 'Ship orders with couriers',
-				phase: 3
-			},
-			{
-				name: 'Returns',
-				href: '/admin/returns',
-				icon: 'assignment_return',
-				hint: 'Handle returns and exchanges',
-				phase: 3
-			}
-		]
-	},
-	{
-		label: 'Settings',
-		items: [
-			{
-				name: 'Business details',
-				href: '/admin/settings/business',
-				icon: 'badge',
-				hint: 'Legal name, GSTIN and address',
-				phase: 1
-			},
-			{
-				name: 'Payments',
-				href: '/admin/settings/payments',
-				icon: 'account_balance',
-				hint: 'Connect your Razorpay account',
-				phase: 1
-			},
-			{
-				name: 'Storefront',
+				name: 'Online store',
 				href: '/admin/settings/storefront',
-				icon: 'palette',
-				hint: 'Theme, logo and publishing',
-				phase: 2
+				icon: 'storefront',
+				hint: 'Look, home page and publishing',
+				phase: 2,
+				tabs: [
+					{ name: 'Look and delivery', href: '/admin/settings/storefront' },
+					{ name: 'Home page', href: '/admin/settings/storefront/home' },
+					{ name: 'Domain', href: '/admin/settings/domain' }
+				]
 			},
 			{
-				name: 'Staff',
-				href: '/admin/settings/staff',
-				icon: 'manage_accounts',
-				hint: 'Invite staff and set roles',
-				phase: 4,
-				ready: true
+				name: 'Settings',
+				href: '/admin/settings/business',
+				icon: 'settings',
+				hint: 'Business, payments, staff and plan',
+				phase: 1,
+				tabs: [
+					{ name: 'Business details', href: '/admin/settings/business' },
+					{ name: 'Payments', href: '/admin/settings/payments' },
+					{ name: 'Staff', href: '/admin/settings/staff' },
+					{ name: 'Subscription', href: '/admin/settings/subscription' }
+				]
 			},
-			{
-				name: 'Domain',
-				href: '/admin/settings/domain',
-				icon: 'language',
-				hint: 'Use your own web address',
-				phase: 4,
-				ready: true
-			},
-			{
-				name: 'Subscription',
-				href: '/admin/settings/subscription',
-				icon: 'workspace_premium',
-				hint: 'Your SymphoKart plan, renewal and invoices',
-				phase: 4,
-				ready: true
-			}
-		]
-	},
-	{
-		label: 'Help',
-		items: [
 			{
 				name: 'Help',
 				href: '/admin/help',
 				icon: 'contact_support',
 				hint: 'Ask SymphoKart for help',
 				phase: 4,
-				ready: true
-			},
-			{
-				name: 'Support access',
-				href: '/admin/settings/support',
-				icon: 'admin_panel_settings',
-				hint: 'Approve SymphoKart looking inside',
-				phase: 4,
-				ready: true
+				ready: true,
+				tabs: [
+					{ name: 'Tickets', href: '/admin/help' },
+					{ name: 'Support access', href: '/admin/settings/support' }
+				]
 			}
 		]
 	}
@@ -312,20 +273,50 @@ export const merchantNav: NavGroup[] = [
 
 // ---------------------------------------------------------------------------
 
+const pathOf = (href: string) => href.split('?')[0]!;
+const covers = (href: string, pathname: string) =>
+	pathname === pathOf(href) || pathname.startsWith(pathOf(href) + '/');
+
+/** How exactly an item matches a path: the length of its longest matching page, or -1. */
+function matchLength(item: NavItem, pathname: string): number {
+	if (item.exact) return pathname === item.href ? item.href.length : -1;
+	let best = -1;
+	for (const href of [item.href, ...(item.tabs ?? []).map((t) => t.href)]) {
+		if (covers(href, pathname)) best = Math.max(best, pathOf(href).length);
+	}
+	return best;
+}
+
 export function isActive(item: NavItem, pathname: string): boolean {
-	if (item.exact) return pathname === item.href;
-	return pathname === item.href || pathname.startsWith(item.href + '/');
+	return matchLength(item, pathname) >= 0;
 }
 
 /** The most specific item that matches, and its group, for the breadcrumb. */
 export function findCurrent(nav: NavGroup[], pathname: string) {
 	let best: { group: NavGroup; item: NavItem } | null = null;
+	let length = -1;
 	for (const group of nav) {
 		for (const item of group.items) {
-			if (isActive(item, pathname) && (!best || item.href.length > best.item.href.length)) {
+			const n = matchLength(item, pathname);
+			if (n > length) {
 				best = { group, item };
+				length = n;
 			}
 		}
+	}
+	return best;
+}
+
+/**
+ * The open tab of a workspace. Tabs that share a path (the stages of an order)
+ * can only be told apart by the page, which passes `open`.
+ */
+export function currentTab(tabs: NavTab[], pathname: string, open?: string | null): NavTab | null {
+	if (open) return tabs.find((t) => t.href === open) ?? null;
+	let best: NavTab | null = null;
+	for (const t of tabs) {
+		if (covers(t.href, pathname) && (!best || pathOf(t.href).length > pathOf(best.href).length))
+			best = t;
 	}
 	return best;
 }

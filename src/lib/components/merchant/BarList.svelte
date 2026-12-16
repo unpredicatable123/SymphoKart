@@ -13,9 +13,15 @@
 		<li>
 			<div class="flex items-baseline justify-between gap-3 text-ui">
 				{#if r.href}
-					<a href={r.href} class="min-w-0 truncate text-ink hover:underline">{r.label}</a>
+					<a
+						href={r.href}
+						title={r.label}
+						class="line-clamp-2 min-w-0 wrap-anywhere text-ink hover:underline"
+					>
+						{r.label}
+					</a>
 				{:else}
-					<span class="min-w-0 truncate text-ink">{r.label}</span>
+					<span title={r.label} class="line-clamp-2 min-w-0 wrap-anywhere text-ink">{r.label}</span>
 				{/if}
 				<span class="shrink-0 font-medium text-ink tabular-nums">{r.value}</span>
 			</div>

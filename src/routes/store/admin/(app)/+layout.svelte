@@ -1,19 +1,23 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import ConsoleShell from '$lib/components/ConsoleShell.svelte';
 	import StoreStatusBadge from '$lib/components/StoreStatusBadge.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import SetupBar from '$lib/components/merchant/SetupBar.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Toaster from '$lib/components/Toaster.svelte';
-	import { merchantNav } from '$lib/navigation';
-	import { navFor } from '$lib/identity/merchant-access';
+	import WorkspaceTabs from '$lib/components/merchant/WorkspaceTabs.svelte';
+	import { currentTab, findCurrent } from '$lib/navigation';
 	import { formatDateTime } from '$lib/format';
 
 	let { data, children } = $props();
-	// Only the sections this person's role can open.
-	const nav = $derived(navFor(merchantNav, data.user.access));
+	// The server sends the menu: only what this person's role can open.
+	const workspace = $derived(findCurrent(data.nav, page.url.pathname)?.item);
+	const tabs = $derived((workspace?.tabs?.length ?? 0) > 1 ? workspace!.tabs! : null);
 </script>
 
 <ConsoleShell
-	{nav}
+	nav={data.nav}
 	logoSubtitle={data.store.name}
 	user={data.user}
 	logoutAction={data.support ? '/admin/support/exit' : '/admin/logout'}
@@ -43,6 +47,15 @@
 			</form>
 		</div>
 	{/if}
+	{#if data.setupBar}<SetupBar {...data.setupBar} />{/if}
+	{#if tabs}
+		<WorkspaceTabs
+			label={workspace!.name}
+			{tabs}
+			current={currentTab(tabs, page.url.pathname, page.data.openTab)}
+		/>
+	{/if}
+	<Notify param="setup" value="done" message="Business details saved." />
 	{@render children()}
 </ConsoleShell>
 <Toaster />

@@ -6,9 +6,9 @@
  *
  * Every query is scoped by the store id from locals.store.
  */
-import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { orderItems, orders, refunds } from '$lib/server/db/schema-store';
+import { orders, refunds } from '$lib/server/db/schema-store';
 import { audit } from '$lib/server/platform-ops/audit';
 import { getProfile } from '$lib/server/tenant/profile';
 import { formatDate } from '$lib/format';
@@ -192,59 +192,4 @@ export async function markDelivered(
 	}));
 	await rewardReferral(store, orderId, current);
 	return true;
-}
-
-// ---------------------------------------------------------------------------
-// Shipping queue
-// ---------------------------------------------------------------------------
-
-export type ShippingTab = 'pack' | 'ship' | 'transit';
-
-const TAB_STATE = { pack: 'unfulfilled', ship: 'packed', transit: 'shipped' } as const;
-
-export async function shippingCounts(storeId: string) {
-	const rows = await db
-		.select({ fulfilment: orders.fulfilment, n: count() })
-		.from(orders)
-		.where(and(eq(orders.storeId, storeId), eq(orders.status, 'paid')))
-		.groupBy(orders.fulfilment);
-	const n = (f: string) => rows.find((r) => r.fulfilment === f)?.n ?? 0;
-	return { pack: n('unfulfilled'), ship: n('packed'), transit: n('shipped') };
-}
-
-export async function listShippingQueue(storeId: string, tab: ShippingTab) {
-	return (
-		db
-			.select({
-				id: orders.id,
-				number: orders.number,
-				customerName: sql<string>`${orders.shippingAddress}->>'name'`,
-				city: sql<string>`${orders.shippingAddress}->>'city'`,
-				stateCode: sql<string>`${orders.shippingAddress}->>'stateCode'`,
-				pincode: sql<string>`${orders.shippingAddress}->>'pincode'`,
-				totalPaise: orders.totalPaise,
-				gatewayMode: orders.gatewayMode,
-				paidAt: orders.paidAt,
-				packedAt: orders.packedAt,
-				shippedAt: orders.shippedAt,
-				courier: orders.courier,
-				awb: orders.awb,
-				trackingUrl: orders.trackingUrl,
-				units:
-					sql<number>`(select coalesce(sum(quantity), 0) from ${orderItems} oi where oi.store_id = "orders"."store_id" and oi.order_id = "orders"."id")`.mapWith(
-						Number
-					)
-			})
-			.from(orders)
-			.where(
-				and(
-					eq(orders.storeId, storeId),
-					eq(orders.status, 'paid'),
-					eq(orders.fulfilment, TAB_STATE[tab])
-				)
-			)
-			// Oldest first: the order waiting longest goes out first.
-			.orderBy(tab === 'transit' ? desc(orders.shippedAt) : orders.paidAt)
-			.limit(200)
-	);
 }

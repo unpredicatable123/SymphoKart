@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm';
 import {
 	boolean,
 	check,
+	date,
 	foreignKey,
 	index,
 	integer,
@@ -986,6 +987,58 @@ export const referrals = pgTable(
 			foreignColumns: [customerUsers.storeId, customerUsers.id]
 		}).onDelete('cascade'),
 		index('referrals_store_referrer_idx').on(t.storeId, t.referrerId)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Expenses: what the store spends. Rows come from three places: typed in by
+// hand, the courier's charge for an order or a replacement, and stock bought.
+// ---------------------------------------------------------------------------
+
+export const expenses = pgTable(
+	'expenses',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		storeId: storeId(),
+		/** One of EXPENSE_CATEGORIES (src/lib/commerce/expenses.ts). */
+		category: text('category').notNull(),
+		/** What was paid, GST included. */
+		amountPaise: integer('amount_paise').notNull(),
+		/** The day it was paid, in India. */
+		spentOn: date('spent_on').notNull(),
+		note: text('note').notNull().default(''),
+		/** The courier's charge for this order… */
+		orderId: uuid('order_id'),
+		/** …or for the replacement sent on this exchange. */
+		returnId: uuid('return_id'),
+		/** Stock bought. Not a foreign key: the cost stays when the product is deleted. */
+		variantId: uuid('variant_id'),
+		quantity: integer('quantity'),
+		/** The product as it was called then. */
+		itemLabel: text('item_label'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		check('expenses_amount_check', sql`${t.amountPaise} > 0`),
+		check('expenses_quantity_check', sql`${t.quantity} is null or ${t.quantity} > 0`),
+		check('expenses_return_order_check', sql`${t.returnId} is null or ${t.orderId} is not null`),
+		foreignKey({
+			name: 'expenses_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		foreignKey({
+			name: 'expenses_return_fk',
+			columns: [t.storeId, t.returnId],
+			foreignColumns: [returnRequests.storeId, returnRequests.id]
+		}).onDelete('cascade'),
+		// One courier charge per order and per replacement: entering it again corrects it.
+		uniqueIndex('expenses_store_order_key')
+			.on(t.storeId, t.orderId)
+			.where(sql`${t.returnId} is null`),
+		uniqueIndex('expenses_store_return_key').on(t.storeId, t.returnId),
+		index('expenses_store_day_idx').on(t.storeId, t.spentOn)
 	]
 );
 

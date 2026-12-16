@@ -18,6 +18,7 @@ describe('areaForRoute', () => {
 		expect(areaForRoute(`${R}/help/[id]`)).toBe('help');
 		expect(areaForRoute(`${R}/reviews`)).toBe('reviews');
 		expect(areaForRoute(`${R}/analytics/export`)).toBe('analytics');
+		expect(areaForRoute(`${R}/expenses/export`)).toBe('expenses');
 		expect(areaForRoute(`${R}/products/write`)).toBe('catalog');
 	});
 
@@ -57,6 +58,10 @@ describe('canAccess', () => {
 		expect(canAccess('manager', 'reviews')).toBe(true);
 		expect(canAccess('catalog', 'reviews')).toBe(true);
 		expect(canAccess('orders', 'reviews')).toBe(false);
+		// What the store spends stays with the owner and managers.
+		for (const who of ['orders', 'catalog', 'support'] as const)
+			expect(canAccess(who, 'expenses')).toBe(false);
+		expect(canAccess('manager', 'expenses')).toBe(true);
 		// Revenue: the same people who see sales on Home.
 		for (const who of ['owner', 'manager', 'support', 'orders', 'catalog'] as const) {
 			expect(canAccess(who, 'analytics')).toBe(can(who, 'sales'));
@@ -106,19 +111,34 @@ describe('navFor', () => {
 	});
 
 	it('shows Orders staff only their sections', () => {
-		expect(hrefs('orders')).toEqual([
-			'/admin',
-			'/admin/orders',
-			'/admin/customers',
-			'/admin/shipping',
-			'/admin/returns',
-			'/admin/help'
-		]);
+		expect(hrefs('orders')).toEqual(['/admin', '/admin/orders', '/admin/help']);
+	});
+
+	it('keeps only the tabs a person may open, and opens a workspace on one of them', () => {
+		const tabs = (a: Parameters<typeof navFor>[1], name: string) =>
+			navFor(merchantNav, a)
+				.flatMap((g) => g.items)
+				.find((i) => i.name === name)
+				?.tabs?.map((t) => t.name);
+		expect(tabs('manager', 'Settings')).toEqual(['Business details', 'Payments']);
+		expect(tabs('manager', 'Online store')).toEqual(['Look and delivery', 'Home page']);
+		expect(tabs('orders', 'Help')).toEqual(['Tickets']);
+		expect(tabs('support', 'Help')).toBeUndefined();
+		expect(tabs('support', 'Settings')).toEqual(['Business details']);
+		expect(tabs('catalog', 'Orders')).toBeUndefined();
+		for (const who of ['owner', 'manager', 'orders', 'catalog', 'support'] as const)
+			for (const i of navFor(merchantNav, who).flatMap((g) => g.items))
+				for (const href of [i.href, ...(i.tabs ?? []).map((t) => t.href)])
+					expect(
+						canAccess(who, areaForRoute(R + href.split('?')[0]!.replace(/^\/admin/, ''))),
+						`${who} ${href}`
+					).toBe(true);
 	});
 
 	it('every merchant nav item belongs to a section', () => {
 		for (const item of merchantNav.flatMap((g) => g.items)) {
-			expect(areaForRoute(R + item.href.replace(/^\/admin/, ''))).not.toBeNull();
+			for (const href of [item.href, ...(item.tabs ?? []).map((t) => t.href)])
+				expect(areaForRoute(R + href.split('?')[0]!.replace(/^\/admin/, '')), href).not.toBeNull();
 		}
 	});
 });

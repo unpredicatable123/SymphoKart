@@ -73,9 +73,6 @@
 		description="Choose what customers see first: banner slides, your headline and the sections below them."
 	>
 		{#snippet actions()}
-			<Button href="/admin/settings/storefront" variant="ghost" icon="arrow_back">
-				Storefront
-			</Button>
 			<Button
 				href={data.store.status === 'live' ? '/' : '/admin/preview'}
 				variant="secondary"

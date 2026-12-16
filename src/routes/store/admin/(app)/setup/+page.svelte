@@ -47,7 +47,7 @@
 
 <div class="mx-auto max-w-2xl space-y-6">
 	<header>
-		<p class="eyebrow">Store setup · Step {data.step} of 2</p>
+		<p class="eyebrow">Business details · Part {data.step} of 2</p>
 		<h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink">
 			{data.step === 1 ? 'Tell us about your business' : 'Where is your business?'}
 		</h1>
@@ -107,7 +107,9 @@
 				class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-3.5 sm:px-6"
 			>
 				<Button href="/admin/setup" variant="ghost" icon="arrow_back">Back</Button>
-				<Button type="submit" icon="check" loading={submitting}>Finish setup</Button>
+				<Button type="submit" trailingIcon="arrow_forward" loading={submitting}>
+					Save and continue
+				</Button>
 			</div>
 		</form>
 	{/if}

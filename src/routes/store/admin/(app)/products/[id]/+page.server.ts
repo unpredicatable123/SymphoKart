@@ -17,6 +17,7 @@ import {
 	setImageAlt,
 	type UploadFile
 } from '$lib/server/commerce/images';
+import { productLinks } from '$lib/server/flow/catalog';
 import { storageMode } from '$lib/server/storage/objects';
 import { imageFileProblem, MAX_IMAGES_PER_PRODUCT, sniffImage } from '$lib/commerce/images';
 import {
@@ -31,7 +32,7 @@ import type { Actions, PageServerLoad } from './$types';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const { store } = requireMerchant(locals);
+	const { store, user } = requireMerchant(locals);
 	// Always looked up together with this store's id: another store's product is a 404.
 	const found = UUID.test(params.id) ? await getProduct(store.id, params.id) : null;
 	if (!found) error(404, 'This product does not exist.');
@@ -53,6 +54,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			status: found.product.status,
 			updatedAt: found.product.updatedAt
 		},
+		links: productLinks(found.product, store.status === 'live', user.access),
 		draft: toDraft(found.product, found.variants),
 		categories,
 		pricesIncludeGst: profile?.pricesIncludeGst ?? true
@@ -78,7 +80,13 @@ export const actions: Actions = {
 		if (!UUID.test(params.id) || !(PRODUCT_STATUSES as readonly string[]).includes(status))
 			return fail(400, { message: 'Choose a valid status.' });
 		await setProductStatus(store.id, user.id, params.id, status as ProductStatus);
-		return { statusChanged: status };
+		return {
+			done: {
+				active: 'Active. Shoppers can buy it once your store is open.',
+				draft: 'Saved as a draft. Shoppers cannot see it.',
+				archived: 'Archived. Shoppers no longer see it.'
+			}[status as ProductStatus]
+		};
 	},
 
 	uploadImages: async ({ request, locals, params }) => {

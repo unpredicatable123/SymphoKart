@@ -61,8 +61,9 @@ export async function createCategory(storeId: string, actorId: string, name: str
 	const slug = slugify(name);
 	if (await slugTaken(storeId, slug))
 		return { ok: false as const, error: 'You already have a category with this name.' };
+	const id = crypto.randomUUID();
 	await db.batch([
-		db.insert(categories).values({ storeId, name, slug }),
+		db.insert(categories).values({ id, storeId, name, slug }),
 		auditInsert({
 			storeId,
 			actorType: 'merchant',
@@ -71,7 +72,7 @@ export async function createCategory(storeId: string, actorId: string, name: str
 			metadata: { name }
 		})
 	]);
-	return { ok: true as const };
+	return { ok: true as const, id };
 }
 
 export async function renameCategory(storeId: string, actorId: string, id: string, name: string) {

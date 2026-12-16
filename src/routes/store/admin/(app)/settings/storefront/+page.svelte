@@ -2,6 +2,8 @@
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
 	import Notify from '$lib/components/Notify.svelte';
+	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
+	import { findLink } from '$lib/links';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -65,30 +67,12 @@
 		description="Choose how your store looks, set delivery charges and open it to customers."
 	>
 		{#snippet actions()}
-			<Button
-				href={live ? '/' : '/admin/preview'}
-				variant="secondary"
-				trailingIcon="open_in_new"
-				target="_blank"
-				rel="noopener"
-				data-sveltekit-reload
-			>
-				{live ? 'View store' : 'Preview'}
-			</Button>
+			{@const view = findLink(data.links, 'view')}
+			{#if view}<ActionLink link={view} size="md" variant="secondary" />{/if}
 		{/snippet}
 	</PageHeader>
 
-	<Notify
-		on={form}
-		tone={form && 'unpublished' in form ? 'info' : 'success'}
-		message={form && 'published' in form
-			? `Your store is live at ${data.host}. Customers can now place orders.`
-			: form && 'unpublished' in form
-				? 'Your store is offline. Visitors see a “getting ready” page.'
-				: form && 'saved' in form
-					? 'Storefront settings saved.'
-					: null}
-	/>
+	<Notify on={form} message={form && 'saved' in form && 'Storefront settings saved.'} />
 	{#if form && 'message' in form}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}
@@ -157,39 +141,13 @@
 					</p>
 				</div>
 			{/if}
-			{#if data.canPublish}
+			{#each data.links.filter((l) => l.rel !== 'view') as link (link.rel)}
 				<div
 					class="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2 px-5 py-3 sm:px-6"
 				>
-					{#if live}
-						<form method="POST" action="?/unpublish" use:enhance>
-							<Button
-								type="submit"
-								variant="destructive"
-								icon="visibility_off"
-								onclick={(e: MouseEvent) => {
-									if (
-										!confirm(
-											'Take your store offline? Customers will not be able to order until you publish again.'
-										)
-									)
-										e.preventDefault();
-								}}
-							>
-								Unpublish
-							</Button>
-						</form>
-					{:else}
-						<form method="POST" action="?/publish" use:enhance>
-							<Button type="submit" icon="rocket_launch" disabled={!c.ready}>Publish store</Button>
-						</form>
-					{/if}
+					<ActionLink {link} size="md" title="{link.label}?" />
 				</div>
-			{:else}
-				<p class="border-t border-line px-5 py-3 text-xs text-ink-mute sm:px-6">
-					Only the store owner can publish.
-				</p>
-			{/if}
+			{/each}
 		{/if}
 	</section>
 
@@ -293,25 +251,6 @@
 	</section>
 
 	<!-- Look and delivery -->
-	<a
-		href="/admin/settings/storefront/home"
-		class="card interactive flex items-center gap-4 p-5 hover:border-line-2 sm:p-6"
-	>
-		<span
-			class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"
-			aria-hidden="true"
-		>
-			<Icon name="home" size={20} />
-		</span>
-		<span class="min-w-0 flex-1">
-			<span class="section-title block">Home page</span>
-			<span class="section-sub block">
-				Headline, banner photo, announcement bar, featured products and sections.
-			</span>
-		</span>
-		<Icon name="chevron_right" size={20} class="text-ink-mute" />
-	</a>
-
 	<form
 		method="POST"
 		action="?/settings"
@@ -359,7 +298,7 @@
 		</div>
 
 		<div class="border-t border-line p-5 sm:p-6">
-			<h2 class="section-title">Delivery charges</h2>
+			<h2 id="delivery" class="section-title scroll-mt-24">Delivery charges</h2>
 			<p class="section-sub">One flat charge per order. GST on it follows your products' rates.</p>
 			<div class="mt-4 grid max-w-lg gap-4 sm:grid-cols-2">
 				<TextField

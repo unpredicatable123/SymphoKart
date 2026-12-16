@@ -3,7 +3,16 @@
 	import { changePercent } from '$lib/commerce/sales-period';
 
 	/** How a figure moved against the previous period. Arrow and words, never colour alone. */
-	let { now, before }: { now: number; before: number } = $props();
+	let {
+		now,
+		before,
+		cost = false
+	}: {
+		now: number;
+		before: number;
+		/** Money going out: a rise is not good news. */
+		cost?: boolean;
+	} = $props();
 	const change = $derived(changePercent(now, before));
 </script>
 
@@ -13,7 +22,7 @@
 	<span class="text-xs text-ink-mute">Same as before</span>
 {:else}
 	<span
-		class="inline-flex items-center gap-0.5 text-xs font-medium tabular-nums {change > 0
+		class="inline-flex items-center gap-0.5 text-xs font-medium tabular-nums {change > 0 !== cost
 			? 'text-brand-strong'
 			: 'text-danger-strong'}"
 	>

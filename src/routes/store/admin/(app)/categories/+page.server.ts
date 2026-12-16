@@ -28,7 +28,7 @@ export const actions: Actions = {
 		if (problem) return fail(400, { create: { name: n, error: problem } });
 		const result = await createCategory(store.id, user.id, n);
 		if (!result.ok) return fail(400, { create: { name: n, error: result.error } });
-		return { created: n };
+		return { created: n, id: result.id };
 	},
 
 	rename: async ({ request, locals }) => {

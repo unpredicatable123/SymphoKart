@@ -8,14 +8,20 @@ import {
 	replyToReview,
 	showReview
 } from '$lib/server/commerce/reviews';
+import { reviewLinks } from '$lib/server/flow/catalog';
 import { readHideReason, readReplyForm } from '$lib/commerce/review';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const { store, user } = requireMerchant(locals);
 	const filter = readReviewFilter(url.searchParams);
+	const list = await listStoreReviews(store.id, filter);
 	return {
-		...(await listStoreReviews(store.id, filter)),
+		...list,
+		reviews: list.reviews.map((r) => ({
+			...r,
+			links: reviewLinks({ id: r.id, hidden: !!r.hiddenAt, reply: r.reply }, user.access)
+		})),
 		filter,
 		// Order links only for people who can open orders.
 		canOpenOrders: canAccess(user.access, 'orders')
@@ -28,7 +34,7 @@ async function target(locals: App.Locals, request: Request) {
 	return { store, user, form, id: String(form.get('id') ?? '') };
 }
 
-const notFound = () => fail(404, { error: 'That review was not found.' });
+const notFound = () => fail(404, { message: 'That review was not found.' });
 
 export const actions: Actions = {
 	hide: async ({ locals, request }) => {

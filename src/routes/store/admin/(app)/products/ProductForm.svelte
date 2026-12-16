@@ -7,6 +7,7 @@
 	import SelectField from '$lib/components/SelectField.svelte';
 	import TextareaField from '$lib/components/TextareaField.svelte';
 	import TextField from '$lib/components/TextField.svelte';
+	import NewCategory from '$lib/components/merchant/NewCategory.svelte';
 	import AiWriter from '$lib/components/merchant/AiWriter.svelte';
 	import { SEO, type AiDraft } from '$lib/ai/writer';
 	import {
@@ -43,6 +44,13 @@
 		hasPhoto?: boolean;
 	} = $props();
 
+	// Categories added here join the list at once; the form is not left for it.
+	let added = $state<{ id: string; name: string }[]>([]);
+	const allCategories = $derived([
+		...categories,
+		...added.filter((a) => !categories.some((c) => c.id === a.id))
+	]);
+
 	// The form owns its values after the first render.
 	const start = untrack(() => initial);
 	let name = $state(start.name);
@@ -65,7 +73,7 @@
 		productId,
 		name,
 		description,
-		category: categories.find((c) => c.id === categoryId)?.name ?? '',
+		category: allCategories.find((c) => c.id === categoryId)?.name ?? '',
 		tags,
 		options: $state.snapshot(options)
 	});
@@ -543,15 +551,16 @@
 					bind:value={categoryId}
 					options={[
 						{ value: '', label: 'No category' },
-						...categories.map((c) => ({ value: c.id, label: c.name }))
+						...allCategories.map((c) => ({ value: c.id, label: c.name }))
 					]}
 					error={errors.categoryId}
 				/>
-				{#if !categories.length}
-					<p class="-mt-2 text-xs text-ink-mute">
-						<a href="/admin/categories" class="link-underline">Add categories</a> to group products.
-					</p>
-				{/if}
+				<NewCategory
+					onadd={(c) => {
+						added.push(c);
+						categoryId = c.id;
+					}}
+				/>
 				<TextField
 					label="Tags"
 					name="tags"

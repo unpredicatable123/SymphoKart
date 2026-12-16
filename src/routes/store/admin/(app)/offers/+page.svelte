@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import Alert from '$lib/components/Alert.svelte';
 	import Notify from '$lib/components/Notify.svelte';
+	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
 	import Badge, { type BadgeTone } from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -10,8 +9,7 @@
 	import { offerSummary } from '$lib/commerce/offers';
 	import { formatDate, formatINR, formatNumber } from '$lib/format';
 
-	let { data, form } = $props();
-	let busy = $state<string | null>(null);
+	let { data } = $props();
 
 	const tones: Record<string, BadgeTone> = {
 		live: 'success',
@@ -44,17 +42,12 @@
 		description="Coupon codes and automatic discounts. Each order gets one offer: the one that saves the shopper most."
 	>
 		{#snippet actions()}
-			<Button href="/admin/offers/referral" variant="secondary" icon="redeem">
-				Refer a friend
-			</Button>
 			<Button href="/admin/offers/new" icon="add">New offer</Button>
 		{/snippet}
 	</PageHeader>
 
 	<Notify param="saved" message="Offer saved." />
 	<Notify param="deleted" message="Offer deleted." />
-	<Notify on={form} message={form && 'done' in form ? form.done : null} />
-	{#if form && 'error' in form}<Alert tone="danger">{form.error}</Alert>{/if}
 
 	{#if data.offers.length === 0}
 		<EmptyState icon="sell" title="No offers yet">
@@ -106,23 +99,9 @@
 								</td>
 								<td class="num px-4 py-3 text-ink">{formatINR(o.discountGivenPaise)}</td>
 								<td class="px-4 py-3 text-right">
-									<form
-										method="POST"
-										action="?/toggle"
-										use:enhance={() => {
-											busy = o.id;
-											return async ({ update }) => {
-												await update();
-												busy = null;
-											};
-										}}
-									>
-										<input type="hidden" name="id" value={o.id} />
-										<input type="hidden" name="active" value={o.active ? 'false' : 'true'} />
-										<Button type="submit" variant="ghost" size="sm" loading={busy === o.id}>
-											{o.active ? 'Switch off' : 'Switch on'}
-										</Button>
-									</form>
+									<div class="flex justify-end gap-1">
+										{#each o.links as link (link.rel)}<ActionLink {link} />{/each}
+									</div>
 								</td>
 							</tr>
 						{/each}

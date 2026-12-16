@@ -8,7 +8,7 @@
  */
 import { createHmac } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
-import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { merchantUsers } from '$lib/server/db/schema';
 import {
@@ -527,20 +527,38 @@ export async function listCustomerOrders(storeId: string, customerUserId: string
 }
 
 export const ORDERS_PAGE_SIZE = 25;
-export type OrderListStatus = 'paid' | 'pending' | 'all';
+/** The steps an order waits at, and "all" for looking one up. */
+export const ORDER_STAGES = ['pack', 'ship', 'transit', 'all'] as const;
+export type OrderStage = (typeof ORDER_STAGES)[number];
+/** Narrows "all". */
+export const ORDER_FILTERS = ['paid', 'delivered', 'pending', 'cancelled'] as const;
+export type OrderFilter = (typeof ORDER_FILTERS)[number];
+
+const STAGE_FULFILMENT = { pack: 'unfulfilled', ship: 'packed', transit: 'shipped' } as const;
+
+/** A whole-order cancellation is waiting for Razorpay, which blocks shipping (fulfilment.ts). */
+const cancelling = sql<boolean>`exists (
+	select 1 from refunds r
+	where r.store_id = "orders"."store_id" and r.order_id = "orders"."id"
+		and r.cancels_order and r.status = 'pending' and r.razorpay_refund_id is null
+)`;
 
 export async function listOrders(
 	storeId: string,
-	f: { status?: OrderListStatus; q?: string; page?: number } = {}
+	f: { stage: OrderStage; filter?: OrderFilter | null; q?: string; page?: number }
 ) {
 	const where: (SQL | undefined)[] = [eq(orders.storeId, storeId)];
-	if (f.status && f.status !== 'all') where.push(eq(orders.status, f.status));
+	if (f.stage !== 'all')
+		where.push(eq(orders.status, 'paid'), eq(orders.fulfilment, STAGE_FULFILMENT[f.stage]));
+	else if (f.filter === 'delivered')
+		where.push(eq(orders.status, 'paid'), eq(orders.fulfilment, 'delivered'));
+	else if (f.filter) where.push(eq(orders.status, f.filter));
 	if (f.q) {
 		const q = f.q.replace(/^#/, '');
 		const pattern = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 		where.push(
 			or(
-				/^\d+$/.test(q) ? eq(orders.number, Number(q)) : undefined,
+				/^\d{1,9}$/.test(q) ? eq(orders.number, Number(q)) : undefined,
 				ilike(orders.email, pattern),
 				sql`${orders.shippingAddress}->>'name' ilike ${pattern}`,
 				ilike(orders.invoiceNumber, pattern)
@@ -556,17 +574,40 @@ export async function listOrders(
 				status: orders.status,
 				fulfilment: orders.fulfilment,
 				email: orders.email,
+				customerUserId: orders.customerUserId,
 				customerName: sql<string>`${orders.shippingAddress}->>'name'`,
+				city: sql<string>`${orders.shippingAddress}->>'city'`,
+				stateCode: sql<string>`${orders.shippingAddress}->>'stateCode'`,
+				pincode: sql<string>`${orders.shippingAddress}->>'pincode'`,
 				totalPaise: orders.totalPaise,
 				refundedPaise: orders.refundedPaise,
+				shippingPaise: orders.shippingPaise,
 				gatewayMode: orders.gatewayMode,
 				invoiceNumber: orders.invoiceNumber,
+				refundable: sql<boolean>`${orders.razorpayPaymentId} is not null`,
+				cancelling,
 				createdAt: orders.createdAt,
-				paidAt: orders.paidAt
+				paidAt: orders.paidAt,
+				packedAt: orders.packedAt,
+				shippedAt: orders.shippedAt,
+				courier: orders.courier,
+				awb: orders.awb,
+				trackingUrl: orders.trackingUrl,
+				units:
+					sql<number>`(select coalesce(sum(oi.quantity), 0) from ${orderItems} oi where oi.store_id = "orders"."store_id" and oi.order_id = "orders"."id")`.mapWith(
+						Number
+					)
 			})
 			.from(orders)
 			.where(and(...where))
-			.orderBy(desc(orders.createdAt))
+			// Waiting work: the order waiting longest goes out first. Otherwise newest first.
+			.orderBy(
+				f.stage === 'pack' || f.stage === 'ship'
+					? asc(orders.paidAt)
+					: f.stage === 'transit'
+						? asc(orders.shippedAt)
+						: desc(orders.createdAt)
+			)
 			.limit(ORDERS_PAGE_SIZE)
 			.offset((page - 1) * ORDERS_PAGE_SIZE),
 		db
@@ -577,19 +618,23 @@ export async function listOrders(
 	return { rows, total: total?.n ?? 0, page, pageSize: ORDERS_PAGE_SIZE };
 }
 
-/** Paid orders and revenue, for the merchant home page. */
-export async function orderSummary(storeId: string) {
+/** The order that has waited longest to be packed or shipped, other than this one. */
+export async function nextWaitingOrder(storeId: string, exceptId: string) {
 	const [row] = await db
-		.select({
-			paid: sql<number>`count(*) filter (where ${orders.status} = 'paid')`.mapWith(Number),
-			revenue:
-				sql<number>`coalesce(sum(${orders.totalPaise}) filter (where ${orders.status} = 'paid' and ${orders.gatewayMode} = 'live'), 0)`.mapWith(
-					Number
-				)
-		})
+		.select({ id: orders.id, number: orders.number, fulfilment: orders.fulfilment })
 		.from(orders)
-		.where(eq(orders.storeId, storeId));
-	return row ?? { paid: 0, revenue: 0 };
+		.where(
+			and(
+				eq(orders.storeId, storeId),
+				ne(orders.id, exceptId),
+				eq(orders.status, 'paid'),
+				inArray(orders.fulfilment, ['unfulfilled', 'packed']),
+				sql`not ${cancelling}`
+			)
+		)
+		.orderBy(asc(orders.paidAt))
+		.limit(1);
+	return row ?? null;
 }
 
 /** Merchant cancels an unpaid order (e.g. an abandoned checkout). */
