@@ -64,7 +64,11 @@ export async function onboardMerchant(
 		planId: input.plan.id,
 		planName: input.plan.name,
 		months: input.plan.months,
-		...price,
+		pricePaise: price.pricePaise,
+		discountPaise: price.discountPaise,
+		gstRateBp: price.gstRateBp,
+		gstPaise: price.gstPaise,
+		totalPaise: price.totalPaise,
 		paymentReference: newPaymentReference(input.slug)
 	};
 

@@ -6,6 +6,7 @@
 import type { Email } from './email';
 import { escapeHtml as e } from './html';
 import { formatDate, formatINR } from '$lib/format';
+import { percentText } from '$lib/plans';
 import {
 	C,
 	button,
@@ -46,7 +47,10 @@ export type InvoiceSummary = {
 	issuedOn: string;
 	planName: string;
 	period: string;
+	/** Price before the discount, and the discount; taxable = price - discount. */
+	discountPaise: number;
 	taxablePaise: number;
+	gstRateBp: number;
 	cgstPaise: number;
 	sgstPaise: number;
 	igstPaise: number;
@@ -59,16 +63,23 @@ export type InvoiceSummary = {
 
 function invoiceRows(i: InvoiceSummary) {
 	const tax = i.igstPaise
-		? [{ label: 'IGST (18%)', value: formatINR(i.igstPaise) }]
+		? [{ label: `IGST (${percentText(i.gstRateBp)}%)`, value: formatINR(i.igstPaise) }]
 		: [
-				{ label: 'CGST (9%)', value: formatINR(i.cgstPaise) },
-				{ label: 'SGST (9%)', value: formatINR(i.sgstPaise) }
+				{ label: `CGST (${percentText(i.gstRateBp / 2)}%)`, value: formatINR(i.cgstPaise) },
+				{ label: `SGST (${percentText(i.gstRateBp / 2)}%)`, value: formatINR(i.sgstPaise) }
 			];
+	const discount = i.discountPaise
+		? [
+				{ label: 'Price', value: formatINR(i.taxablePaise + i.discountPaise) },
+				{ label: 'Discount', value: `- ${formatINR(i.discountPaise)}` }
+			]
+		: [];
 	return [
 		{ label: 'Invoice no.', value: i.number, mono: true },
 		{ label: 'Date', value: i.issuedOn },
 		{ label: 'Plan', value: i.planName },
 		{ label: 'Period', value: i.period },
+		...discount,
 		{ label: 'Taxable value', value: formatINR(i.taxablePaise) },
 		...tax,
 		{ label: 'Total paid', value: formatINR(i.totalPaise) },
@@ -619,7 +630,9 @@ export type PaymentRequestInput = Brand & {
 	name: string;
 	storeName: string;
 	planLabel: string;
+	/** Taxable value, after any discount. */
 	pricePaise: number;
+	discountPaise?: number;
 	gstPaise: number;
 	gstRatePercent: number;
 	totalPaise: number;
@@ -659,7 +672,13 @@ export function paymentRequestEmail(i: PaymentRequestInput): Email {
 			),
 			details([
 				{ label: 'Plan', value: i.planLabel },
-				{ label: 'Price', value: formatINR(i.pricePaise) },
+				...(i.discountPaise
+					? [
+							{ label: 'Price', value: formatINR(i.pricePaise + i.discountPaise) },
+							{ label: 'Discount', value: `− ${formatINR(i.discountPaise)}` },
+							{ label: 'Price after discount', value: formatINR(i.pricePaise) }
+						]
+					: [{ label: 'Price', value: formatINR(i.pricePaise) }]),
 				{ label: `GST (${i.gstRatePercent}%)`, value: formatINR(i.gstPaise) },
 				{ label: 'Total to pay', value: total }
 			]),
@@ -684,7 +703,13 @@ export function paymentRequestEmail(i: PaymentRequestInput): Email {
 		`Your SymphoKart store ${i.storeName} is reserved. Pay the subscription below and we will email you a link to set up your store.`,
 		'',
 		`Plan:          ${i.planLabel}`,
-		`Price:         ${formatINR(i.pricePaise)}`,
+		...(i.discountPaise
+			? [
+					`Price:         ${formatINR(i.pricePaise + i.discountPaise)}`,
+					`Discount:      − ${formatINR(i.discountPaise)}`,
+					`After discount: ${formatINR(i.pricePaise)}`
+				]
+			: [`Price:         ${formatINR(i.pricePaise)}`]),
 		`GST (${i.gstRatePercent}%):     ${formatINR(i.gstPaise)}`,
 		`Total to pay:  ${total}`,
 		'',

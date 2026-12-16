@@ -31,7 +31,7 @@ export type DashboardAlert = {
 	storeId: string | null;
 	storeName: string | null;
 	text: string;
-	action: 'resend' | 'open' | 'activity' | 'payment';
+	action: 'resend' | 'open' | 'payment' | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -342,7 +342,7 @@ export async function dashboardHealth(now: number) {
 			storeId: null,
 			storeName: null,
 			text: `${failedSignIns} failed Sympho Admin sign-ins in the last 24 hours.`,
-			action: 'activity'
+			action: null
 		});
 	}
 

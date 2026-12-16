@@ -5,8 +5,8 @@
 	import { formatRupees } from '$lib/format';
 	import {
 		durationLabel,
-		GST_RATE_PERCENT,
 		monthlyPaise,
+		percentText,
 		planSaving,
 		priceBreakdown,
 		type Plan
@@ -37,11 +37,12 @@
 	const saving = $derived(planSaving(plan, plans));
 	const price = $derived(priceBreakdown(plan));
 	/** What the same months cost one at a time. */
-	const separately = $derived(plan.pricePaise + saving.paise);
+	const separately = $derived(price.pricePaise + saving.paise);
 
 	const target = $derived({
 		month: monthlyPaise(plan),
-		price: price.pricePaise,
+		price: price.listPaise,
+		discount: price.discountPaise,
 		gst: price.gstPaise,
 		total: price.totalPaise
 	});
@@ -82,8 +83,14 @@
 				<label class="option">
 					<input type="radio" name="plan" value={p.id} bind:group={chosen} class="sr-only" />
 					<span class="name">{p.name}</span>
-					<span class="save">{saves > 0 ? `Save ${saves}%` : ''}</span>
-					<span class="sum">{formatRupees(p.pricePaise)}</span>
+					<span class="save">
+						{p.discountBp > 0
+							? `${percentText(p.discountBp)}% off`
+							: saves > 0
+								? `Save ${saves}%`
+								: ''}
+					</span>
+					<span class="sum">{formatRupees(priceBreakdown(p).pricePaise)}</span>
 				</label>
 			{/each}
 		</div>
@@ -105,7 +112,7 @@
 
 			<div class="saving">
 				<div class="bar" aria-hidden="true">
-					<span style="--part: {plan.pricePaise / separately}"></span>
+					<span style="--part: {price.pricePaise / separately}"></span>
 				</div>
 				<p>
 					{#if saving.paise > 0}
@@ -123,8 +130,14 @@
 					<dt>Plan</dt>
 					<dd>{money(shown.current.price, target.price)}</dd>
 				</div>
+				{#if price.discountPaise > 0}
+					<div>
+						<dt>Discount ({percentText(plan.discountBp)}%)</dt>
+						<dd>- {money(shown.current.discount, target.discount)}</dd>
+					</div>
+				{/if}
 				<div>
-					<dt>GST ({GST_RATE_PERCENT}%)</dt>
+					<dt>GST ({percentText(price.gstRateBp)}%)</dt>
 					<dd>{money(shown.current.gst, target.gst)}</dd>
 				</div>
 				<div class="total">

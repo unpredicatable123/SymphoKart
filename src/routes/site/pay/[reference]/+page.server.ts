@@ -28,6 +28,8 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
 		storeName: sub.storeName,
 		planLabel: sub.planName ?? durationLabel(sub.months),
 		pricePaise: sub.pricePaise,
+		discountPaise: sub.discountPaise,
+		gstRateBp: sub.gstRateBp,
 		gstPaise: sub.gstPaise,
 		totalPaise: sub.totalPaise,
 		reference: sub.reference,

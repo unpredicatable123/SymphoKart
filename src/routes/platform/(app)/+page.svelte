@@ -5,7 +5,6 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Alert from '$lib/components/Alert.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import ActivityList from '$lib/components/ActivityList.svelte';
 	import StoresTable from './stores/StoresTable.svelte';
 	import { firstName, greeting } from '$lib/format';
 
@@ -28,11 +27,7 @@
 			>
 				{greeting(data.now)}, {firstName(data.user.name)}
 			</h1>
-			<p class="mt-1 max-w-2xl text-sm text-ink-mute">
-				Every store on SymphoKart, and the merchants still to finish setting up.
-			</p>
 		</div>
-		<Button href="/stores/new" icon="add_business">Onboard merchant</Button>
 	</header>
 
 	{#if form?.message}
@@ -96,8 +91,6 @@
 							</Button>
 						{:else if a.action === 'open' && a.storeId}
 							<Button href="/stores/{a.storeId}" size="sm" variant="secondary">Open store</Button>
-						{:else if a.action === 'activity'}
-							<Button href="/activity" size="sm" variant="secondary">View activity</Button>
 						{/if}
 					</li>
 				{/each}
@@ -147,53 +140,20 @@
 		/>
 	</section>
 
-	<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
-		<section class="min-w-0 space-y-3">
-			<div class="flex items-end justify-between gap-4">
-				<div>
-					<h2 class="section-title">Recently onboarded</h2>
-					<p class="section-sub">The newest stores first.</p>
-				</div>
-				{#if data.recent.length}
-					<a href="/stores" class="link-underline text-xs font-semibold text-brand-strong">
-						All stores
-					</a>
-				{/if}
-			</div>
-
+	<section class="min-w-0 space-y-3">
+		<div class="flex items-end justify-between gap-4">
+			<h2 class="section-title">Recently onboarded</h2>
 			{#if data.recent.length}
-				<StoresTable stores={data.recent} now={data.now} />
-			{:else}
-				<EmptyState icon="storefront" title="No stores yet">
-					Onboard the first merchant to create their store and send them an invite.
-					{#snippet action()}
-						<Button href="/stores/new" icon="add_business">Onboard merchant</Button>
-					{/snippet}
-				</EmptyState>
+				<a href="/stores" class="link-underline text-xs font-semibold text-brand-strong">
+					All stores
+				</a>
 			{/if}
-		</section>
+		</div>
 
-		<section class="space-y-3">
-			<div class="flex items-end justify-between gap-4">
-				<div>
-					<h2 class="section-title">Recent activity</h2>
-					<p class="section-sub">The last few things that happened.</p>
-				</div>
-				{#if data.activity.length}
-					<a href="/activity" class="link-underline text-xs font-semibold text-brand-strong">
-						View all
-					</a>
-				{/if}
-			</div>
-			{#if data.activity.length}
-				<div class="card overflow-hidden">
-					<ActivityList entries={data.activity} now={data.now} />
-				</div>
-			{:else}
-				<EmptyState icon="history" title="No activity yet">
-					Onboarding, invites and sign-ins show up here.
-				</EmptyState>
-			{/if}
-		</section>
-	</div>
+		{#if data.recent.length}
+			<StoresTable stores={data.recent} now={data.now} />
+		{:else}
+			<EmptyState icon="storefront" title="No stores yet" />
+		{/if}
+	</section>
 </div>

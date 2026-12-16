@@ -6,7 +6,7 @@
  * team asks for from the ticket.
  */
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
@@ -21,12 +21,7 @@ import { auditInsert } from './audit';
 import { sendEmail } from '$lib/server/communication/email';
 import { ticketAlertEmail, ticketReplyEmail } from '$lib/server/communication/templates';
 import { platformUrl, rootUrl, storeUrl } from '$lib/server/tenant/urls';
-import {
-	ticketRef,
-	type TicketCategory,
-	type TicketPriority,
-	type TicketStatus
-} from '$lib/tickets';
+import { ticketRef, type TicketCategory, type TicketStatus } from '$lib/tickets';
 
 const author = alias(merchantUsers, 'ticket_author');
 const assignee = alias(platformUsers, 'ticket_assignee');
@@ -266,15 +261,12 @@ export async function answeredTicketCount(storeId: string): Promise<number> {
 // Sympho Admin: across stores
 // ---------------------------------------------------------------------------
 
-export const TICKET_FILTERS = ['open', 'answered', 'resolved', 'mine', 'all'] as const;
+export const TICKET_FILTERS = ['open', 'answered', 'resolved', 'all'] as const;
 export type TicketFilter = (typeof TICKET_FILTERS)[number];
 
-export async function listTickets(opts: { filter: TicketFilter; q: string; me: string }) {
+export async function listTickets(opts: { filter: TicketFilter; q: string }) {
 	const where: SQL[] = [];
-	if (opts.filter === 'mine') {
-		where.push(eq(supportTickets.assignedPlatformUserId, opts.me));
-		where.push(sql`${supportTickets.status} <> 'resolved'`);
-	} else if (opts.filter !== 'all') {
+	if (opts.filter !== 'all') {
 		where.push(eq(supportTickets.status, opts.filter));
 	}
 	const q = opts.q.trim();
@@ -300,31 +292,22 @@ export async function listTickets(opts: { filter: TicketFilter; q: string; me: s
 		.limit(200);
 }
 
-export async function ticketCounts(me: string): Promise<Record<TicketFilter, number>> {
+export async function ticketCounts(): Promise<Record<TicketFilter, number>> {
 	const [row] = await db
 		.select({
 			open: sql<number>`count(*) filter (where ${supportTickets.status} = 'open')::int`,
 			answered: sql<number>`count(*) filter (where ${supportTickets.status} = 'answered')::int`,
 			resolved: sql<number>`count(*) filter (where ${supportTickets.status} = 'resolved')::int`,
-			mine: sql<number>`count(*) filter (where ${supportTickets.assignedPlatformUserId} = ${me} and ${supportTickets.status} <> 'resolved')::int`,
 			all: sql<number>`count(*)::int`
 		})
 		.from(supportTickets);
-	return row ?? { open: 0, answered: 0, resolved: 0, mine: 0, all: 0 };
+	return row ?? { open: 0, answered: 0, resolved: 0, all: 0 };
 }
 
 export async function getTicket(id: string) {
 	const [ticket] = await ticketQuery().where(eq(supportTickets.id, id)).limit(1);
 	if (!ticket) return null;
 	return { ticket, messages: await messagesOf(ticket.storeId, id) };
-}
-
-export async function teamMembers() {
-	return db
-		.select({ id: platformUsers.id, name: platformUsers.name })
-		.from(platformUsers)
-		.where(isNull(platformUsers.disabledAt))
-		.orderBy(platformUsers.name);
 }
 
 export async function platformReply(args: {
@@ -390,14 +373,12 @@ export async function platformReply(args: {
 export async function updateTicket(
 	id: string,
 	platformUserId: string,
-	change: { status: TicketStatus; priority: TicketPriority; assignee: string | null }
+	change: { status: TicketStatus }
 ) {
 	const [row] = await db
 		.update(supportTickets)
 		.set({
 			status: change.status,
-			priority: change.priority,
-			assignedPlatformUserId: change.assignee,
 			resolvedAt:
 				change.status === 'resolved' ? sql`coalesce(${supportTickets.resolvedAt}, now())` : null
 		})

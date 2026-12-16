@@ -11,11 +11,8 @@
 	import { formatDateTime } from '$lib/format';
 	import {
 		CATEGORY_LABEL,
-		PRIORITY_LABEL,
-		PRIORITY_TONE,
 		STATUS_LABEL_TEAM,
 		STATUS_TONE,
-		TICKET_PRIORITIES,
 		TICKET_STATUSES,
 		ticketRef
 	} from '$lib/tickets';
@@ -37,14 +34,6 @@
 	};
 
 	const statusOptions = TICKET_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL_TEAM[s] }));
-	const priorityOptions = TICKET_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }));
-	const teamOptions = $derived([
-		{ value: '', label: 'Nobody yet' },
-		...data.team.map((m) => ({
-			value: m.id,
-			label: m.id === data.meId ? `${m.name} (you)` : m.name
-		}))
-	]);
 </script>
 
 <svelte:head><title>{ref} {t.subject} · Sympho Admin</title></svelte:head>
@@ -61,7 +50,6 @@
 		<div class="flex flex-wrap items-center gap-2">
 			<span class="font-mono text-meta text-ink-mute">{ref}</span>
 			<Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL_TEAM[t.status]}</Badge>
-			<Badge tone={PRIORITY_TONE[t.priority]} dot={false}>{PRIORITY_LABEL[t.priority]}</Badge>
 		</div>
 		<h1 class="text-2xl font-semibold text-ink">{t.subject}</h1>
 	</header>
@@ -81,7 +69,6 @@
 					rows={5}
 					value={(form && 'body' in form && form.body) || ''}
 					error={form && 'replyError' in form ? form.replyError : null}
-					hint="The merchant is emailed and sees it in Help in their admin."
 				/>
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<label class="inline-flex items-center gap-2 text-ui text-ink-soft">
@@ -120,20 +107,7 @@
 				class="card space-y-3 p-4"
 				use:enhance={submit('update')}
 			>
-				<h2 class="text-ui font-semibold text-ink">Manage</h2>
 				<SelectField label="Status" name="status" value={t.status} options={statusOptions} />
-				<SelectField
-					label="Priority"
-					name="priority"
-					value={t.priority}
-					options={priorityOptions}
-				/>
-				<SelectField
-					label="Assigned to"
-					name="assignee"
-					value={t.assignedPlatformUserId ?? ''}
-					options={teamOptions}
-				/>
 				<Button type="submit" variant="secondary" block loading={busy === 'update'}>Save</Button>
 			</form>
 

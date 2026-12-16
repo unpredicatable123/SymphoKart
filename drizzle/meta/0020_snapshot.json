@@ -1,5 +1,5 @@
 {
-  "id": "44e8c079-39c4-447d-b62f-a750f9357b6e",
+  "id": "03c7fa79-d166-47b1-acaa-fe0f1ec763df",
   "prevId": "a50e573d-5d90-491b-882f-9abe2e43dc95",
   "version": "7",
   "dialect": "postgresql",
@@ -629,6 +629,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "gst_rate_bp": {
+          "name": "gst_rate_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1800
+        },
+        "discount_bp": {
+          "name": "discount_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -667,11 +681,19 @@
       "checkConstraints": {
         "plans_months_check": {
           "name": "plans_months_check",
-          "value": "\"plans\".\"months\" between 1 and 36"
+          "value": "\"plans\".\"months\" between 1 and 60"
         },
         "plans_price_check": {
           "name": "plans_price_check",
           "value": "\"plans\".\"price_paise\" > 0"
+        },
+        "plans_gst_rate_check": {
+          "name": "plans_gst_rate_check",
+          "value": "\"plans\".\"gst_rate_bp\" between 0 and 2800"
+        },
+        "plans_discount_check": {
+          "name": "plans_discount_check",
+          "value": "\"plans\".\"discount_bp\" between 0 and 9000"
         }
       },
       "isRLSEnabled": false
@@ -1311,6 +1333,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "discount_paise": {
+          "name": "discount_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "taxable_paise": {
           "name": "taxable_paise",
           "type": "integer",
@@ -1500,6 +1529,20 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "discount_paise": {
+          "name": "discount_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "gst_rate_bp": {
+          "name": "gst_rate_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1800
         },
         "gst_paise": {
           "name": "gst_paise",
@@ -2280,86 +2323,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ai_usage": {
-      "name": "ai_usage",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "drafts": {
-          "name": "drafts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "input_tokens": {
-          "name": "input_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "output_tokens": {
-          "name": "output_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "ai_usage_store_id_stores_id_fk": {
-          "name": "ai_usage_store_id_stores_id_fk",
-          "tableFrom": "ai_usage",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "ai_usage_pkey": {
-          "name": "ai_usage_pkey",
-          "columns": [
-            "store_id",
-            "month"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_usage_drafts_check": {
-          "name": "ai_usage_drafts_check",
-          "value": "\"ai_usage\".\"drafts\" >= 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.cart_items": {
@@ -3689,27 +3652,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "order_items_store_product_idx": {
-          "name": "order_items_store_product_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -4798,20 +4740,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
-        },
-        "seo_title": {
-          "name": "seo_title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "seo_description": {
-          "name": "seo_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         },
         "created_at": {
           "name": "created_at",
