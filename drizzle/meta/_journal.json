@@ -141,6 +141,13 @@
       "when": 1797394778499,
       "tag": "0019_phase5_referral",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797410095976,
+      "tag": "0020_plan_gst_discount",
+      "breakpoints": true
     }
   ]
 }

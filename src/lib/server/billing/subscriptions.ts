@@ -16,7 +16,7 @@ import { audit } from '$lib/server/platform-ops/audit';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
 import { paymentRequestEmail } from '$lib/server/communication/templates';
 import { rootUrl } from '$lib/server/tenant/urls';
-import { durationLabel, GST_RATE_PERCENT } from '$lib/plans';
+import { DEFAULT_GST_RATE_BP, durationLabel } from '$lib/plans';
 import { getBillingSettings } from './settings';
 
 // ---------------------------------------------------------------------------
@@ -138,6 +138,8 @@ export async function emailPaymentRequest(args: {
 		planName: string | null;
 		months: number;
 		pricePaise: number;
+		discountPaise?: number;
+		gstRateBp?: number;
 		gstPaise: number;
 		totalPaise: number;
 		paymentReference: string;
@@ -157,7 +159,8 @@ export async function emailPaymentRequest(args: {
 				planLabel: args.subscription.planName ?? durationLabel(args.subscription.months),
 				pricePaise: args.subscription.pricePaise,
 				gstPaise: args.subscription.gstPaise,
-				gstRatePercent: GST_RATE_PERCENT,
+				discountPaise: args.subscription.discountPaise ?? 0,
+				gstRatePercent: (args.subscription.gstRateBp ?? DEFAULT_GST_RATE_BP) / 100,
 				totalPaise: args.subscription.totalPaise,
 				upiId: upi.upiId,
 				payeeName: upi.payeeName,

@@ -277,16 +277,22 @@ export const plans = pgTable(
 		id: uuid('id').primaryKey().defaultRandom(),
 		name: text('name').notNull(),
 		months: integer('months').notNull(),
-		/** Before GST, in paise. */
+		/** Before the discount and GST, in paise. */
 		pricePaise: integer('price_paise').notNull(),
+		/** GST charged on the price after the discount, in basis points (1800 = 18%). */
+		gstRateBp: integer('gst_rate_bp').notNull().default(1800),
+		/** Taken off the price before GST, in basis points (1000 = 10%). */
+		discountBp: integer('discount_bp').notNull().default(0),
 		active: boolean('active').notNull().default(true),
 		createdAt: createdAt(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
 		unique('plans_name_key').on(t.name),
-		check('plans_months_check', sql`${t.months} between 1 and 36`),
-		check('plans_price_check', sql`${t.pricePaise} > 0`)
+		check('plans_months_check', sql`${t.months} between 1 and 60`),
+		check('plans_price_check', sql`${t.pricePaise} > 0`),
+		check('plans_gst_rate_check', sql`${t.gstRateBp} between 0 and 2800`),
+		check('plans_discount_check', sql`${t.discountBp} between 0 and 9000`)
 	]
 );
 
@@ -346,7 +352,11 @@ export const subscriptions = pgTable(
 		planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
 		planName: text('plan_name'),
 		months: integer('months').notNull(),
+		/** The taxable value: the plan's price after its discount, before GST. */
 		pricePaise: integer('price_paise').notNull(),
+		/** What the plan's discount took off its price. */
+		discountPaise: integer('discount_paise').notNull().default(0),
+		gstRateBp: integer('gst_rate_bp').notNull().default(1800),
 		gstPaise: integer('gst_paise').notNull(),
 		totalPaise: integer('total_paise').notNull(),
 		status: subscriptionStatus('status').notNull().default('awaiting_payment'),
@@ -429,6 +439,8 @@ export const subscriptionInvoices = pgTable(
 		periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
 		/** 1800 = 18%. */
 		gstRateBp: integer('gst_rate_bp').notNull(),
+		/** Discount already taken off before the taxable value. */
+		discountPaise: integer('discount_paise').notNull().default(0),
 		taxablePaise: integer('taxable_paise').notNull(),
 		cgstPaise: integer('cgst_paise').notNull(),
 		sgstPaise: integer('sgst_paise').notNull(),

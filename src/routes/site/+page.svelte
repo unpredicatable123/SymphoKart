@@ -9,7 +9,7 @@
 	import Story from '$lib/components/site/Story.svelte';
 	import ThemeReel from '$lib/components/site/ThemeReel.svelte';
 	import { formatRupees } from '$lib/format';
-	import { durationLabel, monthlyPaise, planSaving } from '$lib/plans';
+	import { durationLabel, monthlyPaise, planSaving, priceBreakdown } from '$lib/plans';
 	import { chapterNumber, siteCta, SUPPORT_EMAIL } from '$lib/site';
 
 	let { data } = $props();
@@ -140,9 +140,9 @@
 						<a
 							href="/signup?plan={p.id}"
 							class="plan group grid items-center gap-x-6 gap-y-1 py-6 sm:py-7"
-							aria-label="Choose {p.name}: {formatRupees(p.pricePaise)} for {durationLabel(
-								p.months
-							)}, plus GST"
+							aria-label="Choose {p.name}: {formatRupees(
+								priceBreakdown(p).pricePaise
+							)} for {durationLabel(p.months)}, plus GST"
 						>
 							<span class="name flex flex-wrap items-center gap-x-3 gap-y-1">
 								<span class="text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
@@ -159,7 +159,7 @@
 								{/if}
 							</span>
 							<span class="total text-sm text-ink-mute tabular-nums">
-								{formatRupees(p.pricePaise)} for {durationLabel(p.months)}
+								{formatRupees(priceBreakdown(p).pricePaise)} for {durationLabel(p.months)}
 							</span>
 							<span class="month text-ink tabular-nums">
 								<span class="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
@@ -177,7 +177,7 @@
 				{/each}
 			</ul>
 			<p class="mx-auto mt-6 max-w-5xl px-5 text-sm text-ink-mute sm:px-8">
-				Prices are before 18% GST. Pay by UPI, and get a GST tax invoice for every payment.
+				Prices are before GST. Pay by UPI, and get a GST tax invoice for every payment.
 			</p>
 		{:else}
 			<p class="mt-8 text-center">

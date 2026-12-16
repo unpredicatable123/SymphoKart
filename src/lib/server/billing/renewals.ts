@@ -124,6 +124,8 @@ export async function requestRenewal(args: {
 				planName: plan.name,
 				months: plan.months,
 				pricePaise: price.pricePaise,
+				discountPaise: price.discountPaise,
+				gstRateBp: price.gstRateBp,
 				gstPaise: price.gstPaise,
 				totalPaise: price.totalPaise,
 				paymentReference: newPaymentReference(args.store.slug)

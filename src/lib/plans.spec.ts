@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, durationLabel, monthlyPaise, planSaving, priceBreakdown } from './plans';
+import {
+	addMonths,
+	durationLabel,
+	durationParts,
+	monthlyPaise,
+	percentText,
+	planSaving,
+	priceBreakdown
+} from './plans';
 
 const PLANS = [
 	{ months: 1, pricePaise: 5_000_00 },
@@ -13,6 +21,26 @@ describe('plans', () => {
 		const totals = PLANS.map((p) => priceBreakdown(p));
 		expect(totals.map((t) => t.totalPaise)).toEqual([5_900_00, 15_930_00, 29_500_00, 59_000_00]);
 		expect(priceBreakdown(PLANS[1]!).gstPaise).toBe(2_430_00);
+	});
+
+	it('takes the discount off before GST, at the plan rate', () => {
+		// ₹50,000 less 10% = ₹45,000; 18% GST on that = ₹8,100.
+		expect(priceBreakdown({ pricePaise: 50_000_00, discountBp: 1000 })).toEqual({
+			listPaise: 50_000_00,
+			discountPaise: 5_000_00,
+			pricePaise: 45_000_00,
+			gstRateBp: 1800,
+			gstPaise: 8_100_00,
+			totalPaise: 53_100_00
+		});
+		expect(priceBreakdown({ pricePaise: 10_000_00, gstRateBp: 500 }).totalPaise).toBe(10_500_00);
+		expect(priceBreakdown({ pricePaise: 10_000_00, gstRateBp: 0 }).gstPaise).toBe(0);
+	});
+
+	it('shows lengths in years when whole, and rates as percentages', () => {
+		expect(durationParts(24)).toEqual({ count: 2, unit: 'years' });
+		expect(durationParts(18)).toEqual({ count: 18, unit: 'months' });
+		expect([1800, 1250, 0].map(percentText)).toEqual(['18', '12.5', '0']);
 	});
 
 	it('works out the saving against the monthly plan', () => {

@@ -1,14 +1,9 @@
 import { error, fail } from '@sveltejs/kit';
 import { requirePlatformUser } from '$lib/server/identity/guards';
-import {
-	getTicket,
-	platformReply,
-	teamMembers,
-	updateTicket
-} from '$lib/server/platform-ops/tickets';
+import { getTicket, platformReply, updateTicket } from '$lib/server/platform-ops/tickets';
 import { ticketSupportRequests } from '$lib/server/platform-ops/support-access';
 import { supportAccessActions } from '$lib/server/platform-ops/support-access-actions';
-import { isTicketPriority, isTicketStatus, parseReply } from '$lib/tickets';
+import { isTicketStatus, parseReply } from '$lib/tickets';
 import type { Actions, PageServerLoad } from './$types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,14 +17,10 @@ async function ticketOr404(id: string) {
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const me = requirePlatformUser(locals);
 	const t = await ticketOr404(params.id);
-	const [access, team] = await Promise.all([
-		ticketSupportRequests(t.ticket.storeId, t.ticket.id),
-		teamMembers()
-	]);
+	const access = await ticketSupportRequests(t.ticket.storeId, t.ticket.id);
 	return {
 		...t,
 		access,
-		team,
 		meId: me.id,
 		/** From the list's Support access button: open the request form. */
 		askAccess: url.searchParams.has('access'),
@@ -66,22 +57,9 @@ export const actions: Actions = {
 		const me = requirePlatformUser(locals);
 		const form = await request.formData();
 		const status = form.get('status');
-		const priority = form.get('priority');
-		const assignee = String(form.get('assignee') ?? '');
-		if (
-			!isTicketStatus(status) ||
-			!isTicketPriority(priority) ||
-			(assignee && !UUID.test(assignee))
-		)
-			return fail(400, {
-				tone: 'danger' as const,
-				message: 'Choose a status, priority and owner.'
-			});
-		const ok = await updateTicket((await ticketOr404(params.id)).ticket.id, me.id, {
-			status,
-			priority,
-			assignee: assignee || null
-		});
+		if (!isTicketStatus(status))
+			return fail(400, { tone: 'danger' as const, message: 'Choose a status.' });
+		const ok = await updateTicket((await ticketOr404(params.id)).ticket.id, me.id, { status });
 		if (!ok) error(404, 'There is no such ticket.');
 		return { tone: 'success' as const, message: 'Ticket updated.' };
 	},

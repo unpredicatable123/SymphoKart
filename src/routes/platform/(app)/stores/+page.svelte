@@ -7,7 +7,7 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import StoresTable from './StoresTable.svelte';
-	import { formatDate, formatINR, formatNumber } from '$lib/format';
+	import { formatDate, formatINR } from '$lib/format';
 	import { formatPhone } from '$lib/phone';
 	import { durationLabel } from '$lib/plans';
 
@@ -37,23 +37,13 @@
 			removing = null;
 		};
 	};
-
-	// A renewal's store is already in the paid list, so it is counted once.
-	const storeCount = $derived(data.stores.length + data.awaiting.filter((s) => !s.renewal).length);
 </script>
 
 <svelte:head><title>Stores · Sympho Admin</title></svelte:head>
 
 <div class="space-y-6">
-	<PageHeader
-		title="Stores"
-		description="Every merchant store, with its status and whether the owner has accepted their invite."
-	>
+	<PageHeader title="Stores">
 		{#snippet actions()}
-			<span class="text-ui text-ink-mute tabular-nums">
-				{formatNumber(storeCount)}
-				{storeCount === 1 ? 'store' : 'stores'}
-			</span>
 			<Button href="/stores/new" icon="add_business">Onboard merchant</Button>
 		{/snippet}
 	</PageHeader>
@@ -66,20 +56,7 @@
 
 	{#if data.awaiting.length}
 		<section class="space-y-3" aria-labelledby="awaiting-heading">
-			<div>
-				<h2 id="awaiting-heading" class="text-title font-semibold text-ink">
-					Awaiting payment
-					<span class="ml-1 text-ui font-normal text-ink-mute tabular-nums">
-						{data.awaiting.length}
-					</span>
-				</h2>
-				<p class="text-ui text-ink-mute">
-					Find a credit for the amount with the reference as its note in SymphoKart’s bank or UPI
-					app, then confirm with its UPI transaction ID. A new owner is emailed their setup invite
-					and invoice straight away; a renewal starts when the current plan ends, and its invoice is
-					emailed.
-				</p>
-			</div>
+			<h2 id="awaiting-heading" class="section-title">Awaiting payment</h2>
 
 			<ul class="card divide-y divide-line overflow-hidden">
 				{#each data.awaiting as s (s.id)}
@@ -125,7 +102,7 @@
 											loading={busy === `pay-${s.id}`}
 											title="Send the QR code email again"
 										>
-											Resend payment email
+											Resend email
 										</Button>
 									</form>
 								{/if}
@@ -142,13 +119,12 @@
 								<input type="hidden" name="storeId" value={s.id} />
 								<div class="flex-1">
 									<TextField
-										label="UPI transaction ID (UTR) of the {formatINR(s.totalPaise)} payment"
+										label="UPI transaction ID (UTR)"
 										name="upiTransactionId"
 										placeholder="412345678901"
 										autocomplete="off"
 										required
 										class="font-mono"
-										hint="12 digits, from the bank statement or UPI app. One payment can confirm only one store."
 										error={utrError?.id === s.id ? utrError.message : null}
 									/>
 								</div>
@@ -157,7 +133,7 @@
 										Cancel
 									</Button>
 									<Button type="submit" icon="send" loading={busy === `paid-${s.id}`}>
-										{s.renewal ? 'Confirm renewal' : 'Confirm and send invite'}
+										Confirm
 									</Button>
 								</div>
 							</form>
@@ -170,15 +146,7 @@
 							>
 								<input type="hidden" name="storeId" value={s.id} />
 								<p class="text-ui text-ink-soft">
-									{#if s.renewal}
-										Cancel the renewal for <strong class="text-ink">{s.name}</strong>? Only the
-										payment request is withdrawn; the store and its current plan stay. Only do this
-										if no payment was made.
-									{:else}
-										Remove <strong class="text-ink">{s.name}</strong>? The store, its owner account
-										and the payment request are deleted, and {s.host} is free again. Only do this if no
-										payment was made.
-									{/if}
+									{s.renewal ? 'Cancel this renewal?' : `Remove ${s.name}?`}
 								</p>
 								<div class="flex gap-2">
 									<Button type="button" variant="ghost" onclick={() => (removing = null)}>
@@ -190,7 +158,7 @@
 										icon="delete"
 										loading={busy === `del-${s.id}`}
 									>
-										{s.renewal ? 'Yes, cancel renewal' : 'Yes, remove'}
+										{s.renewal ? 'Yes, cancel' : 'Yes, remove'}
 									</Button>
 								</div>
 							</form>
@@ -203,7 +171,7 @@
 
 	<section class="space-y-3" aria-labelledby="all-heading">
 		{#if data.awaiting.length}
-			<h2 id="all-heading" class="text-title font-semibold text-ink">Paid stores</h2>
+			<h2 id="all-heading" class="section-title">Paid stores</h2>
 		{/if}
 		{#if data.stores.length}
 			<StoresTable stores={data.stores} now={data.now} />
@@ -211,11 +179,7 @@
 			<EmptyState
 				icon="storefront"
 				title={data.awaiting.length ? 'No paid stores yet' : 'No stores yet'}
-			>
-				{data.awaiting.length
-					? 'A store moves here once its payment is confirmed.'
-					: 'Onboard a merchant to create their store and send the payment email.'}
-			</EmptyState>
+			/>
 		{/if}
 	</section>
 </div>

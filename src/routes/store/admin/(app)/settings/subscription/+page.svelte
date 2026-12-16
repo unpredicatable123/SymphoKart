@@ -145,7 +145,7 @@
 							<dd class="font-medium text-ink">{planLabel(data.pending)}</dd>
 						</div>
 						<div class="flex justify-between gap-4">
-							<dt class="text-ink-mute">Price + GST 18%</dt>
+							<dt class="text-ink-mute">Price + GST</dt>
 							<dd class="text-ink tabular-nums">
 								{formatINR(data.pending.pricePaise)} + {formatINR(data.pending.gstPaise)}
 							</dd>
@@ -211,7 +211,7 @@
 		<section class="card p-5 sm:p-6" aria-labelledby="renew-heading">
 			<h2 id="renew-heading" class="section-title">Renew</h2>
 			<p class="section-sub mt-1">
-				GST at 18% is added to the price. You get a UPI QR code to pay; the plan starts
+				GST is added to the price. You get a UPI QR code to pay; the plan starts
 				{paidUntil && !ended
 					? `when your current plan ends on ${formatDate(data.paidUntil)}`
 					: 'the day the payment is confirmed'}, so renewing early loses nothing.
@@ -246,7 +246,7 @@
 										<span class="block text-xs text-ink-mute">{durationLabel(p.months)}</span>
 									{/if}
 									<span class="mt-1 block text-ui text-ink-soft tabular-nums">
-										{formatINR(p.pricePaise)} + GST {formatINR(price.gstPaise)}
+										{formatINR(price.pricePaise)} + GST {formatINR(price.gstPaise)}
 									</span>
 									<span class="mt-0.5 block text-xs text-ink-mute tabular-nums">
 										Total <strong class="font-semibold text-ink">

@@ -48,6 +48,7 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'ticket.resolved': { text: 'Marked a ticket resolved', icon: 'task_alt' },
 	'ticket.updated': { text: 'Updated a ticket', icon: 'edit' },
 	'billing.settings_updated': { text: 'Changed the billing settings', icon: 'tune' },
+	'report.downloaded': { text: 'Downloaded a report', icon: 'download' },
 	'platform.signed_in': { text: 'Signed in to Sympho Admin', icon: 'login' },
 	'platform.sign_in_failed': { text: 'Failed to sign in to Sympho Admin', icon: 'gpp_maybe' },
 	'platform.two_step_failed': { text: 'Entered a wrong two-step code', icon: 'gpp_maybe' },

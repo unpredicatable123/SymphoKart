@@ -22,6 +22,8 @@
 			periodStart: Date | string;
 			periodEnd: Date | string;
 			gstRateBp: number;
+			/** Taken off before the taxable value; 0 on invoices from before discounts. */
+			discountPaise?: number;
 			taxablePaise: number;
 			cgstPaise: number;
 			sgstPaise: number;
@@ -132,6 +134,12 @@
 						<p class="text-[11.5px] text-ink-mute">
 							{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}
 						</p>
+						{#if inv.discountPaise}
+							<p class="text-[11.5px] text-ink-mute tabular-nums">
+								Price {formatINR(inv.taxablePaise + inv.discountPaise)}, less discount
+								{formatINR(inv.discountPaise)}
+							</p>
+						{/if}
 					</td>
 					<td class="py-2.5 pr-2 font-mono text-[11.5px]">{inv.sacCode}</td>
 					<td class="py-2.5 pr-2 text-right tabular-nums">{formatINR(inv.taxablePaise)}</td>
@@ -163,6 +171,16 @@
 			{rupeesInWords(inv.totalPaise)}
 		</p>
 		<dl class="w-full max-w-xs space-y-1">
+			{#if inv.discountPaise}
+				<div class="flex justify-between">
+					<dt class="text-ink-mute">Price</dt>
+					<dd class="tabular-nums">{formatINR(inv.taxablePaise + inv.discountPaise)}</dd>
+				</div>
+				<div class="flex justify-between">
+					<dt class="text-ink-mute">Discount</dt>
+					<dd class="tabular-nums">− {formatINR(inv.discountPaise)}</dd>
+				</div>
+			{/if}
 			<div class="flex justify-between">
 				<dt class="text-ink-mute">Taxable value</dt>
 				<dd class="tabular-nums">{formatINR(inv.taxablePaise)}</dd>

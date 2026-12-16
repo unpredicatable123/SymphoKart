@@ -16,10 +16,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		? (show as TicketFilter)
 		: 'open';
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
-	const [tickets, counts] = await Promise.all([
-		listTickets({ filter, q, me: me.id }),
-		ticketCounts(me.id)
-	]);
+	const [tickets, counts] = await Promise.all([listTickets({ filter, q }), ticketCounts()]);
 	const requests = await supportRequestsForTickets(tickets.map((t) => t.id));
 	return { tickets, counts, requests, filter, q, meId: me.id, now: Date.now() };
 };

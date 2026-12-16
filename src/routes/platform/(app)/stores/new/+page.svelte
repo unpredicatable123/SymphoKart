@@ -203,7 +203,7 @@
 			<div>
 				<h2 class="section-title">Subscription</h2>
 				<p class="section-sub mt-1">
-					GST at 18% is added to the price. The plan starts the day the payment is confirmed.
+					GST is added to the price. The plan starts the day the payment is confirmed.
 				</p>
 			</div>
 			<fieldset class="flex flex-col gap-2">
@@ -234,7 +234,7 @@
 									<span class="block text-xs text-ink-mute">{durationLabel(p.months)}</span>
 								{/if}
 								<span class="mt-1 block text-ui text-ink-soft tabular-nums">
-									{formatINR(p.pricePaise)} + GST {formatINR(price.gstPaise)}
+									{formatINR(price.pricePaise)} + GST {formatINR(price.gstPaise)}
 								</span>
 								<span class="mt-0.5 block text-xs text-ink-mute tabular-nums">
 									Total <strong class="font-semibold text-ink">

@@ -619,7 +619,9 @@ export type PaymentRequestInput = Brand & {
 	name: string;
 	storeName: string;
 	planLabel: string;
+	/** Taxable value, after any discount. */
 	pricePaise: number;
+	discountPaise?: number;
 	gstPaise: number;
 	gstRatePercent: number;
 	totalPaise: number;
@@ -659,7 +661,13 @@ export function paymentRequestEmail(i: PaymentRequestInput): Email {
 			),
 			details([
 				{ label: 'Plan', value: i.planLabel },
-				{ label: 'Price', value: formatINR(i.pricePaise) },
+				...(i.discountPaise
+					? [
+							{ label: 'Price', value: formatINR(i.pricePaise + i.discountPaise) },
+							{ label: 'Discount', value: `− ${formatINR(i.discountPaise)}` },
+							{ label: 'Price after discount', value: formatINR(i.pricePaise) }
+						]
+					: [{ label: 'Price', value: formatINR(i.pricePaise) }]),
 				{ label: `GST (${i.gstRatePercent}%)`, value: formatINR(i.gstPaise) },
 				{ label: 'Total to pay', value: total }
 			]),
@@ -684,7 +692,13 @@ export function paymentRequestEmail(i: PaymentRequestInput): Email {
 		`Your SymphoKart store ${i.storeName} is reserved. Pay the subscription below and we will email you a link to set up your store.`,
 		'',
 		`Plan:          ${i.planLabel}`,
-		`Price:         ${formatINR(i.pricePaise)}`,
+		...(i.discountPaise
+			? [
+					`Price:         ${formatINR(i.pricePaise + i.discountPaise)}`,
+					`Discount:      − ${formatINR(i.discountPaise)}`,
+					`After discount: ${formatINR(i.pricePaise)}`
+				]
+			: [`Price:         ${formatINR(i.pricePaise)}`]),
 		`GST (${i.gstRatePercent}%):     ${formatINR(i.gstPaise)}`,
 		`Total to pay:  ${total}`,
 		'',

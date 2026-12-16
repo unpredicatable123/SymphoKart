@@ -110,8 +110,9 @@ export const platformNav: NavGroup[] = [
 				name: 'Reports',
 				href: '/insights/reports',
 				icon: 'lab_profile',
-				hint: 'Export platform reports',
-				phase: 4
+				hint: 'Download GST, payment, store and renewal reports',
+				phase: 4,
+				ready: true
 			}
 		]
 	},
@@ -119,32 +120,11 @@ export const platformNav: NavGroup[] = [
 		label: 'Platform',
 		items: [
 			{
-				name: 'Activity',
-				href: '/activity',
-				icon: 'history',
-				hint: 'Who did what, when',
-				phase: 0
-			},
-			{
 				name: 'Your account',
 				href: '/account',
 				icon: 'manage_accounts',
 				hint: 'Password, two-step and sessions',
 				phase: 0
-			},
-			{
-				name: 'Team',
-				href: '/team',
-				icon: 'group',
-				hint: 'Manage platform staff and roles',
-				phase: 4
-			},
-			{
-				name: 'Settings',
-				href: '/settings',
-				icon: 'settings',
-				hint: 'Reserved names and defaults',
-				phase: 4
 			}
 		]
 	}

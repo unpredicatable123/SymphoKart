@@ -18,6 +18,7 @@
 		logoutAction,
 		accountHref,
 		headerExtra,
+		groupLabels = true,
 		children
 	}: {
 		nav: NavGroup[];
@@ -27,6 +28,8 @@
 		/** Where the user card links to (their own account page), if anywhere. */
 		accountHref?: string;
 		headerExtra?: Snippet;
+		/** Show the group names (Billing, Support…) above the menu items and in the breadcrumb. */
+		groupLabels?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -90,8 +93,10 @@
 
 	<nav class="flex-1 overflow-y-auto px-3 pb-4">
 		{#each nav as group (group.label)}
-			<p class="mt-4 mb-1.5 px-2.5 text-[11.5px] font-medium text-ink-faint">{group.label}</p>
-			<ul class="flex flex-col gap-0.5">
+			{#if groupLabels}
+				<p class="mt-4 mb-1.5 px-2.5 text-[11.5px] font-medium text-ink-faint">{group.label}</p>
+			{/if}
+			<ul class="flex flex-col gap-0.5 {groupLabels ? '' : 'mt-0.5 first:mt-4'}">
 				{#each group.items as item (item.href)}
 					{@const active = isActive(item, page.url.pathname) && current?.item === item}
 					{@const planned = isPlanned(item)}
@@ -177,8 +182,10 @@
 		<nav aria-label="Breadcrumb" class="min-w-0 flex-1">
 			{#if current}
 				<ol class="flex items-center gap-1.5 text-ui">
-					<li class="hidden text-ink-mute sm:block">{current.group.label}</li>
-					<li class="hidden text-ink-faint sm:block" aria-hidden="true">/</li>
+					{#if groupLabels}
+						<li class="hidden text-ink-mute sm:block">{current.group.label}</li>
+						<li class="hidden text-ink-faint sm:block" aria-hidden="true">/</li>
+					{/if}
 					<li class="truncate font-semibold text-ink" aria-current="page">{current.item.name}</li>
 				</ol>
 			{/if}

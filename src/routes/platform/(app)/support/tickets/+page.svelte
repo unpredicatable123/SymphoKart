@@ -7,14 +7,7 @@
 	import SupportAccessPanel from '$lib/components/support/SupportAccessPanel.svelte';
 	import { supportStatus, SUPPORT_STATUS_LABEL } from '$lib/support-access';
 	import { relativeTime } from '$lib/format';
-	import {
-		CATEGORY_LABEL,
-		PRIORITY_LABEL,
-		PRIORITY_TONE,
-		STATUS_LABEL_TEAM,
-		STATUS_TONE,
-		ticketRef
-	} from '$lib/tickets';
+	import { CATEGORY_LABEL, STATUS_LABEL_TEAM, STATUS_TONE, ticketRef } from '$lib/tickets';
 
 	let { data, form } = $props();
 
@@ -39,7 +32,6 @@
 	const TABS = [
 		{ key: 'open', label: 'Needs reply' },
 		{ key: 'answered', label: 'Waiting on merchant' },
-		{ key: 'mine', label: 'Assigned to me' },
 		{ key: 'resolved', label: 'Resolved' },
 		{ key: 'all', label: 'All' }
 	] as const;
@@ -56,10 +48,7 @@
 <svelte:head><title>Tickets · Sympho Admin</title></svelte:head>
 
 <div class="mx-auto max-w-6xl space-y-6">
-	<PageHeader
-		title="Tickets"
-		description="Problems merchants raise from Help in their admin. Reply here; if you need to look inside the store, ask for support access from the ticket."
-	>
+	<PageHeader title="Tickets">
 		{#snippet actions()}
 			<form method="GET" class="flex items-center gap-2" data-sveltekit-keepfocus>
 				{#if data.filter !== 'open'}<input type="hidden" name="show" value={data.filter} />{/if}
@@ -69,7 +58,7 @@
 					name="q"
 					type="search"
 					value={data.q}
-					placeholder="T-1001, subject, store or email"
+					placeholder="Search"
 					class="h-9 w-64 rounded-xl border border-line-2 bg-surface px-2.5 text-ui text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none"
 				/>
 				<Button type="submit" variant="secondary" icon="search">Search</Button>
@@ -103,7 +92,7 @@
 				<table class="w-full text-left">
 					<thead>
 						<tr class="bg-surface-2">
-							{#each ['Ticket', 'Store', 'Priority', 'Status', 'Assigned', 'Last activity', ''] as h (h)}
+							{#each ['Ticket', 'Store', 'Status', 'Last activity', ''] as h (h)}
 								<th
 									scope="col"
 									class="px-3.5 py-2.5 text-2xs font-semibold tracking-[0.05em] whitespace-nowrap text-ink-mute uppercase"
@@ -136,15 +125,7 @@
 									<div class="text-meta text-ink-mute">{t.authorName}</div>
 								</td>
 								<td class="px-3.5 py-3">
-									<Badge tone={PRIORITY_TONE[t.priority]} dot={false}>
-										{PRIORITY_LABEL[t.priority]}
-									</Badge>
-								</td>
-								<td class="px-3.5 py-3">
 									<Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL_TEAM[t.status]}</Badge>
-								</td>
-								<td class="px-3.5 py-3 whitespace-nowrap">
-									{t.assigneeName ?? '—'}
 								</td>
 								<td class="px-3.5 py-3 whitespace-nowrap">
 									{relativeTime(t.lastMessageAt, data.now)}
@@ -164,7 +145,7 @@
 							</tr>
 							{#if openPanel === t.id}
 								<tr id="access-{t.id}" class="bg-surface-2">
-									<td colspan="7" class="px-3.5 py-4">
+									<td colspan="5" class="px-3.5 py-4">
 										<div class="max-w-xl">
 											<h3 class="mb-2 text-ui font-semibold text-ink">
 												Support access · {t.storeName}
@@ -187,10 +168,6 @@
 			</div>
 		</div>
 	{:else}
-		<EmptyState icon="support_agent" title={data.q ? 'No tickets match' : 'No tickets here'}>
-			{data.q
-				? 'Try a ticket number like T-1001, a store name or the merchant’s email.'
-				: 'When a merchant asks for help from their admin, the ticket appears here.'}
-		</EmptyState>
+		<EmptyState icon="support_agent" title={data.q ? 'No tickets match' : 'No tickets here'} />
 	{/if}
 </div>

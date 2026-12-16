@@ -28,7 +28,7 @@ import { getProfile } from '$lib/server/tenant/profile';
 import { rootUrl } from '$lib/server/tenant/urls';
 import { financialYear } from '$lib/commerce/tax';
 import { formatDate } from '$lib/format';
-import { durationLabel, GST_RATE_PERCENT } from '$lib/plans';
+import { durationLabel } from '$lib/plans';
 import { subscriptionInvoiceNumber, subscriptionInvoiceTax } from '$lib/subscription-invoice';
 import { getBillingSettings } from './settings';
 
@@ -75,6 +75,8 @@ export async function issueInvoice(subscriptionId: string): Promise<Subscription
 			planName: subscriptions.planName,
 			months: subscriptions.months,
 			pricePaise: subscriptions.pricePaise,
+			discountPaise: subscriptions.discountPaise,
+			gstRateBp: subscriptions.gstRateBp,
 			gstPaise: subscriptions.gstPaise,
 			totalPaise: subscriptions.totalPaise,
 			paymentReference: subscriptions.paymentReference,
@@ -148,7 +150,8 @@ export async function issueInvoice(subscriptionId: string): Promise<Subscription
 			description: `SymphoKart online store subscription: ${plan}`,
 			periodStart: sub.startsAt,
 			periodEnd: sub.endsAt,
-			gstRateBp: GST_RATE_PERCENT * 100,
+			gstRateBp: sub.gstRateBp,
+			discountPaise: sub.discountPaise,
 			taxablePaise: tax.taxablePaise,
 			cgstPaise: tax.cgstPaise,
 			sgstPaise: tax.sgstPaise,

@@ -6,7 +6,6 @@ import {
 	listPlans,
 	parsePlanForm,
 	PlanError,
-	setPlanActive,
 	updatePlan
 } from '$lib/server/billing/plans';
 import type { Actions, PageServerLoad } from './$types';
@@ -54,22 +53,6 @@ export const actions: Actions = {
 			throw err;
 		}
 		return { form: 'row' as const, id, ok: true as const, message: 'Saved.' };
-	},
-
-	retire: async ({ locals, request }) => {
-		const user = requirePlatformUser(locals);
-		const id = String((await request.formData()).get('id') ?? '');
-		return rowAction(
-			id,
-			() => setPlanActive(id, false, user.id),
-			'Stopped offering: new merchants can no longer choose this plan.'
-		);
-	},
-
-	restore: async ({ locals, request }) => {
-		const user = requirePlatformUser(locals);
-		const id = String((await request.formData()).get('id') ?? '');
-		return rowAction(id, () => setPlanActive(id, true, user.id), 'Offered again.');
 	},
 
 	delete: async ({ locals, request }) => {

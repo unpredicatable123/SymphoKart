@@ -249,7 +249,7 @@
 											{/if}
 										</span>
 										<span class="mt-1 block text-lg font-semibold text-ink tabular-nums">
-											{formatRupees(p.pricePaise)}
+											{formatRupees(priceBreakdown(p).pricePaise)}
 										</span>
 										<span class="block text-xs text-ink-mute tabular-nums">
 											{p.months > 1

@@ -11,6 +11,7 @@
 	user={data.user}
 	logoutAction="/logout"
 	accountHref="/account"
+	groupLabels={false}
 >
 	{@render children()}
 </ConsoleShell>
