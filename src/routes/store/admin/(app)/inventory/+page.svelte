@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -52,12 +53,13 @@
 		description="Stock for every variant. Change the numbers and save them together."
 	/>
 
-	{#if form && 'saved' in form}
-		<Alert tone="success">
-			Stock updated for {form.saved}
-			{form.saved === 1 ? 'variant' : 'variants'}.
-		</Alert>
-	{:else if form && 'message' in form}
+	<Notify
+		on={form}
+		message={form &&
+			'saved' in form &&
+			`Stock updated for ${form.saved} ${form.saved === 1 ? 'variant' : 'variants'}.`}
+	/>
+	{#if form && 'message' in form}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}
 

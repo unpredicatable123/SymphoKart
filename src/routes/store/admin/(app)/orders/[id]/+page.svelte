@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import OrderTimeline from '$lib/components/OrderTimeline.svelte';
@@ -87,7 +88,7 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if form && 'done' in form}<Alert tone="success">{form.done}</Alert>{/if}
+	<Notify on={form} message={form && 'done' in form ? form.done : null} />
 	{#if form && 'message' in form}<Alert tone="danger">{form.message}</Alert>{/if}
 	{#if o.gatewayMode === 'test' && canCancel}
 		<Alert tone="warning">
@@ -305,7 +306,14 @@
 								<summary class="cursor-pointer text-xs font-medium text-ink-mute hover:text-ink">
 									Change tracking details
 								</summary>
-								<form method="POST" action="?/tracking" use:enhance class="mt-3">
+								<form
+									method="POST"
+									action="?/tracking"
+									use:enhance={() =>
+										({ update }) =>
+											update({ reset: false })}
+									class="mt-3"
+								>
 									<ShipmentFields values={shipValues} errors={shipErrors} />
 									<Button type="submit" variant="secondary" size="sm" block class="mt-3">
 										Save tracking

@@ -248,7 +248,9 @@
 		display: inline-block;
 		overflow: hidden;
 		vertical-align: top;
-		padding-bottom: 0.04em;
+		/* Tight letter spacing makes the box narrower than its last letter. */
+		padding: 0 0.08em 0.04em 0;
+		margin-right: -0.08em;
 	}
 	.studio-mask > span {
 		display: inline-block;

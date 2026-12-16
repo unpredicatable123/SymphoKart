@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import BusinessFields from '$lib/components/merchant/BusinessFields.svelte';
@@ -58,7 +59,7 @@
 				<p class="section-sub mt-1">Changes apply to invoices from now on.</p>
 			</div>
 			<div class="flex flex-col gap-4">
-				{#if form?.saved === 'business'}<Alert tone="success">Business details saved.</Alert>{/if}
+				<Notify on={form} message={form?.saved === 'business' && 'Business details saved.'} />
 				<BusinessFields
 					values={business}
 					errors={form?.business && 'errors' in form.business ? form.business.errors : {}}
@@ -77,7 +78,7 @@
 				<p class="section-sub mt-1">Your registered place of business.</p>
 			</div>
 			<div class="flex flex-col gap-4">
-				{#if form?.saved === 'address'}<Alert tone="success">Address saved.</Alert>{/if}
+				<Notify on={form} message={form?.saved === 'address' && 'Address saved.'} />
 				{#if form?.address && 'message' in form.address}
 					<Alert tone="warning">{form.address.message}</Alert>
 				{/if}

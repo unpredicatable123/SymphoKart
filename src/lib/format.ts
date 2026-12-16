@@ -39,6 +39,12 @@ export function formatINR(paise: number): string {
 	return inrFmt.format(paise / 100);
 }
 
+/** ₹100 for whole rupees, ₹99.50 otherwise: for headlines and offers, not bills. */
+export function formatRupees(paise: number): string {
+	const full = formatINR(paise);
+	return paise % 100 === 0 ? full.replace(/\.00$/, '') : full;
+}
+
 /**
  * Short relative time: "now", "4m", "2h", "3d", then a date.
  * Pass `now` from the server load so server and browser agree.

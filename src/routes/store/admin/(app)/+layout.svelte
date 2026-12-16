@@ -2,6 +2,7 @@
 	import ConsoleShell from '$lib/components/ConsoleShell.svelte';
 	import StoreStatusBadge from '$lib/components/StoreStatusBadge.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Toaster from '$lib/components/Toaster.svelte';
 	import { merchantNav } from '$lib/navigation';
 	import { navFor } from '$lib/identity/merchant-access';
 	import { formatDateTime } from '$lib/format';
@@ -44,3 +45,4 @@
 	{/if}
 	{@render children()}
 </ConsoleShell>
+<Toaster />

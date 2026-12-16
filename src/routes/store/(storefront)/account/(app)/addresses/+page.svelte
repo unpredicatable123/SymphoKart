@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -56,7 +57,7 @@
 <svelte:head><title>Addresses · {data.store.name}</title></svelte:head>
 
 <div class="space-y-6">
-	{#if form && 'saved' in form}<Alert tone="success">{form.saved}</Alert>{/if}
+	<Notify on={form} message={form && 'saved' in form ? form.saved : null} />
 	{#if form && 'listError' in form}<Alert tone="danger">{form.listError}</Alert>{/if}
 
 	{#if editing !== null}

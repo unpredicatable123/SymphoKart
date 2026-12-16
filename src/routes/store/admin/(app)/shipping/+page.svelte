@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -26,7 +27,7 @@
 		description="Pack paid orders, ship them with any courier, then mark them delivered. Customers get an email at each step."
 	/>
 
-	{#if form && 'done' in form}<Alert tone="success">{form.done}</Alert>{/if}
+	<Notify on={form} message={form && 'done' in form ? form.done : null} />
 	{#if form && 'message' in form}<Alert tone="danger">{form.message}</Alert>{/if}
 
 	<nav

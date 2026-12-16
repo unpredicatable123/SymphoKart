@@ -1,5 +1,6 @@
 <script lang="ts">
 	import StorefrontShell from '$lib/components/storefront/StorefrontShell.svelte';
+	import Toaster from '$lib/components/Toaster.svelte';
 
 	let { data, children } = $props();
 </script>
@@ -14,8 +15,11 @@
 		cartCount={data.cartCount}
 		customer={data.customer}
 		preview={data.preview}
+		referral={data.referral}
 	>
 		{@render children()}
+		<!-- Inside the shell, so toasts wear the theme's colours. -->
+		<Toaster />
 	</StorefrontShell>
 {:else}
 	{@render children()}

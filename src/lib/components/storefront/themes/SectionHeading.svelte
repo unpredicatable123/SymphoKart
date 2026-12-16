@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
+	import MahalRule from './MahalRule.svelte';
 	import { reveal } from '$lib/storefront/motion';
 	import { pad2 } from '$lib/storefront/autoplay.svelte';
 	import type { Theme } from '$lib/storefront/themes';
@@ -8,6 +9,8 @@
 	 * A section title in the theme's voice. Lotus: centred serif with a small
 	 * italic line above. Studio: a numbered index line over wide capitals.
 	 * Bazaar: rounded heavy type with a marigold highlighter on the last word.
+	 * Volt: a heavy title after a blue slash, with a rule out to a cut button.
+	 * Mahal: centred capitals over a gold line with a lotus bud.
 	 */
 	let {
 		theme,
@@ -80,6 +83,46 @@
 			{/if}
 		</div>
 	</div>
+{:else if theme.id === 'volt'}
+	<div class="mb-6 flex scroll-mt-28 items-center gap-4 sm:gap-6" {id} use:reveal>
+		<h2
+			class="flex min-w-0 items-center gap-3 font-[family-name:var(--sf-display)] text-[clamp(1.7rem,3.6vw,2.9rem)] leading-none font-bold tracking-[-0.03em] text-ink sm:gap-4"
+		>
+			<span class="volt-slash" aria-hidden="true"></span>
+			{title}
+		</h2>
+		<span class="h-0.5 min-w-4 flex-1 bg-line-2" aria-hidden="true"></span>
+		{#if href}
+			<a
+				{href}
+				class="volt-all group inline-flex h-11 shrink-0 items-center gap-2 bg-ink px-5 font-[family-name:var(--sf-display)] text-[15px] font-semibold text-white transition-colors duration-200 hover:bg-brand"
+			>
+				View all
+				<Icon
+					name="arrow_forward"
+					size={17}
+					class="transition-transform duration-300 group-hover:translate-x-0.5"
+				/>
+			</a>
+		{/if}
+	</div>
+{:else if theme.id === 'mahal'}
+	<div class="mb-10 scroll-mt-28 text-center" {id} use:reveal>
+		<h2
+			class="font-[family-name:var(--sf-display)] text-[clamp(1.7rem,3.8vw,3rem)] leading-[1.1] tracking-[0.02em] text-brand uppercase"
+		>
+			{title}
+		</h2>
+		<MahalRule class="mt-4" />
+		<p class="mt-3 text-sm text-ink-soft">
+			{eyebrow}{#if href}<span class="mx-2.5 text-[var(--sf-gold)]" aria-hidden="true">|</span><a
+					{href}
+					class="font-medium text-brand underline decoration-[var(--sf-gold)] underline-offset-[6px] transition-colors hover:text-ink"
+				>
+					View all
+				</a>{/if}
+		</p>
+	</div>
 {:else}
 	<div class="mb-7 flex scroll-mt-28 items-end justify-between gap-4" {id} use:reveal>
 		<div>
@@ -107,6 +150,27 @@
 {/if}
 
 <style>
+	.volt-slash {
+		width: 0.42em;
+		height: 0.82em;
+		flex: none;
+		background: var(--color-brand);
+		clip-path: polygon(45% 0, 100% 0, 55% 100%, 0 100%);
+	}
+	.volt-all {
+		clip-path: polygon(
+			0 0,
+			calc(100% - 0.7rem) 0,
+			100% 0.7rem,
+			100% 100%,
+			0.7rem 100%,
+			0 calc(100% - 0.7rem)
+		);
+	}
+	.volt-all:focus-visible {
+		outline: 3px solid var(--sf-spark);
+		outline-offset: -5px;
+	}
 	.studio-h2 {
 		font-family: var(--sf-display);
 		font-weight: 740;

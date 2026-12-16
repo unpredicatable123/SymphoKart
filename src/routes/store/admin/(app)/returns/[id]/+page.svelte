@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -44,7 +45,7 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if form && 'done' in form}<Alert tone="success">{form.done}</Alert>{/if}
+	<Notify on={form} message={form && 'done' in form ? form.done : null} />
 	{#if form && 'message' in form}<Alert tone="danger">{form.message}</Alert>{/if}
 
 	<div class="grid gap-6 lg:grid-cols-[1fr_20rem]">

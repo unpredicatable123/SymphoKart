@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge, { type BadgeTone } from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -43,13 +44,16 @@
 		description="Coupon codes and automatic discounts. Each order gets one offer: the one that saves the shopper most."
 	>
 		{#snippet actions()}
+			<Button href="/admin/offers/referral" variant="secondary" icon="redeem">
+				Refer a friend
+			</Button>
 			<Button href="/admin/offers/new" icon="add">New offer</Button>
 		{/snippet}
 	</PageHeader>
 
-	{#if page.url.searchParams.has('saved')}<Alert tone="success">Offer saved.</Alert>{/if}
-	{#if page.url.searchParams.has('deleted')}<Alert tone="success">Offer deleted.</Alert>{/if}
-	{#if form && 'done' in form}<Alert tone="success">{form.done}</Alert>{/if}
+	<Notify param="saved" message="Offer saved." />
+	<Notify param="deleted" message="Offer deleted." />
+	<Notify on={form} message={form && 'done' in form ? form.done : null} />
 	{#if form && 'error' in form}<Alert tone="danger">{form.error}</Alert>{/if}
 
 	{#if data.offers.length === 0}

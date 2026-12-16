@@ -3,9 +3,10 @@
 	import { page, navigating } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
-	import { formatINR } from '$lib/format';
+	import { formatRupees } from '$lib/format';
 	import { themeStyle, type Theme } from '$lib/storefront/themes';
 	import StoreBrand from './StoreBrand.svelte';
+	import MahalRule from './themes/MahalRule.svelte';
 
 	/**
 	 * The storefront frame for every theme (always light): offer bar, sticky
@@ -14,7 +15,9 @@
 	 * details. Each theme has its own header and footer: Lotus a calm pill
 	 * navigation and a big serif name, Studio a wide wordmark with a sliding
 	 * segmented menu and a black footer, Bazaar a chunky search bar with
-	 * category chips and a terracotta footer with a wavy edge.
+	 * category chips and a terracotta footer with a wavy edge, Volt a dark
+	 * control bar with the search built in, Mahal the name centred over a
+	 * double gold line and a wine footer with a palace parapet.
 	 */
 	let {
 		store,
@@ -25,6 +28,7 @@
 		cartCount,
 		customer,
 		preview,
+		referral = null,
 		children
 	}: {
 		store: { name: string; slug: string };
@@ -46,6 +50,8 @@
 		cartCount: number;
 		customer: { name: string } | null;
 		preview: boolean;
+		/** Refer-a-friend amounts, when the store has it switched on. */
+		referral?: { friendPaise: number; rewardPaise: number } | null;
 		children: Snippet;
 	} = $props();
 
@@ -59,7 +65,7 @@
 		settings.shippingFeePaise === 0
 			? 'Free delivery on every order'
 			: settings.freeShippingOverPaise != null
-				? `Free delivery on orders over ${formatINR(settings.freeShippingOverPaise)}`
+				? `Free delivery on orders over ${formatRupees(settings.freeShippingOverPaise)}`
 				: null
 	);
 	/** The bar: the merchant's line first, then the store's own promises. */
@@ -114,7 +120,9 @@
 		lastCount = n;
 	});
 
-	const navCategories = $derived(categories.slice(0, theme.id === 'studio' ? 3 : 4));
+	const navCategories = $derived(
+		categories.slice(0, theme.id === 'studio' || theme.id === 'mahal' ? 3 : 4)
+	);
 
 	// Studio's segmented menu: a black pill slides to the hovered or current link.
 	let segNav = $state<HTMLElement>();
@@ -134,20 +142,43 @@
 		tick().then(segReset);
 		document.fonts?.ready.then(segReset);
 	});
-	// Footer colours: Lotus on paper, Studio on black, Bazaar on terracotta.
-	const fHead = $derived(
-		theme.id === 'lotus'
-			? 'font-[family-name:var(--sf-display)] text-lg text-ink italic'
-			: theme.id === 'studio'
-				? 'text-[10.5px] font-semibold tracking-[0.22em] text-white/50 uppercase'
-				: 'font-[family-name:var(--sf-display)] text-lg font-extrabold text-white'
-	);
+	/** The header's shop links, with the current page marked. */
+	const links = $derived([
+		{ href: '/products', name: 'Shop all', on: activeCategory === '' },
+		...navCategories.map((c) => ({
+			href: `/products?category=${c.slug}`,
+			name: c.name,
+			on: activeCategory === c.slug
+		}))
+	]);
+	// Footer colours: Lotus on paper, Studio on black, Bazaar on terracotta,
+	// Volt on near-black, Mahal on wine.
+	const FOOTER_HEAD = {
+		lotus: 'font-[family-name:var(--sf-display)] text-lg text-ink italic',
+		studio: 'text-[10.5px] font-semibold tracking-[0.22em] text-white/50 uppercase',
+		bazaar: 'font-[family-name:var(--sf-display)] text-lg font-extrabold text-white',
+		volt: 'font-[family-name:var(--sf-display)] text-lg font-semibold text-[var(--sf-spark)]',
+		mahal:
+			'font-[family-name:var(--sf-display)] text-base tracking-[0.08em] text-[var(--sf-gilt)] uppercase'
+	};
+	const FOOTER_PAY = {
+		lotus: 'rounded-full border border-line-2 text-ink-soft',
+		studio: 'border border-white/25 text-white/75',
+		bazaar: 'rounded-md bg-white/15 text-white',
+		volt: 'bg-white/10 text-white',
+		mahal: 'border border-[var(--sf-gold)] text-[var(--sf-gilt)]'
+	};
+	const fHead = $derived(FOOTER_HEAD[theme.id]);
+	const wideFrame = $derived(theme.id === 'studio' || theme.id === 'volt');
 	const fMute = $derived(theme.id === 'lotus' ? 'text-ink-mute' : 'text-white/75');
 	const fLink = $derived(
 		`transition-colors duration-200 ${theme.id === 'lotus' ? 'hover:text-ink' : 'hover:text-white'}`
 	);
 	const studioWord = $derived(
 		`${Math.min(19, 94 / (Math.max(store.name.length, 4) * 0.74)).toFixed(2)}vw`
+	);
+	const mahalWord = $derived(
+		`${Math.min(11, 88 / (Math.max(store.name.length, 4) * 0.76)).toFixed(2)}vw`
 	);
 	const firstName = $derived(customer ? customer.name.split(' ')[0] : null);
 	const loading = $derived(!!navigating.to);
@@ -182,7 +213,7 @@
 
 {#snippet searchField(withRef: boolean)}
 	<label
-		class="group flex h-11 w-full items-center gap-2 rounded-full px-4 transition-all {theme.id ===
+		class="group flex h-11 w-full items-center gap-2 rounded-[var(--sf-button)] px-4 transition-all {theme.id ===
 		'bazaar'
 			? 'border-2 border-ink bg-surface pr-1'
 			: 'border border-line-2 bg-surface-2/70'} duration-200 focus-within:border-brand focus-within:bg-surface focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-brand)_14%,transparent)] hover:border-ink-faint"
@@ -331,7 +362,9 @@
 				? 'border-b-2 border-ink bg-[var(--sf-marigold)] font-bold text-ink'
 				: theme.id === 'studio'
 					? 'bg-ink tracking-[0.12em] text-white uppercase'
-					: 'bg-brand-deep text-white'}"
+					: theme.id === 'mahal'
+						? 'bg-brand-deep text-[var(--sf-gilt)]'
+						: 'bg-brand-deep text-white'}"
 		>
 			{#if theme.ticker && barMessages.length > 1}
 				<div class="sf-ticker flex w-max py-2 whitespace-nowrap">
@@ -391,6 +424,159 @@
 				</nav>
 			{/if}
 		</header>
+	{:else if theme.id === 'volt'}
+		<header
+			class="vt-header sticky top-0 z-40 bg-canvas/80 px-4 pt-2 pb-1 backdrop-blur-md sm:px-6"
+		>
+			<div
+				class="volt-bar mx-auto flex max-w-[110rem] items-center gap-2 bg-ink pl-3 text-white transition-[height] duration-300 sm:gap-4 sm:pl-5 {scrolled
+					? 'h-13'
+					: 'h-16'}"
+			>
+				<button
+					type="button"
+					class="grid size-10 shrink-0 place-items-center text-white/80 hover:text-white lg:hidden"
+					aria-label="Open menu"
+					onclick={() => (menuOpen = true)}
+				>
+					<Icon name="menu" size={22} />
+				</button>
+				{@render brand('lg', true)}
+				<nav
+					class="ml-2 hidden h-10 min-w-0 flex-1 flex-wrap gap-x-1 overflow-hidden lg:flex xl:ml-6"
+					aria-label="Shop"
+				>
+					{#each links as l (l.href)}
+						<a
+							href={l.href}
+							class="volt-link flex h-10 items-center px-3 font-[family-name:var(--sf-display)] text-[15px] font-medium whitespace-nowrap {l.on
+								? 'is-on text-white'
+								: 'text-white/75 hover:text-white'}"
+							aria-current={l.on ? 'page' : undefined}
+						>
+							{l.name}
+						</a>
+					{/each}
+				</nav>
+				<form
+					action="/products"
+					method="GET"
+					role="search"
+					class="ml-auto hidden w-64 shrink-0 xl:block 2xl:w-80"
+				>
+					<label
+						class="flex h-10 items-center gap-2 bg-white/10 px-3 transition-colors focus-within:bg-white focus-within:text-ink hover:bg-white/15 focus-within:hover:bg-white"
+					>
+						<Icon name="search" size={19} class="opacity-70" />
+						<span class="sr-only">Search products</span>
+						<input
+							name="q"
+							type="search"
+							value={q}
+							placeholder="Search for products"
+							class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-inherit placeholder:text-current placeholder:opacity-70 focus:ring-0"
+						/>
+					</label>
+				</form>
+				<nav
+					class="ml-auto flex shrink-0 items-center self-stretch xl:ml-0"
+					aria-label="Your account and cart"
+				>
+					<button
+						type="button"
+						class="grid size-10 place-items-center text-white/80 hover:text-white xl:hidden"
+						aria-label="Search"
+						onclick={() => (searchOpen = !searchOpen)}
+					>
+						<Icon name="search" size={22} />
+					</button>
+					<a
+						href={customer ? '/account' : '/account/login'}
+						class="hidden h-10 items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap text-white/80 transition-colors hover:text-white sm:flex"
+					>
+						<Icon name="person" size={21} />
+						<span class="hidden lg:inline">{firstName ?? 'Sign in'}</span>
+					</a>
+					<a
+						href="/cart"
+						class="ml-1 flex items-center gap-2 self-stretch bg-[var(--sf-spark)] pr-5 pl-4 font-[family-name:var(--sf-display)] text-base font-bold text-ink transition-colors hover:bg-white sm:ml-2 sm:pr-7 sm:pl-5"
+						aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+					>
+						<Icon name="shopping_bag" size={21} />
+						<span class="tabular-nums {bump ? 'sf-bump inline-block' : ''}">
+							{cartCount > 99 ? '99+' : cartCount}
+						</span>
+					</a>
+				</nav>
+			</div>
+			{#if searchOpen}
+				<div class="sf-drop mx-auto max-w-[110rem] bg-surface p-3 xl:hidden">
+					{@render search('', true)}
+				</div>
+			{/if}
+		</header>
+	{:else if theme.id === 'mahal'}
+		<header
+			class="vt-header sticky top-0 z-40 border-b-4 border-double border-[var(--sf-gold)] transition-[background-color] duration-300 {scrolled
+				? 'bg-canvas/92 backdrop-blur-md'
+				: 'bg-canvas'}"
+		>
+			<div
+				class="mx-auto grid max-w-[110rem] grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 transition-[height] duration-300 sm:gap-6 sm:px-8 {scrolled
+					? 'h-14'
+					: 'h-[4.5rem]'}"
+			>
+				<div class="min-w-0">
+					{@render iconButton('menu', 'Open menu', () => (menuOpen = true), 'lg:hidden')}
+					<nav class="hidden h-10 flex-wrap gap-x-6 overflow-hidden lg:flex" aria-label="Shop">
+						{#each links as l (l.href)}
+							<a
+								href={l.href}
+								class="mahal-link flex h-10 items-center font-[family-name:var(--sf-display)] text-[15px] tracking-[0.04em] whitespace-nowrap {l.on
+									? 'is-on text-brand'
+									: 'text-ink-soft hover:text-brand'}"
+								aria-current={l.on ? 'page' : undefined}
+							>
+								{l.name}
+							</a>
+						{/each}
+					</nav>
+				</div>
+				<div class="flex max-w-[48vw] min-w-0 justify-center">{@render brand('lg')}</div>
+				<nav class="flex items-center justify-end" aria-label="Your account and cart">
+					{@render iconButton('search', 'Search', () => (searchOpen = !searchOpen))}
+					<a
+						href={customer ? '/account' : '/account/login'}
+						class="interactive hidden h-10 items-center gap-1.5 px-2.5 text-ink-soft hover:text-brand sm:flex"
+						aria-label={customer ? 'Your account' : 'Sign in'}
+					>
+						<Icon name="person" size={22} />
+						<span class="hidden text-sm whitespace-nowrap xl:inline">{firstName ?? 'Sign in'}</span>
+					</a>
+					<a
+						href="/cart"
+						class="interactive relative grid size-10 place-items-center text-ink-soft hover:text-brand"
+						aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+					>
+						<Icon name="shopping_bag" size={22} />
+						{#if cartCount > 0}
+							<span
+								class="absolute top-0 right-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-semibold text-white tabular-nums {bump
+									? 'sf-bump'
+									: ''}"
+							>
+								{cartCount > 99 ? '99+' : cartCount}
+							</span>
+						{/if}
+					</a>
+				</nav>
+			</div>
+			{#if searchOpen}
+				<div class="sf-drop border-t border-line bg-canvas px-4 py-3 sm:px-8">
+					{@render search('mx-auto max-w-2xl', true)}
+				</div>
+			{/if}
+		</header>
 	{:else}
 		<header
 			class="vt-header sticky top-0 z-40 transition-[background-color,box-shadow,border-color] duration-300 {theme.id ===
@@ -428,7 +614,7 @@
 								aria-hidden="true"
 							></span>
 						{/if}
-						{#each [{ href: '/products', name: 'Shop all', on: activeCategory === '' }, ...navCategories.map( (c) => ({ href: `/products?category=${c.slug}`, name: c.name, on: activeCategory === c.slug }) )] as l (l.href)}
+						{#each links as l (l.href)}
 							<a
 								href={l.href}
 								class="relative z-10 flex h-9 items-center rounded-full px-4 text-[11px] font-semibold tracking-[0.16em] whitespace-nowrap uppercase transition-colors duration-300 {(segHover ??
@@ -455,7 +641,7 @@
 						class="hidden items-center gap-1 rounded-full bg-surface/70 p-1 ring-1 ring-line lg:flex"
 						aria-label="Shop"
 					>
-						{#each [{ href: '/products', name: 'Shop all', on: activeCategory === '' }, ...navCategories.map( (c) => ({ href: `/products?category=${c.slug}`, name: c.name, on: activeCategory === c.slug }) )] as l (l.href)}
+						{#each links as l (l.href)}
 							<a
 								href={l.href}
 								class="flex h-9 items-center rounded-full px-4 text-sm whitespace-nowrap transition-colors duration-300 {l.on
@@ -563,8 +749,15 @@
 			? 'bg-ink text-white'
 			: theme.id === 'bazaar'
 				? 'mt-28 bg-brand text-white'
-				: 'border-t border-line bg-canvas text-ink'}"
+				: theme.id === 'volt'
+					? 'volt-foot bg-ink text-white'
+					: theme.id === 'mahal'
+						? 'mt-32 bg-brand-deep text-white'
+						: 'border-t border-line bg-canvas text-ink'}"
 	>
+		{#if theme.id === 'mahal'}
+			<span class="mahal-parapet" aria-hidden="true"></span>
+		{/if}
 		{#if theme.id === 'bazaar'}
 			<svg
 				class="absolute inset-x-0 -top-[23px] h-6 w-full text-brand"
@@ -579,8 +772,7 @@
 			</svg>
 		{/if}
 		<div
-			class="mx-auto grid grid-cols-2 gap-x-6 gap-y-10 px-4 pt-16 pb-12 text-sm sm:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] {theme.id ===
-			'studio'
+			class="mx-auto grid grid-cols-2 gap-x-6 gap-y-10 px-4 pt-16 pb-12 text-sm sm:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] {wideFrame
 				? 'max-w-[110rem]'
 				: 'max-w-7xl'}"
 		>
@@ -617,6 +809,13 @@
 							{customer ? 'Account details' : 'Create an account'}
 						</a>
 					</li>
+					{#if referral}
+						<li>
+							<a href="/account/refer" class={fLink}>
+								Refer a friend, get {formatRupees(referral.rewardPaise)}
+							</a>
+						</li>
+					{/if}
 					{#if settings.returnWindowDays}
 						<li>Returns within {settings.returnWindowDays} days of delivery</li>
 					{/if}
@@ -648,13 +847,7 @@
 				</p>
 				<ul class="mt-2.5 flex flex-wrap gap-1.5" aria-label="Ways to pay">
 					{#each ['UPI', 'Cards', 'Netbanking', 'Wallets'] as m (m)}
-						<li
-							class="px-2 py-1 text-[11px] font-semibold {theme.id === 'lotus'
-								? 'rounded-full border border-line-2 text-ink-soft'
-								: theme.id === 'studio'
-									? 'border border-white/25 text-white/75'
-									: 'rounded-md bg-white/15 text-white'}"
-						>
+						<li class="px-2 py-1 text-[11px] font-semibold {FOOTER_PAY[theme.id]}">
 							{m}
 						</li>
 					{/each}
@@ -677,6 +870,20 @@
 				>
 					{store.name}<em class="text-brand-strong">.</em>
 				</p>
+			{:else if theme.id === 'volt'}
+				<p
+					class="volt-word mx-auto max-w-[110rem] truncate px-4 pb-2 text-center leading-none sm:px-8"
+				>
+					{store.name}
+				</p>
+			{:else if theme.id === 'mahal'}
+				<MahalRule />
+				<p
+					class="mx-auto mt-5 max-w-[110rem] px-4 pb-8 text-center font-[family-name:var(--sf-display)] leading-none tracking-[0.06em] whitespace-nowrap text-[var(--sf-gilt)] uppercase"
+					style:font-size="clamp(1.5rem, {mahalWord}, 9.5rem)"
+				>
+					{store.name}
+				</p>
 			{:else}
 				<p
 					class="mx-auto max-w-7xl truncate px-4 text-center font-[family-name:var(--sf-display)] text-[clamp(3rem,12vw,10rem)] leading-[1.05] font-extrabold tracking-[-0.03em] text-white/15 uppercase sm:px-8"
@@ -691,7 +898,9 @@
 				class="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs sm:px-8 {fMute} {theme.id ===
 				'studio'
 					? 'max-w-[110rem] tracking-[0.12em] uppercase'
-					: 'max-w-7xl'}"
+					: wideFrame
+						? 'max-w-[110rem]'
+						: 'max-w-7xl'}"
 			>
 				<p>© {new Date().getFullYear()} {settings.legalName || store.name}</p>
 				<p>
@@ -752,6 +961,85 @@
 		font-weight: 800;
 		letter-spacing: -0.015em;
 	}
+	:global([data-store-theme='volt'] :is(h1, h2)) {
+		font-weight: 700;
+		letter-spacing: -0.025em;
+	}
+	/* Marcellus has one weight; never fake a bold one. */
+	:global([data-store-theme='mahal']) {
+		font-synthesis: none;
+	}
+	:global([data-store-theme='mahal'] :is(h1, h2)) {
+		font-weight: 400;
+		letter-spacing: 0.01em;
+	}
+
+	/* Volt: the bar's and footer's corners are cut; links underline in green. */
+	.volt-bar {
+		clip-path: polygon(
+			0.9rem 0,
+			100% 0,
+			100% calc(100% - 0.9rem),
+			calc(100% - 0.9rem) 100%,
+			0 100%,
+			0 0.9rem
+		);
+	}
+	.volt-bar :is(a, button):focus-visible {
+		outline: 2px solid var(--sf-spark);
+		outline-offset: -3px;
+	}
+	.volt-bar a[href='/cart']:focus-visible {
+		outline-color: var(--color-ink);
+	}
+	.volt-link {
+		background: linear-gradient(var(--sf-spark) 0 0) 0.75rem 100% / 0 3px no-repeat;
+		transition:
+			background-size 0.35s var(--ease-spring),
+			color 0.2s;
+	}
+	.volt-link.is-on,
+	.volt-link:hover {
+		background-size: calc(100% - 1.5rem) 3px;
+	}
+	.volt-foot {
+		clip-path: polygon(
+			clamp(2rem, 6vw, 5rem) 0,
+			100% 0,
+			100% 100%,
+			0 100%,
+			0 clamp(2rem, 6vw, 5rem)
+		);
+	}
+	.volt-word {
+		font-family: var(--sf-display);
+		font-size: clamp(3rem, 13vw, 13rem);
+		font-weight: 700;
+		letter-spacing: -0.04em;
+		color: transparent;
+		-webkit-text-stroke: 1.5px rgb(255 255 255 / 0.38);
+	}
+
+	/* Mahal: links underline in gold from the middle; a parapet tops the footer. */
+	.mahal-link {
+		background: linear-gradient(var(--sf-gold) 0 0) 50% calc(100% - 5px) / 0 1px no-repeat;
+		transition:
+			background-size 0.4s var(--ease-spring),
+			color 0.2s;
+	}
+	.mahal-link.is-on,
+	.mahal-link:hover {
+		background-size: 100% 1px;
+	}
+	.mahal-parapet {
+		position: absolute;
+		inset: auto 0 calc(100% - 1px);
+		height: 1.6rem;
+		background: var(--color-brand-deep);
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='26' viewBox='0 0 30 26'%3E%3Cpath d='M0 26V22H3V13Q3 8 8 7Q11 5 15 0Q19 5 22 7Q27 8 27 13V22H30V26Z'/%3E%3C/svg%3E")
+			50% 100% / auto 100% repeat-x;
+	}
+
 	/* Shared buttons (cart, checkout, product page) take the theme's shape. */
 	:global(.sf-root :is(a, button).interactive.rounded-xl) {
 		border-radius: var(--sf-button, 0.75rem);

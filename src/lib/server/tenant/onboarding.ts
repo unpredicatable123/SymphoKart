@@ -8,7 +8,7 @@
  *      starts today, the store moves to "setup", and the owner's invite
  *      link is emailed.
  *
- * The Phase 4 website signup form feeds into the same flow.
+ * The website signup form (signup.ts) feeds into the same flow, with no actor.
  */
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db, isUniqueViolation } from '$lib/server/db';
@@ -47,8 +47,17 @@ export type OnboardInput = {
  * Creates the store, owner and subscription in one transaction, then emails
  * the payment request. If the email fails the store still exists and the
  * request can be re-sent from the store page.
+ *
+ * `actorId` is the team member onboarding the merchant, or null when the
+ * merchant signed up on symphokart.com (`ip` is then kept in the audit entry,
+ * where signup.ts counts it to stop abuse).
  */
-export async function onboardMerchant(input: OnboardInput, actorId: string, current: URL) {
+export async function onboardMerchant(
+	input: OnboardInput,
+	actorId: string | null,
+	current: URL,
+	ip: string | null = null
+) {
 	const storeId = crypto.randomUUID();
 	const price = priceBreakdown(input.plan);
 	const subscription = {
@@ -82,15 +91,16 @@ export async function onboardMerchant(input: OnboardInput, actorId: string, curr
 		}),
 		auditInsert({
 			storeId,
-			actorType: 'platform',
+			actorType: actorId ? 'platform' : 'system',
 			actorId,
-			action: 'store.onboarded',
+			action: actorId ? 'store.onboarded' : 'store.signed_up',
 			metadata: {
 				slug: input.slug,
 				ownerEmail: input.ownerEmail,
 				plan: input.plan.name,
 				months: input.plan.months,
-				totalPaise: price.totalPaise
+				totalPaise: price.totalPaise,
+				...(actorId ? {} : { ip })
 			}
 		})
 	]);
@@ -103,7 +113,7 @@ export async function onboardMerchant(input: OnboardInput, actorId: string, curr
 		subscription,
 		current
 	});
-	return { storeId, delivery };
+	return { storeId, delivery, paymentReference: subscription.paymentReference };
 }
 
 /** The store's owner, for emails. */

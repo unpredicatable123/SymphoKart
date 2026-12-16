@@ -8,6 +8,8 @@ describe('textWidth', () => {
 	it('measures capitals for the themes that set them', () => {
 		expect(textWidth('mouly', 'studio')).toBe(textWidth('MOULY', 'studio'));
 		expect(textWidth('mouly', 'lotus')).not.toBe(textWidth('MOULY', 'lotus'));
+		expect(textWidth('mouly', 'mahal')).toBe(textWidth('MOULY', 'mahal'));
+		expect(textWidth('mouly', 'volt')).not.toBe(textWidth('MOULY', 'volt'));
 	});
 	it('gives letters outside the fonts some width', () => {
 		expect(textWidth('चाय', 'bazaar')).toBeGreaterThan(1);

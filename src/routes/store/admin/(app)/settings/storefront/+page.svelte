@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -8,6 +9,7 @@
 	import TextField from '$lib/components/TextField.svelte';
 	import StoreBrand from '$lib/components/storefront/StoreBrand.svelte';
 	import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from '$lib/commerce/images';
+	import ThemePoster from '$lib/components/storefront/ThemePoster.svelte';
 	import { THEMES, getTheme, lightThemeStyle } from '$lib/storefront/themes';
 
 	let { data, form } = $props();
@@ -21,6 +23,8 @@
 
 	// svelte-ignore state_referenced_locally
 	let theme = $state(data.settings.theme);
+	/** Volt's header is a dark bar, so its logo sits on a white plate. */
+	const darkHeader = $derived(theme === 'volt');
 	let busy = $state(false);
 
 	let logoBusy = $state(false);
@@ -74,13 +78,18 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if form && 'published' in form}
-		<Alert tone="success">Your store is live at {data.host}. Customers can now place orders.</Alert>
-	{:else if form && 'unpublished' in form}
-		<Alert tone="info">Your store is offline. Visitors see a “getting ready” page.</Alert>
-	{:else if form && 'saved' in form}
-		<Alert tone="success">Storefront settings saved.</Alert>
-	{:else if form && 'message' in form}
+	<Notify
+		on={form}
+		tone={form && 'unpublished' in form ? 'info' : 'success'}
+		message={form && 'published' in form
+			? `Your store is live at ${data.host}. Customers can now place orders.`
+			: form && 'unpublished' in form
+				? 'Your store is offline. Visitors see a “getting ready” page.'
+				: form && 'saved' in form
+					? 'Storefront settings saved.'
+					: null}
+	/>
+	{#if form && 'message' in form}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}
 
@@ -196,7 +205,9 @@
 		{/if}
 		<!-- The store's header as shoppers see it, in the chosen theme. -->
 		<div
-			class="mt-4 flex h-[4.5rem] items-center justify-between gap-4 rounded-xl border border-line bg-canvas px-4 text-ink sm:px-5"
+			class="mt-4 flex h-[4.5rem] items-center justify-between gap-4 rounded-xl border border-line px-4 sm:px-5 {darkHeader
+				? 'bg-ink text-white'
+				: 'bg-canvas text-ink'}"
 			style={lightThemeStyle(getTheme(theme))}
 		>
 			<StoreBrand
@@ -205,8 +216,12 @@
 				logoUrl={data.logo.url}
 				withName={logoWithName}
 				size="lg"
+				light={darkHeader}
 			/>
-			<span class="flex shrink-0 items-center gap-3 text-ink-mute" aria-hidden="true">
+			<span
+				class="flex shrink-0 items-center gap-3 {darkHeader ? 'text-white/80' : 'text-ink-mute'}"
+				aria-hidden="true"
+			>
 				<Icon name="search" size={20} /><Icon name="shopping_bag" size={20} />
 			</span>
 		</div>
@@ -315,7 +330,11 @@
 				All themes work on phones and computers. You can change it at any time.
 			</p>
 			{#if errors.theme}<p class="mt-2 text-xs text-danger-strong">{errors.theme}</p>{/if}
-			<div class="mt-4 grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Theme">
+			<div
+				class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+				role="radiogroup"
+				aria-label="Theme"
+			>
 				{#each THEMES as t (t.id)}
 					<label
 						class="interactive cursor-pointer rounded-2xl border p-3 {theme === t.id
@@ -323,66 +342,7 @@
 							: 'border-line hover:border-line-2'}"
 					>
 						<input type="radio" name="theme" value={t.id} bind:group={theme} class="sr-only" />
-						<!-- A small picture of the theme's home page, in its own colours and type. -->
-						<div
-							class="relative h-36 overflow-hidden rounded-xl border border-line bg-canvas text-ink"
-							style={lightThemeStyle(t)}
-							aria-hidden="true"
-						>
-							{#if t.id === 'lotus'}
-								<div class="flex h-full flex-col items-center justify-center gap-2 px-3">
-									<div
-										class="flex items-center gap-1.5 font-[family-name:var(--sf-display)] text-[1.7rem] leading-none font-light tracking-[-0.04em]"
-									>
-										<span>Lo</span>
-										<span
-											class="h-[1.9em] w-[1.6em] rounded-[0.7em_0.15em_0.7em_0.15em] bg-[radial-gradient(circle_at_30%_30%,var(--color-brand-soft),var(--color-brand))]"
-										></span>
-										<span class="text-brand italic">tus</span>
-									</div>
-									<div class="flex w-full items-center justify-between gap-2 px-1">
-										<span class="h-1 w-10 rounded-full bg-line-2"></span>
-										<span class="h-3.5 w-12 rounded-full bg-ink"></span>
-									</div>
-								</div>
-							{:else if t.id === 'studio'}
-								<div class="flex h-full flex-col p-2.5">
-									<p
-										class="font-[family-name:var(--sf-display)] text-[1.6rem] leading-[0.85] font-extrabold tracking-[-0.04em] uppercase [font-stretch:118%]"
-									>
-										Studio
-									</p>
-									<div class="mt-auto grid grid-cols-3 items-end gap-1.5">
-										<span class="h-3 w-full bg-ink"></span>
-										<span
-											class="mx-auto aspect-[4/5] w-full bg-[radial-gradient(closest-side,#9a9a96,transparent)]"
-										></span>
-										<span class="h-8 w-full bg-surface"></span>
-									</div>
-									<div class="-mx-2.5 mt-1.5 -mb-2.5 h-2 bg-ink"></div>
-								</div>
-							{:else}
-								<div class="relative h-full bg-[#c9b8e3]">
-									<p
-										class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 font-[family-name:var(--sf-display)] text-[2.6rem] leading-none font-extrabold text-white uppercase"
-									>
-										Sale
-									</p>
-									<span
-										class="absolute top-1/2 left-1/2 h-14 w-11 -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-lg border-[3px] border-white bg-[#f5dd92] shadow-md"
-									></span>
-									<span
-										class="absolute top-3 left-4 size-6 rounded-full border-2 border-white bg-[#f4b8c6]"
-									></span>
-									<span
-										class="absolute right-5 bottom-8 size-8 rounded-full border-2 border-white bg-[#bcdc95]"
-									></span>
-									<span
-										class="absolute bottom-2 left-1/2 h-3 w-14 -translate-x-1/2 rounded-full bg-ink"
-									></span>
-								</div>
-							{/if}
-						</div>
+						<ThemePoster theme={t} />
 						<p class="mt-2.5 flex items-center gap-1.5 text-ui font-semibold text-ink">
 							{t.name}
 							{#if theme === t.id}<Icon

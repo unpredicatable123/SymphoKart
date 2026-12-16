@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 
@@ -13,9 +14,17 @@
 	<section class="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
 		<h2 class="font-semibold text-ink">Name and mobile</h2>
 		<p class="mt-1 text-sm text-ink-mute">Used to fill in checkout for you.</p>
-		<form method="POST" action="?/profile" use:enhance class="mt-4 grid max-w-lg gap-4">
+		<!-- Not reset after saving: that would empty the fields it just saved. -->
+		<form
+			method="POST"
+			action="?/profile"
+			use:enhance={() =>
+				({ update }) =>
+					update({ reset: false })}
+			class="mt-4 grid max-w-lg gap-4"
+		>
 			{#if form && 'profileError' in form}<Alert tone="danger">{form.profileError}</Alert>{/if}
-			{#if form && 'profileSaved' in form}<Alert tone="success">Saved.</Alert>{/if}
+			<Notify on={form} message={form && 'profileSaved' in form && 'Your details are saved.'} />
 			<TextField label="Name" name="name" autocomplete="name" required value={data.me.name} />
 			<TextField
 				label="Mobile number"
@@ -43,9 +52,12 @@
 		</p>
 		<form method="POST" action="?/password" use:enhance class="mt-4 grid max-w-lg gap-4">
 			{#if form && 'passwordError' in form}<Alert tone="danger">{form.passwordError}</Alert>{/if}
-			{#if form && 'passwordSaved' in form}
-				<Alert tone="success">Password changed. Other devices have been signed out.</Alert>
-			{/if}
+			<Notify
+				on={form}
+				message={form &&
+					'passwordSaved' in form &&
+					'Password changed. Other devices have been signed out.'}
+			/>
 			<TextField
 				label="Current password"
 				name="current"

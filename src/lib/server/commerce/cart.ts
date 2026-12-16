@@ -11,6 +11,7 @@ import { db } from '$lib/server/db';
 import { cartItems, carts, products, productVariants } from '$lib/server/db/schema-store';
 import { generateToken, hashToken, DAY_MS } from '$lib/server/identity/tokens';
 import { mainImages } from './images';
+import { takeInvite } from '$lib/server/offers/invite-cookie';
 import { variantLabel } from '$lib/commerce/cart';
 
 const COOKIE = 'sk_cart';
@@ -45,7 +46,8 @@ async function ensureCartId(storeId: string, cookies: Cookies): Promise<string> 
 	const token = generateToken();
 	const [row] = await db
 		.insert(carts)
-		.values({ storeId, tokenHash: hashToken(token) })
+		// A friend's invite link saved its code for the first cart.
+		.values({ storeId, tokenHash: hashToken(token), couponCode: takeInvite(cookies) })
 		.returning({ id: carts.id });
 	setCookie(cookies, token);
 	return row!.id;

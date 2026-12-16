@@ -3,6 +3,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import TextareaField from '$lib/components/TextareaField.svelte';
@@ -56,7 +57,11 @@
 		<h1 class="text-2xl font-semibold text-ink">{t.subject}</h1>
 	</header>
 
-	{#if form && 'message' in form && form.message}
+	<Notify
+		on={form}
+		message={form && 'message' in form && form.tone === 'success' && form.message}
+	/>
+	{#if form && 'message' in form && form.message && form.tone !== 'success'}
 		<Alert tone={form.tone}>{form.message}</Alert>
 	{:else if data.created}
 		<Alert tone="success">

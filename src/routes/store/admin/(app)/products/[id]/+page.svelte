@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { page } from '$app/state';
-	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { formatDateTime } from '$lib/format';
@@ -16,7 +15,13 @@
 		archived: { label: 'Archived', tone: 'warning' }
 	} as const;
 	const s = $derived(STATUS[data.product.status]);
-	const justCreated = $derived(page.url.searchParams.get('saved') === 'new');
+	const notice = $derived.by(() => {
+		if (!form) return null;
+		if ('saved' in form) return 'Changes saved.';
+		if ('statusChanged' in form) return `Status changed to ${form.statusChanged}.`;
+		if ('imageUpdated' in form) return 'Photos updated.';
+		return null;
+	});
 </script>
 
 <svelte:head><title>{data.product.name} · {data.store.name}</title></svelte:head>
@@ -66,13 +71,8 @@
 		</div>
 	</header>
 
-	{#if form && 'saved' in form}
-		<Alert tone="success">Changes saved.</Alert>
-	{:else if justCreated && !form}
-		<Alert tone="success">Product added.</Alert>
-	{:else if form && 'statusChanged' in form}
-		<Alert tone="success">Status changed to {String(form.statusChanged)}.</Alert>
-	{/if}
+	<Notify param="saved" value="new" message="Product added." />
+	<Notify on={form} message={notice} />
 
 	<ProductImages
 		images={data.images}

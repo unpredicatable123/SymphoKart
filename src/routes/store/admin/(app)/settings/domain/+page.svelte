@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -44,9 +45,17 @@
 		description="Open your store at your own web address, such as www.mystore.com. Your SymphoKart address keeps working too."
 	/>
 
-	{#if form && 'done' in form && form.done === 'removed'}
-		<Alert tone="info">The domain was removed. Your store is still at {data.subdomain}.</Alert>
-	{:else if form && 'message' in form && form.message}
+	<Notify
+		on={form}
+		message={form && 'done' in form
+			? form.done === 'removed'
+				? `The domain was removed. Your store is still at ${data.subdomain}.`
+				: form.done === 'added'
+					? 'Domain saved. Next, add the DNS records below.'
+					: 'DNS checked. The result is below.'
+			: null}
+	/>
+	{#if form && 'message' in form && form.message}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}
 

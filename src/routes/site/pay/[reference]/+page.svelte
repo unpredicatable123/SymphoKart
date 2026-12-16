@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import { formatINR } from '$lib/format';
 
 	let { data } = $props();
+	/** Straight from the signup form: say the store is saved, and whether the email went out. */
+	const fromSignup = $derived(page.url.searchParams.get('new'));
+	const justSignedUp = $derived(fromSignup !== null);
+	const emailed = $derived(fromSignup !== 'failed');
 	let copied = $state<string | null>(null);
 	const copyRows = $derived<[string, string][]>([
 		['UPI ID', data.upiId],
@@ -25,6 +30,20 @@
 
 <main id="main-content" class="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-6">
 	<Logo height={32} />
+
+	{#if justSignedUp && !data.paid}
+		<div
+			class="flex gap-3 rounded-2xl border border-brand/25 bg-brand-soft p-4 text-ui text-brand-ink"
+		>
+			<Icon name="check_circle" size={20} filled class="shrink-0 text-brand-strong" />
+			<p>
+				<strong class="font-semibold">Your store’s name and address are saved.</strong>
+				{emailed
+					? 'Pay now, or later from the link we just emailed you.'
+					: 'We could not email you this page, so keep its link until you have paid.'}
+			</p>
+		</div>
+	{/if}
 
 	<div class="reveal">
 		<p class="text-[13px] font-medium text-brand-strong">Subscription payment</p>

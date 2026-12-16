@@ -99,7 +99,9 @@
 				{p.inStock ? 'In stock now' : 'Back soon'}
 			</p>
 			<h3
-				class="font-[family-name:var(--sf-display)] leading-tight font-semibold tracking-[-0.025em] text-ink {wide
+				class="font-[family-name:var(--sf-display)] leading-tight text-ink {theme.id === 'mahal'
+					? 'tracking-[0.01em]'
+					: 'font-semibold tracking-[-0.025em]'} {wide
 					? 'text-[clamp(1.5rem,3vw,2.25rem)]'
 					: 'text-xl'}"
 			>

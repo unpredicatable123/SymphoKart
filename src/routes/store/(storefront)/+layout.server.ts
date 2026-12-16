@@ -7,6 +7,7 @@ import {
 } from '$lib/server/storefront/catalog';
 import { getTheme } from '$lib/storefront/themes';
 import { homeAnnouncement } from '$lib/server/storefront/home';
+import { referralTerms } from '$lib/server/offers/referral';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -24,16 +25,18 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 			settings: settingsFromProfile(null),
 			categories: [],
 			announcement: null,
+			referral: null,
 			cartCount: 0,
 			customer: null
 		};
 	}
 
-	const [settings, categories, count, announcement] = await Promise.all([
+	const [settings, categories, count, announcement, referral] = await Promise.all([
 		storefrontSettings(store.id),
 		storefrontCategories(store.id),
 		cartCount(store.id, cookies),
-		homeAnnouncement(store.id)
+		homeAnnouncement(store.id),
+		referralTerms(store.id)
 	]);
 	return {
 		open: true,
@@ -42,6 +45,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 		settings,
 		categories,
 		announcement,
+		referral,
 		cartCount: count,
 		customer: locals.customerUser ? { name: locals.customerUser.name } : null
 	};

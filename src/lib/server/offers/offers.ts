@@ -9,7 +9,7 @@
  */
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db, isUniqueViolation } from '$lib/server/db';
-import { categories, offers, orders, products } from '$lib/server/db/schema-store';
+import { categories, customerUsers, offers, orders, products } from '$lib/server/db/schema-store';
 import { auditInsert } from '$lib/server/platform-ops/audit';
 import {
 	normaliseCode,
@@ -61,11 +61,27 @@ async function usage(storeId: string, ids: string[]) {
 	return new Map(rows.map((r) => [r.id!, r.n]));
 }
 
-/** Why this buyer cannot use each offer (per-buyer limit, first order only). */
+/** Why this buyer cannot use each offer (per-buyer limit, first order only, referral coupons). */
 async function buyerProblems(storeId: string, list: OfferRow[], email: string | null) {
 	const problems = new Map<string, string>();
 	const relevant = list.filter((o) => o.firstOrderOnly || o.perCustomerLimit != null);
 	if (!email || !relevant.length) return problems;
+	// An invite code is for the customer's friends; an earned coupon is theirs alone.
+	const personal = list.find((o) => o.customerUserId);
+	if (personal) {
+		const [owner] = await db
+			.select({ email: customerUsers.email })
+			.from(customerUsers)
+			.where(
+				and(eq(customerUsers.storeId, storeId), eq(customerUsers.id, personal.customerUserId!))
+			)
+			.limit(1);
+		const own = owner?.email.toLowerCase() === email.trim().toLowerCase();
+		if (personal.source === 'referral_friend' && own)
+			problems.set(personal.id, 'This is your own invite code. Share it with a friend.');
+		if (personal.source === 'referral_reward' && !own)
+			problems.set(personal.id, 'This coupon belongs to another customer.');
+	}
 	const rows = await db
 		.select({ offerId: orders.offerId, n: sql<number>`count(*)`.mapWith(Number) })
 		.from(orders)
@@ -80,6 +96,7 @@ async function buyerProblems(storeId: string, list: OfferRow[], email: string | 
 	const paidOrders = rows.reduce((s, r) => s + r.n, 0);
 	const used = new Map(rows.filter((r) => r.offerId).map((r) => [r.offerId!, r.n]));
 	for (const o of relevant) {
+		if (problems.has(o.id)) continue;
 		if (o.firstOrderOnly && paidOrders > 0)
 			problems.set(o.id, 'This offer is only for your first order at this store.');
 		else if (o.perCustomerLimit != null && (used.get(o.id) ?? 0) >= o.perCustomerLimit)
@@ -182,7 +199,7 @@ export async function listOffers(storeId: string) {
 	const rows = await db
 		.select()
 		.from(offers)
-		.where(eq(offers.storeId, storeId))
+		.where(and(eq(offers.storeId, storeId), eq(offers.source, 'merchant')))
 		.orderBy(desc(offers.active), desc(offers.createdAt));
 	const counts = await usage(
 		storeId,
@@ -224,7 +241,7 @@ export async function getOffer(storeId: string, id: string) {
 	const [row] = await db
 		.select()
 		.from(offers)
-		.where(and(eq(offers.storeId, storeId), eq(offers.id, id)));
+		.where(and(eq(offers.storeId, storeId), eq(offers.id, id), eq(offers.source, 'merchant')));
 	if (!row) return null;
 	const used = (await usage(storeId, [id])).get(id) ?? 0;
 	return { ...row, used, status: offerStatus(row, used) };
@@ -292,7 +309,7 @@ export async function saveOffer(
 			const [found] = await db
 				.select({ id: offers.id })
 				.from(offers)
-				.where(and(eq(offers.storeId, storeId), eq(offers.id, id)));
+				.where(and(eq(offers.storeId, storeId), eq(offers.id, id), eq(offers.source, 'merchant')));
 			if (!found) return { ok: false, error: 'That offer was not found.' };
 			await db.batch([
 				db

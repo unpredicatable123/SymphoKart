@@ -5,11 +5,12 @@
 
 	let { data, children } = $props();
 
-	const tabs = [
+	const tabs = $derived([
 		{ href: '/account', label: 'Orders', icon: 'receipt_long' },
 		{ href: '/account/addresses', label: 'Addresses', icon: 'location_on' },
-		{ href: '/account/details', label: 'Your details', icon: 'person' }
-	];
+		{ href: '/account/details', label: 'Your details', icon: 'person' },
+		...(data.referral ? [{ href: '/account/refer', label: 'Refer a friend', icon: 'redeem' }] : [])
+	]);
 	const current = $derived(
 		tabs.findLast((t) => page.url.pathname === t.href || page.url.pathname.startsWith(t.href + '/'))
 			?.href

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Notify from '$lib/components/Notify.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -22,6 +23,17 @@
 	<PageHeader
 		title="Categories"
 		description="Group your products so shoppers can browse them, such as Tea, Spices or Gift boxes."
+	/>
+
+	<Notify
+		on={form}
+		message={form && 'created' in form
+			? `${form.created} added.`
+			: form && 'renamed' in form
+				? 'Category renamed.'
+				: form && 'deleted' in form
+					? 'Category deleted.'
+					: null}
 	/>
 
 	<form

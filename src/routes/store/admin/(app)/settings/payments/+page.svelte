@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -34,20 +35,20 @@
 		description="Connect your own Razorpay account. Customer payments go straight to you; SymphoKart never holds your money."
 	/>
 
-	{#if form && 'connected' in form}
-		<Alert tone="success">
-			Razorpay is connected. The keys were checked with Razorpay and saved securely.
-		</Alert>
-	{:else if form && 'disconnected' in form}
+	<Notify
+		on={form}
+		message={form && 'connected' in form
+			? 'Razorpay is connected. The keys were checked with Razorpay and saved securely.'
+			: form && 'webhookSaved' in form
+				? 'Webhook secret saved. Razorpay’s payment updates will now be accepted.'
+				: form && 'webhookCleared' in form
+					? 'Webhook secret removed.'
+					: null}
+	/>
+	{#if form && 'disconnected' in form}
 		<Alert tone="info">
 			Razorpay is disconnected. Customers cannot pay until you connect it again.
 		</Alert>
-	{:else if form && 'webhookSaved' in form}
-		<Alert tone="success">
-			Webhook secret saved. Razorpay's payment updates will now be accepted.
-		</Alert>
-	{:else if form && 'webhookCleared' in form}
-		<Alert tone="info">Webhook secret removed.</Alert>
 	{:else if form && 'message' in form}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}

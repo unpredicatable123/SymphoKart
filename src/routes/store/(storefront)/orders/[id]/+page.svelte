@@ -16,7 +16,7 @@
 	import { REVIEW_LIMITS } from '$lib/commerce/review';
 	import { REFUND_STATUS, RETURN_STATUS } from '$lib/commerce/order-status';
 	import { RETURN_REASONS, returnReasonLabel } from '$lib/commerce/refund';
-	import { formatDate, formatDateTime, formatINR } from '$lib/format';
+	import { formatDate, formatDateTime, formatINR, formatRupees } from '$lib/format';
 	import { stateName } from '$lib/tenant/gst';
 
 	let { data, form } = $props();
@@ -158,6 +158,28 @@
 				Your request has been sent to {data.store.name}. They will email you with next steps.
 			</Alert>
 		</div>
+	{/if}
+
+	{#if data.referral && o.status === 'paid'}
+		<a
+			href="/account/refer"
+			class="group mt-6 flex items-center gap-4 rounded-2xl bg-brand-soft p-4 text-brand-ink sm:px-5"
+		>
+			<Icon name="redeem" size={24} class="shrink-0" />
+			<span class="min-w-0 flex-1 text-sm">
+				<span class="block font-semibold">
+					Give {formatRupees(data.referral.friendPaise)}, get {formatRupees(
+						data.referral.rewardPaise
+					)}
+				</span>
+				Invite a friend to {data.store.name} and earn a coupon when their order arrives.
+			</span>
+			<Icon
+				name="arrow_forward"
+				size={20}
+				class="shrink-0 transition-transform duration-300 group-hover:translate-x-1"
+			/>
+		</a>
 	{/if}
 
 	<div class="mt-6 grid gap-6 sm:grid-cols-[1fr_16rem]">

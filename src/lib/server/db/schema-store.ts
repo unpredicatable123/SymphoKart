@@ -863,6 +863,16 @@ export const productReviews = pgTable(
  */
 export const offerKind = pgEnum('offer_kind', ['percent', 'amount', 'free_shipping']);
 export const offerScope = pgEnum('offer_scope', ['all', 'products', 'categories']);
+/**
+ * Who made an offer: the merchant, or the referral programme. A
+ * 'referral_friend' offer is one customer's invite code; a
+ * 'referral_reward' offer is a coupon that customer earned.
+ */
+export const offerSource = pgEnum('offer_source', [
+	'merchant',
+	'referral_friend',
+	'referral_reward'
+]);
 
 export const offers = pgTable(
 	'offers',
@@ -896,10 +906,23 @@ export const offers = pgTable(
 		/** Only for an email with no paid order at this store yet. */
 		firstOrderOnly: boolean('first_order_only').notNull().default(false),
 		active: boolean('active').notNull().default(true),
+		source: offerSource('source').notNull().default('merchant'),
+		/** Referral offers only: whose invite code or reward this is. */
+		customerUserId: uuid('customer_user_id'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
 	(t) => [
+		foreignKey({
+			name: 'offers_customer_fk',
+			columns: [t.storeId, t.customerUserId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}).onDelete('cascade'),
+		// One invite code per customer.
+		uniqueIndex('offers_referral_friend_key')
+			.on(t.storeId, t.customerUserId)
+			.where(sql`${t.source} = 'referral_friend'`),
+		check('offers_source_check', sql`(${t.source} = 'merchant') = (${t.customerUserId} is null)`),
 		unique('offers_store_id_key').on(t.storeId, t.id),
 		uniqueIndex('offers_store_code_key')
 			.on(t.storeId, t.code)
@@ -911,6 +934,53 @@ export const offers = pgTable(
 				or ${t.kind} = 'free_shipping'`
 		),
 		index('offers_store_active_idx').on(t.storeId, t.active)
+	]
+);
+
+/** Refer a friend (Phase 5): one row per store; no row means it is off. */
+export const referralSettings = pgTable('referral_settings', {
+	storeId: uuid('store_id')
+		.primaryKey()
+		.references(() => stores.id, { onDelete: 'cascade' }),
+	enabled: boolean('enabled').notNull().default(false),
+	/** Off the friend's first order. */
+	friendPaise: integer('friend_paise').notNull(),
+	/** The coupon the customer earns once that order is delivered. */
+	rewardPaise: integer('reward_paise').notNull(),
+	/** Smallest order either coupon works on. */
+	minSubtotalPaise: integer('min_subtotal_paise').notNull(),
+	/** Days an earned coupon stays valid. */
+	rewardDays: integer('reward_days').notNull().default(90),
+	updatedAt: updatedAt()
+});
+
+/**
+ * One row per delivered order placed with an invite code, so an order can
+ * never earn two rewards. `reward_offer_id` is null when no reward was given
+ * (the order looked like the customer's own).
+ */
+export const referrals = pgTable(
+	'referrals',
+	{
+		storeId: storeId(),
+		orderId: uuid('order_id').notNull(),
+		referrerId: uuid('referrer_id').notNull(),
+		rewardOfferId: uuid('reward_offer_id'),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ columns: [t.storeId, t.orderId] }),
+		foreignKey({
+			name: 'referrals_order_fk',
+			columns: [t.storeId, t.orderId],
+			foreignColumns: [orders.storeId, orders.id]
+		}).onDelete('cascade'),
+		foreignKey({
+			name: 'referrals_referrer_fk',
+			columns: [t.storeId, t.referrerId],
+			foreignColumns: [customerUsers.storeId, customerUsers.id]
+		}).onDelete('cascade'),
+		index('referrals_store_referrer_idx').on(t.storeId, t.referrerId)
 	]
 );
 

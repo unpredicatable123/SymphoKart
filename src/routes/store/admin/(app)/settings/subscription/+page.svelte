@@ -4,6 +4,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatDate, formatINR } from '$lib/format';
@@ -43,7 +44,8 @@
 		description="Your SymphoKart plan, renewing it, and the GST invoices for what you have paid."
 	/>
 
-	{#if form?.message}
+	<Notify on={form} message={form?.tone === 'success' && form.message} />
+	{#if form?.message && form.tone !== 'success'}
 		<Alert tone={form.tone}>{form.message}</Alert>
 	{/if}
 

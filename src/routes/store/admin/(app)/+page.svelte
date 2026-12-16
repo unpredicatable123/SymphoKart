@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Badge from '$lib/components/Badge.svelte';
@@ -10,7 +11,6 @@
 	let { data } = $props();
 
 	const welcome = $derived(page.url.searchParams.get('welcome') === '1');
-	const setupDone = $derived(page.url.searchParams.get('setup') === 'done');
 	const s = $derived(data.setup);
 	const live = $derived(data.store.status === 'live');
 	/** Days until the paid plan ends (0 or less once it has ended); null with no paid plan. */
@@ -166,9 +166,8 @@
 				? 'Your account is ready. Welcome to SymphoKart.'
 				: `Your account is ready. Welcome to the ${data.store.name} team.`}
 		</Alert>
-	{:else if setupDone}
-		<Alert tone="success">Business details saved. Next, add your products.</Alert>
 	{/if}
+	<Notify param="setup" value="done" message="Business details saved. Next, add your products." />
 
 	{#if data.store.status === 'suspended'}
 		<Alert tone="warning">

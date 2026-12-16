@@ -5,7 +5,7 @@
  */
 import type { Email } from './email';
 import { escapeHtml as e } from './html';
-import { formatINR } from '$lib/format';
+import { formatDate, formatINR } from '$lib/format';
 import {
 	C,
 	button,
@@ -1029,6 +1029,55 @@ export function ticketAlertEmail(i: TicketAlertInput): Email {
 	};
 }
 
+export type SignupAlertInput = Brand & {
+	to: string;
+	storeName: string;
+	address: string;
+	ownerName: string;
+	ownerEmail: string;
+	ownerPhone: string;
+	planLabel: string;
+	totalPaise: number;
+	reference: string;
+	storePageUrl: string;
+};
+
+/** To PLATFORM_ALERT_EMAIL: a merchant signed up on symphokart.com. */
+export function signupAlertEmail(i: SignupAlertInput): Email {
+	const rows = [
+		{ label: 'Store', value: `${i.storeName} (${i.address})` },
+		{ label: 'Owner', value: i.ownerName },
+		{ label: 'Email', value: i.ownerEmail },
+		{ label: 'Mobile', value: i.ownerPhone },
+		{ label: 'Plan', value: `${i.planLabel}, ${formatINR(i.totalPaise)} with GST` },
+		{ label: 'Reference', value: i.reference }
+	];
+	const next =
+		'They have the UPI payment request. When the money arrives, mark the store as paid and their invite goes out.';
+	return {
+		to: i.to,
+		subject: `New signup: ${i.storeName}`,
+		html: emailLayout({
+			homeUrl: i.homeUrl,
+			preheader: `${i.ownerName} signed up on the website`,
+			heading: `${i.storeName} signed up`,
+			footerReason:
+				'You are receiving this because this address is set as PLATFORM_ALERT_EMAIL for SymphoKart.',
+			body: [details(rows), paragraph(next), button(i.storePageUrl, 'Open the store')].join('\n')
+		}),
+		text: [
+			`${i.storeName} signed up`,
+			'',
+			...rows.map((r) => `${r.label}: ${r.value}`),
+			'',
+			next,
+			'',
+			i.storePageUrl
+		].join('\n'),
+		tag: 'signup_alert'
+	};
+}
+
 export type TicketReplyInput = Brand & {
 	to: string;
 	name: string;
@@ -1080,5 +1129,76 @@ export function ticketReplyEmail(i: TicketReplyInput): Email {
 		html,
 		text,
 		tag: 'ticket_reply'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Referral reward (Phase 5): a coupon earned when a friend's order arrives
+// ---------------------------------------------------------------------------
+
+export type ReferralRewardInput = {
+	storeName: string;
+	storeUrl: string;
+	replyTo: string | null;
+	to: string;
+	customerName: string;
+	friendName: string;
+	/** Already formatted, e.g. "₹100". */
+	amount: string;
+	minimum: string;
+	code: string;
+	endsAt: Date;
+	accountUrl: string;
+};
+
+export function referralRewardEmail(i: ReferralRewardInput): Email {
+	const first = firstNameOf(i.customerName);
+	const until = formatDate(i.endsAt);
+	const intro = `${i.friendName}'s order from ${i.storeName} has been delivered. Thank you for inviting them: here is your ${i.amount} coupon.`;
+	const rows = [
+		{ label: 'Coupon code', value: i.code, mono: true },
+		{ label: 'Worth', value: `${i.amount} off` },
+		{ label: 'Smallest order', value: i.minimum },
+		{ label: 'Use it by', value: until }
+	];
+	const how = 'Enter the code in your cart or at checkout, with this email address.';
+	const html = emailLayout({
+		homeUrl: i.storeUrl,
+		storeName: i.storeName,
+		preheader: `Your coupon ${i.code} is worth ${i.amount}, until ${until}.`,
+		heading: `You earned ${i.amount} off`,
+		footerReason: `You are receiving this because a friend ordered from ${i.storeName} with your invite code. Reply to this email to contact the store.`,
+		body: [
+			paragraph(`Hi ${e(first)},`),
+			paragraph(e(intro)),
+			details(rows),
+			paragraph(e(how)),
+			button(i.accountUrl, 'See your coupons'),
+			divider(),
+			linkFallback(i.accountUrl)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${first},`,
+		'',
+		intro,
+		'',
+		...rows.map((r) => `${r.label}: ${r.value}`),
+		'',
+		how,
+		'',
+		'See your coupons:',
+		i.accountUrl,
+		'',
+		`${i.storeName} · Powered by SymphoKart`
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `Your ${i.amount} coupon from ${i.storeName}`,
+		html,
+		text,
+		tag: 'referral_reward',
+		fromName: `${i.storeName} via SymphoKart`,
+		replyTo: i.replyTo ?? undefined
 	};
 }

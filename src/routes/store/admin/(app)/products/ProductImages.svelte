@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { deserialize, enhance } from '$app/forms';
+	import { showToast } from '$lib/toast.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Alert from '$lib/components/Alert.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -63,7 +64,9 @@
 			}
 			uploading.done++;
 		}
+		const added = uploading.done;
 		uploading = null;
+		if (added) showToast(added === 1 ? 'Photo added.' : `${added} photos added.`);
 		if (input) input.value = '';
 		await invalidateAll();
 	}

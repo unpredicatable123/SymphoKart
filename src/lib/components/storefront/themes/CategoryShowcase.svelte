@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
+	import MahalArch from './MahalArch.svelte';
 	import { reveal } from '$lib/storefront/motion';
 	import { pad2 } from '$lib/storefront/autoplay.svelte';
 	import type { Theme } from '$lib/storefront/themes';
@@ -7,12 +8,19 @@
 	/**
 	 * The store's categories in the theme's own form. Lotus: tall capsules.
 	 * Studio: a large type index, with the category's photo following the
-	 * pointer. Bazaar: round "story" bubbles with a festive ring.
+	 * pointer. Bazaar: round "story" bubbles with a festive ring. Volt: a row of
+	 * panels where the one under the pointer slides open. Mahal: an arcade of
+	 * palace arches.
 	 */
 	type Tile = { id: string; name: string; slug: string; count: number; image: string | null };
 	let { theme, tiles }: { theme: Theme; tiles: Tile[] } = $props();
 
-	const n = $derived(tiles.length);
+	/** Volt: rows of at most five panels, as even as they can be. */
+	const rows = $derived.by(() => {
+		const count = Math.max(1, Math.ceil(tiles.length / 5));
+		const per = Math.ceil(tiles.length / count);
+		return Array.from({ length: count }, (_, r) => tiles.slice(r * per, (r + 1) * per));
+	});
 
 	// Studio: the hovered row's photo follows the pointer.
 	let hovered = $state<Tile | null>(null);
@@ -120,6 +128,67 @@
 			style:top="{py}px"
 		/>
 	{/if}
+{:else if theme.id === 'volt'}
+	<div class="grid gap-[0.6rem]">
+		{#each rows as row, r (r)}
+			<ul class="volt-panels" use:reveal>
+				{#each row as c, i (c.id)}
+					<li class="volt-panel" class:is-first={i === (r % 2 ? row.length - 1 : 0)}>
+						<a href="/products?category={c.slug}">
+							<span class="volt-pic">
+								{#if c.image}
+									<img src={c.image} alt="" loading="lazy" />
+								{:else}
+									<Icon name="category" size={52} class="text-ink-faint" />
+								{/if}
+							</span>
+							<span class="volt-label">
+								<span class="min-w-0">
+									<span class="volt-cat">{c.name}</span>
+									<span class="block text-[13px] text-ink-mute tabular-nums">
+										{c.count} product{c.count === 1 ? '' : 's'}
+									</span>
+								</span>
+								<span class="volt-arrow"><Icon name="arrow_forward" size={20} /></span>
+							</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/each}
+	</div>
+{:else if theme.id === 'mahal'}
+	<ul class="mahal-arcade">
+		{#each tiles as c, i (c.id)}
+			<li use:reveal={(i % 4) * 110}>
+				<a href="/products?category={c.slug}" class="group block text-center">
+					<MahalArch class="aspect-[5/7] w-full">
+						{#if c.image}
+							<img
+								src={c.image}
+								alt=""
+								loading="lazy"
+								class="absolute inset-0 size-full bg-surface object-cover transition-transform duration-[1.4s] ease-(--ease-spring) group-hover:scale-[1.08]"
+							/>
+						{:else}
+							<span class="absolute inset-0 grid place-items-center pt-[20%] text-[var(--sf-gilt)]">
+								<Icon name="local_florist" size={44} />
+							</span>
+						{/if}
+					</MahalArch>
+					<span class="block h-2 border-t-2 border-[var(--sf-gold)] bg-brand-deep"></span>
+					<span
+						class="mt-4 line-clamp-2 font-[family-name:var(--sf-display)] text-lg leading-tight tracking-[0.04em] text-ink uppercase transition-colors group-hover:text-brand sm:text-xl"
+					>
+						{c.name}
+					</span>
+					<span class="mt-1 block text-xs text-ink-mute tabular-nums">
+						{c.count} piece{c.count === 1 ? '' : 's'}
+					</span>
+				</a>
+			</li>
+		{/each}
+	</ul>
 {:else}
 	<ul
 		class="bz-stories -mx-4 flex gap-4 overflow-x-auto px-4 pt-1 pb-3 sm:mx-0 sm:flex-wrap sm:gap-6 sm:px-0"
@@ -165,6 +234,129 @@
 {/if}
 
 <style>
+	/* Volt: the panels share the row; the one being looked at takes more of it. */
+	.volt-panels {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.6rem;
+	}
+	.volt-panel {
+		min-width: 0;
+		overflow: hidden;
+		height: 13rem;
+		background: var(--color-surface);
+	}
+	.volt-panel:last-child:nth-child(odd) {
+		grid-column: span 2;
+	}
+	.volt-panel a {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+	.volt-panel a:focus-visible {
+		outline: 3px solid var(--color-brand);
+		outline-offset: -3px;
+	}
+	.volt-pic {
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		grid-template: 100% / 100%;
+		place-items: center;
+		overflow: hidden;
+		background: radial-gradient(circle, var(--color-line) 1px, transparent 1.4px) 0 0 / 18px 18px;
+	}
+	.volt-pic img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: scale 0.8s var(--ease-spring);
+	}
+	.volt-label {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.8rem 0.9rem;
+	}
+	.volt-cat {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-family: var(--sf-display);
+		font-size: 1.1rem;
+		font-weight: 700;
+		line-height: 1.2;
+		letter-spacing: -0.01em;
+		color: var(--color-ink);
+	}
+	.volt-arrow {
+		display: none;
+	}
+	@media (min-width: 768px) {
+		.volt-panels {
+			display: flex;
+			height: clamp(20rem, 34vw, 28rem);
+		}
+		.volt-panel {
+			flex: 1 1 0;
+			height: auto;
+			transition: flex-grow 0.7s var(--ease-spring);
+		}
+		.volt-panels:not(:hover, :focus-within) .volt-panel.is-first,
+		.volt-panel:is(:hover, :focus-within) {
+			flex-grow: 2.4;
+		}
+		.volt-cat {
+			font-size: 1.35rem;
+		}
+		.volt-arrow {
+			display: grid;
+			place-items: center;
+			flex: none;
+			width: 2.5rem;
+			height: 2.5rem;
+			margin-right: -3.5rem;
+			background: var(--sf-spark);
+			color: var(--color-ink);
+			clip-path: polygon(0 0, 70% 0, 100% 30%, 100% 100%, 30% 100%, 0 70%);
+			opacity: 0;
+			transition:
+				margin-right 0.5s var(--ease-spring),
+				opacity 0.3s;
+		}
+		.volt-label {
+			overflow: hidden;
+		}
+		.volt-panels:not(:hover, :focus-within) .is-first .volt-arrow,
+		.volt-panel:is(:hover, :focus-within) .volt-arrow {
+			margin-right: 0;
+			opacity: 1;
+		}
+	}
+
+	/* Mahal: one to four arches a row, always filling it; odd ones out centre. */
+	.mahal-arcade {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 2rem 0.9rem;
+	}
+	.mahal-arcade > li {
+		width: calc((100% - 0.9rem) / 2);
+		max-width: 19rem;
+	}
+	@media (min-width: 768px) {
+		.mahal-arcade {
+			gap: 2.75rem 1.5rem;
+		}
+		.mahal-arcade > li {
+			width: calc((100% - 4.5rem) / 4);
+		}
+	}
+
 	.lotus-caps,
 	.bz-stories {
 		scrollbar-width: none;

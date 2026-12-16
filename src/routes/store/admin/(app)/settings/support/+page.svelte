@@ -4,6 +4,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import { formatDateTime } from '$lib/format';
@@ -52,7 +53,8 @@
 		description="Nobody from SymphoKart can see inside your store unless you say yes here. Approved access is read-only, never includes your payment keys, staff or domain, and ends by itself."
 	/>
 
-	{#if form?.message}
+	<Notify on={form} message={form?.tone === 'success' && form.message} />
+	{#if form?.message && form.tone !== 'success'}
 		<Alert tone={form.tone}>{form.message}</Alert>
 	{/if}
 

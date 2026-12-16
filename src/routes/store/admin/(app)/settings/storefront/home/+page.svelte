@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -88,9 +89,15 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if form && 'saved' in form}
-		<Alert tone="success">Home page saved. Customers see the changes straight away.</Alert>
-	{:else if form && 'errors' in form}
+	<Notify
+		on={form}
+		message={form && 'saved' in form
+			? 'Home page saved. Customers see the changes straight away.'
+			: form && 'slideSaved' in form
+				? 'Slides saved.'
+				: null}
+	/>
+	{#if form && 'errors' in form}
 		<Alert tone="danger">
 			{#each form.errors as e (e)}<p>{e}</p>{/each}
 		</Alert>
@@ -111,10 +118,6 @@
 				{data.slides.length} / {MAX_SLIDES}
 			</Badge>
 		</div>
-
-		{#if form && 'slideSaved' in form}
-			<div class="mt-4"><Alert tone="success">Slides saved.</Alert></div>
-		{/if}
 
 		{#if data.slides.length}
 			<ol class="mt-5 space-y-3">

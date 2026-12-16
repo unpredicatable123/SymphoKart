@@ -7,7 +7,9 @@
 	 * A product in a grid or row, in the theme's own style. Lotus: soft rounded
 	 * photo, serif name, centred. Studio: square-cornered portrait photo,
 	 * capitals, a black bar that rises on hover. Bazaar: a chunky outlined card
-	 * with a hard shadow on hover and a marigold discount sticker. Every theme
+	 * with a hard shadow on hover and a marigold discount sticker. Volt: a tile
+	 * with a cut corner that fills blue from the bottom. Mahal: a portrait in a
+	 * gold frame that draws itself on hover. Every theme
 	 * swaps to the second photo on hover and rounds discounts down.
 	 */
 	type Card = {
@@ -152,6 +154,74 @@
 		</div>
 		{@render stars('mt-1')}
 	</a>
+{:else if theme.id === 'volt'}
+	<a href="/products/{product.slug}" class="volt-card group flex h-full flex-col">
+		<div class="relative overflow-hidden bg-surface {ratio}">
+			{@render photos()}
+			{#if !product.inStock}
+				<span
+					class="absolute top-0 left-0 bg-ink px-2.5 py-1.5 font-[family-name:var(--sf-display)] text-[13px] leading-none font-semibold text-white"
+				>
+					Sold out
+				</span>
+			{:else if off >= 5}
+				<span
+					class="absolute top-0 left-0 bg-[var(--sf-spark)] px-2.5 py-1.5 font-[family-name:var(--sf-display)] text-[15px] leading-none font-bold text-ink tabular-nums"
+				>
+					{off}% off
+				</span>
+			{/if}
+		</div>
+		<div class="volt-info flex flex-1 flex-col gap-1.5 p-3 sm:p-4">
+			<h3
+				class="line-clamp-2 font-[family-name:var(--sf-display)] text-[15px] leading-tight font-semibold sm:text-[17px]"
+			>
+				{product.name}
+			</h3>
+			{@render stars('volt-stars')}
+			<div class="mt-auto flex items-center justify-between gap-2 pt-1.5">
+				<p class="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+					<span class="text-base font-semibold sm:text-lg">{price}</span>
+					{#if product.mrp}<s class="volt-mrp text-xs">{formatINR(product.mrp)}</s>{/if}
+				</p>
+				<Icon
+					name="arrow_forward"
+					size={20}
+					class="shrink-0 transition-transform duration-300 group-hover:translate-x-1"
+				/>
+			</div>
+		</div>
+	</a>
+{:else if theme.id === 'mahal'}
+	<a href="/products/{product.slug}" class="group flex h-full flex-col text-center">
+		<div class="relative overflow-hidden bg-surface-2 {ratio}">
+			{@render photos()}
+			<span class="mahal-frame" aria-hidden="true"></span>
+			{#if !product.inStock}
+				<span
+					class="absolute bottom-0 left-1/2 -translate-x-1/2 bg-surface px-4 pt-1.5 pb-1 font-[family-name:var(--sf-display)] text-[13px] tracking-[0.04em] whitespace-nowrap text-ink"
+				>
+					Sold out
+				</span>
+			{:else if off >= 5}
+				<span
+					class="mahal-ribbon absolute top-0 right-4 bg-brand px-2 pt-2.5 pb-4 font-[family-name:var(--sf-display)] text-[15px] leading-[1.05] text-white tabular-nums"
+				>
+					{off}%<br />off
+				</span>
+			{/if}
+		</div>
+		<h3
+			class="mt-4 line-clamp-2 font-[family-name:var(--sf-display)] text-[1.08rem] leading-snug tracking-[0.02em] text-ink transition-colors group-hover:text-brand"
+		>
+			{product.name}
+		</h3>
+		{@render stars('mt-1 justify-center')}
+		<p class="mt-1.5 flex flex-wrap items-baseline justify-center gap-x-2 text-sm tabular-nums">
+			<span class="font-semibold text-brand">{price}</span>
+			{#if product.mrp}<s class="text-xs text-ink-mute">{formatINR(product.mrp)}</s>{/if}
+		</p>
+	</a>
 {:else}
 	<a
 		href="/products/{product.slug}"
@@ -195,3 +265,69 @@
 		</div>
 	</a>
 {/if}
+
+<style>
+	/* Volt: the card's corner is cut, and its foot fills blue from below. */
+	.volt-card {
+		background: var(--color-surface);
+		clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1.4rem), calc(100% - 1.4rem) 100%, 0 100%);
+	}
+	.volt-card:focus-visible {
+		outline: 3px solid var(--color-brand);
+		outline-offset: -3px;
+	}
+	.volt-info {
+		background: linear-gradient(var(--color-brand) 0 0) bottom / 100% 0 no-repeat;
+		border-top: 2px solid var(--color-canvas);
+		color: var(--color-ink);
+		transition:
+			background-size 0.45s var(--ease-spring),
+			color 0.25s;
+	}
+	.volt-mrp {
+		color: var(--color-ink-mute);
+		transition: color 0.25s;
+	}
+	@media (hover: hover) {
+		.volt-card:hover .volt-info {
+			background-size: 100% 100%;
+			color: #fff;
+		}
+		.volt-card:hover .volt-mrp,
+		.volt-card:hover :global(.volt-stars),
+		.volt-card:hover :global(.volt-stars span) {
+			color: #fff;
+		}
+	}
+
+	/* Mahal: two gold lines that meet around the photo on hover. */
+	.mahal-frame::before,
+	.mahal-frame::after {
+		content: '';
+		position: absolute;
+		inset: 0.7rem;
+		border: 1px solid var(--sf-gilt);
+		opacity: 0;
+		transition:
+			scale 0.7s var(--ease-spring),
+			opacity 0.4s;
+	}
+	.mahal-frame::before {
+		border-inline: 0;
+		scale: 0 1;
+	}
+	.mahal-frame::after {
+		border-block: 0;
+		scale: 1 0;
+	}
+	.group:hover .mahal-frame::before,
+	.group:hover .mahal-frame::after,
+	.group:focus-visible .mahal-frame::before,
+	.group:focus-visible .mahal-frame::after {
+		scale: 1;
+		opacity: 1;
+	}
+	.mahal-ribbon {
+		clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 0.6rem), 0 100%);
+	}
+</style>

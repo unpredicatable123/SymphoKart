@@ -5,6 +5,9 @@
 	import LotusHero from '$lib/components/storefront/themes/LotusHero.svelte';
 	import StudioHero from '$lib/components/storefront/themes/StudioHero.svelte';
 	import BazaarHero from '$lib/components/storefront/themes/BazaarHero.svelte';
+	import VoltHero from '$lib/components/storefront/themes/VoltHero.svelte';
+	import MahalHero from '$lib/components/storefront/themes/MahalHero.svelte';
+	import MahalRule from '$lib/components/storefront/themes/MahalRule.svelte';
 	import SectionHeading from '$lib/components/storefront/themes/SectionHeading.svelte';
 	import CategoryShowcase from '$lib/components/storefront/themes/CategoryShowcase.svelte';
 	import StudioManifesto from '$lib/components/storefront/themes/StudioManifesto.svelte';
@@ -37,7 +40,11 @@
 			? 'max-w-[110rem] pt-20 sm:pt-28'
 			: theme.id === 'lotus'
 				? 'max-w-7xl pt-20 sm:pt-28'
-				: 'max-w-7xl pt-14 sm:pt-16'
+				: theme.id === 'volt'
+					? 'max-w-[110rem] pt-16 sm:!px-6 sm:pt-20'
+					: theme.id === 'mahal'
+						? 'max-w-[84rem] pt-20 sm:pt-28'
+						: 'max-w-7xl pt-14 sm:pt-16'
 	);
 
 	/**
@@ -124,6 +131,22 @@
 			city={data.settings.city}
 			productCount={data.productCount}
 		/>
+	{:else if theme.id === 'volt'}
+		<VoltHero
+			slides={data.slides}
+			title={heroTitle}
+			subtitle={hero.subtitle}
+			button={heroButton}
+			storeName={data.store.name}
+		/>
+	{:else if theme.id === 'mahal'}
+		<MahalHero
+			slides={data.slides}
+			title={heroTitle}
+			subtitle={hero.subtitle}
+			button={heroButton}
+			storeName={data.store.name}
+		/>
 	{:else}
 		<BazaarHero
 			slides={data.slides}
@@ -172,6 +195,49 @@
 							</p>
 							<p class="mt-1 text-xs text-ink-mute">{item.body}</p>
 						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{:else if theme.id === 'volt'}
+		<section class="mx-auto max-w-[110rem] px-4 sm:px-6">
+			<ul class="grid grid-cols-2 gap-0.5 lg:grid-cols-4">
+				{#each promises as item, i (item.title)}
+					<li
+						class="flex flex-col gap-2 bg-surface p-4 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-5"
+						use:reveal={i * 60}
+					>
+						<Icon name={item.icon} size={30} class="shrink-0 text-brand" />
+						<div class="min-w-0">
+							<p
+								class="font-[family-name:var(--sf-display)] text-[17px] leading-tight font-bold text-ink"
+							>
+								{item.title}
+							</p>
+							<p class="mt-0.5 text-[13px] text-ink-mute">{item.body}</p>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{:else if theme.id === 'mahal'}
+		<!-- The plinth the arcade stands on. -->
+		<section class="bg-brand-deep">
+			<ul class="mx-auto grid max-w-[110rem] grid-cols-2 px-2 py-6 sm:px-8 lg:grid-cols-4 lg:py-8">
+				{#each promises as item, i (item.title)}
+					<li
+						class="flex flex-col items-center gap-1.5 border-[var(--sf-gold)]/50 px-3 py-3 text-center {i %
+						2
+							? 'border-l'
+							: ''} {i ? 'lg:border-l' : ''}"
+					>
+						<Icon name={item.icon} size={24} class="text-[var(--sf-gilt)]" />
+						<p
+							class="font-[family-name:var(--sf-display)] text-base tracking-[0.04em] text-white sm:text-lg"
+						>
+							{item.title}
+						</p>
+						<p class="text-xs text-white/75">{item.body}</p>
 					</li>
 				{/each}
 			</ul>
@@ -242,6 +308,62 @@
 									{data.store.name}
 								</span>
 								{#if data.settings.city}<span class="mx-2">·</span>{data.settings.city}{/if}
+							</p>
+						</div>
+					{:else if theme.id === 'volt'}
+						<div
+							class="grid gap-2 sm:gap-3 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]"
+							use:reveal
+						>
+							<div
+								class="volt-about flex min-h-56 flex-col justify-between gap-10 bg-brand p-6 text-white sm:p-10"
+							>
+								<span class="text-[15px] text-white/85">
+									{data.store.name}{data.settings.city ? `, ${data.settings.city}` : ''}
+								</span>
+								<h2
+									class="font-[family-name:var(--sf-display)] text-[clamp(2.2rem,5vw,4.6rem)] leading-[0.95] font-bold text-balance"
+								>
+									{s.title}
+								</h2>
+							</div>
+							<div
+								class="volt-about-text flex flex-col justify-center gap-4 bg-surface p-6 text-ink-soft sm:p-10 lg:p-14"
+							>
+								{#each paras as para, i (i)}
+									<p
+										class="whitespace-pre-line {i === 0
+											? 'text-[clamp(1.1rem,1.6vw,1.45rem)] leading-relaxed text-ink'
+											: 'leading-relaxed'}"
+									>
+										{para}
+									</p>
+								{/each}
+							</div>
+						</div>
+					{:else if theme.id === 'mahal'}
+						<div class="mahal-farman mx-auto max-w-4xl text-center" use:reveal>
+							<h2
+								class="font-[family-name:var(--sf-display)] text-[clamp(1.7rem,3.8vw,3rem)] leading-[1.1] text-brand uppercase"
+							>
+								{s.title}
+							</h2>
+							<MahalRule class="mt-4" />
+							<div class="mx-auto mt-6 max-w-2xl space-y-4 leading-relaxed text-ink-soft">
+								{#each paras as para, i (i)}
+									<p
+										class="whitespace-pre-line {i === 0
+											? 'font-[family-name:var(--sf-display)] text-[clamp(1.15rem,1.9vw,1.45rem)] leading-[1.6] text-ink'
+											: ''}"
+									>
+										{para}
+									</p>
+								{/each}
+							</div>
+							<p
+								class="mt-7 font-[family-name:var(--sf-display)] text-lg tracking-[0.04em] text-brand"
+							>
+								{data.store.name}{data.settings.city ? `, ${data.settings.city}` : ''}
 							</p>
 						</div>
 					{:else}
@@ -367,6 +489,56 @@
 					</span>
 				</a>
 			</section>
+		{:else if theme.id === 'volt'}
+			<section class="mx-auto max-w-[110rem] px-4 pt-16 sm:px-6 sm:pt-20">
+				<a
+					href="/products"
+					class="volt-cta group flex flex-col gap-6 px-6 py-10 sm:px-10 sm:py-14 lg:flex-row lg:items-end lg:justify-between"
+					use:reveal
+				>
+					<span>
+						<span
+							class="block font-[family-name:var(--sf-display)] text-[clamp(2.2rem,6vw,5.5rem)] leading-[0.95] font-bold tracking-[-0.035em]"
+						>
+							See all {data.productCount} products
+						</span>
+						<span class="mt-3 block max-w-xl text-white/85">
+							Search, filter by price and sort the whole {data.store.name} range.
+						</span>
+					</span>
+					<span
+						class="volt-cta-go grid size-16 shrink-0 place-items-center bg-[var(--sf-spark)] text-ink transition-transform duration-500 ease-(--ease-spring) group-hover:translate-x-3 sm:size-24"
+					>
+						<Icon name="arrow_forward" size={36} />
+					</span>
+				</a>
+			</section>
+		{:else if theme.id === 'mahal'}
+			<section class="px-4 pt-24 sm:px-8">
+				<a href="/products" class="mahal-gate group mx-auto block max-w-[84rem]" use:reveal>
+					<span class="mahal-gate-row" aria-hidden="true"></span>
+					<span class="relative block px-6 pt-14 pb-12 text-center sm:pt-20 sm:pb-16">
+						<span
+							class="block font-[family-name:var(--sf-display)] text-[clamp(1.6rem,4.2vw,3.4rem)] leading-tight tracking-[0.02em] text-balance text-white uppercase"
+						>
+							Step inside {data.store.name}
+						</span>
+						<span class="mt-3 block text-white/80">
+							{data.productCount} product{data.productCount === 1 ? '' : 's'}, all in one place.
+						</span>
+						<span
+							class="mt-7 inline-flex h-13 items-center gap-3 bg-[var(--sf-gilt)] px-8 font-[family-name:var(--sf-display)] text-[17px] tracking-[0.04em] text-ink transition-colors duration-300 group-hover:bg-white"
+						>
+							See the collection
+							<Icon
+								name="east"
+								size={18}
+								class="transition-transform duration-300 group-hover:translate-x-1"
+							/>
+						</span>
+					</span>
+				</a>
+			</section>
 		{:else}
 			<section class="mx-auto max-w-7xl px-4 pt-16 sm:px-8">
 				<a
@@ -428,6 +600,110 @@
 {/if}
 
 <style>
+	/* Volt: cut corners; stripes run across the last call on hover. */
+	.volt-about {
+		clip-path: polygon(2rem 0, 100% 0, 100% 100%, 0 100%, 0 2rem);
+	}
+	.volt-about-text,
+	.volt-cta {
+		clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%);
+	}
+	.volt-cta {
+		background:
+			repeating-linear-gradient(-62deg, rgb(255 255 255 / 0.09) 0 1.5rem, transparent 1.5rem 4.5rem)
+				0 0 / 200% 100%,
+			var(--color-brand);
+		color: #fff;
+		transition: background-position 1.2s var(--ease-spring);
+	}
+	.volt-cta:hover {
+		background-position: 5.1rem 0;
+	}
+	.volt-cta:focus-visible {
+		outline: 3px solid var(--sf-spark);
+		outline-offset: -8px;
+	}
+	.volt-cta-go {
+		clip-path: polygon(0 0, 75% 0, 100% 25%, 100% 100%, 25% 100%, 0 75%);
+	}
+
+	/* Mahal: the story in a double gold frame with stepped corners. */
+	.mahal-farman {
+		--k: 1.4rem;
+		position: relative;
+		padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.5rem, 6vw, 4.5rem);
+		background:
+			linear-gradient(var(--sf-gold) 0 0) 0 var(--k) / 1px calc(100% - 2 * var(--k)),
+			linear-gradient(var(--sf-gold) 0 0) 100% var(--k) / 1px calc(100% - 2 * var(--k)),
+			linear-gradient(var(--sf-gold) 0 0) var(--k) 0 / calc(100% - 2 * var(--k)) 1px,
+			linear-gradient(var(--sf-gold) 0 0) var(--k) 100% / calc(100% - 2 * var(--k)) 1px,
+			radial-gradient(
+					circle at 0 0,
+					transparent var(--k),
+					var(--sf-gold) var(--k) calc(var(--k) + 1px),
+					transparent calc(var(--k) + 1px)
+				)
+				0 0 / 2rem 2rem,
+			radial-gradient(
+					circle at 100% 0,
+					transparent var(--k),
+					var(--sf-gold) var(--k) calc(var(--k) + 1px),
+					transparent calc(var(--k) + 1px)
+				)
+				100% 0 / 2rem 2rem,
+			radial-gradient(
+					circle at 0 100%,
+					transparent var(--k),
+					var(--sf-gold) var(--k) calc(var(--k) + 1px),
+					transparent calc(var(--k) + 1px)
+				)
+				0 100% / 2rem 2rem,
+			radial-gradient(
+					circle at 100% 100%,
+					transparent var(--k),
+					var(--sf-gold) var(--k) calc(var(--k) + 1px),
+					transparent calc(var(--k) + 1px)
+				)
+				100% 100% / 2rem 2rem;
+		background-repeat: no-repeat;
+	}
+	.mahal-farman::after {
+		content: '';
+		position: absolute;
+		inset: 0.55rem;
+		z-index: -1;
+		background: var(--color-surface);
+		mask:
+			radial-gradient(circle at 0 0, transparent 1.2rem, #000 1.25rem) 0 0 / 51% 51% no-repeat,
+			radial-gradient(circle at 100% 0, transparent 1.2rem, #000 1.25rem) 100% 0 / 51% 51% no-repeat,
+			radial-gradient(circle at 0 100%, transparent 1.2rem, #000 1.25rem) 0 100% / 51% 51% no-repeat,
+			radial-gradient(circle at 100% 100%, transparent 1.2rem, #000 1.25rem) 100% 100% / 51% 51%
+				no-repeat;
+	}
+	/* Mahal: a wall of arches behind the last call; they light up on hover. */
+	.mahal-gate {
+		position: relative;
+		overflow: hidden;
+		border: 1px solid var(--sf-gold);
+		outline: 1px solid var(--sf-gold);
+		outline-offset: 4px;
+		background: radial-gradient(
+			ellipse at 50% 120%,
+			var(--color-brand),
+			var(--color-brand-deep) 70%
+		);
+	}
+	.mahal-gate-row {
+		position: absolute;
+		inset: 0;
+		opacity: 0.2;
+		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 200' fill='none' stroke='%23e8cc92'%3E%3Cpath d='M8 200V90Q8 70 20 68Q22 52 36 50Q40 42 52 42Q58 42 60 36Q62 42 68 42Q80 42 84 50Q98 52 100 68Q112 70 112 90V200M15 200V94Q15 78 27 75Q29 60 42 57Q46 50 60 48Q74 50 78 57Q91 60 93 75Q105 78 105 94V200M0 24H120M0 28H120'/%3E%3C/svg%3E")
+			50% 100% / auto 100% repeat-x;
+		transition: opacity 0.8s;
+	}
+	.mahal-gate:hover .mahal-gate-row {
+		opacity: 0.5;
+	}
 	/* Lotus: a drop cap opens the story. */
 	.lotus-quote::first-letter {
 		float: left;

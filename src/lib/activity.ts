@@ -7,6 +7,10 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 		text: 'Onboarded the store and emailed the payment request',
 		icon: 'add_business'
 	},
+	'store.signed_up': {
+		text: 'Signed up on symphokart.com and was emailed the payment request',
+		icon: 'person_add'
+	},
 	'store.payment_email_resent': { text: 'Re-sent the payment email', icon: 'qr_code_2' },
 	'store.payment_email_failed': {
 		text: 'The payment email could not be sent',
@@ -103,6 +107,7 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'offer.updated': { text: 'Changed an offer', icon: 'sell' },
 	'offer.enabled': { text: 'Switched an offer on', icon: 'toggle_on' },
 	'offer.disabled': { text: 'Switched an offer off', icon: 'toggle_off' },
+	'referral.updated': { text: 'Changed the referral programme', icon: 'redeem' },
 	'offer.deleted': { text: 'Deleted an offer', icon: 'delete' },
 	'order.paid': { text: 'Order paid', icon: 'receipt_long' },
 	'order.cancelled': { text: 'Cancelled an unpaid order', icon: 'block' },

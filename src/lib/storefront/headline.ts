@@ -52,10 +52,46 @@ const FACES = {
 		70: 'Q',
 		75: 'M%',
 		85: 'W'
+	},
+	/** Chakra Petch 700. */
+	volt: {
+		20: '.,',
+		25: "ijlI '!",
+		35: 'f1',
+		40: 'rt-',
+		45: 'z',
+		50: 'svx7₹',
+		55: 'abcdeghknopquyFJLTZ234',
+		60: 'AEKPSVXY05689',
+		65: 'BCDGHNOQRU&',
+		70: 'w',
+		75: 'M',
+		85: 'mW%'
+	},
+	/** Marcellus, capitals. */
+	mahal: {
+		20: ".,'",
+		25: 'J!',
+		30: 'I1 ',
+		40: '-',
+		45: 'LS',
+		50: 'EFP357',
+		55: 'B2689₹',
+		60: 'RT4',
+		65: 'KVYZ',
+		70: 'ACDUX',
+		75: 'GHN',
+		80: 'OQ0&',
+		90: '%',
+		100: 'W',
+		105: 'M'
 	}
 } as const satisfies Record<string, Record<number, string>>;
 
 export type Face = keyof typeof FACES;
+
+/** Faces set as typed; the others are set in capitals. */
+const MIXED_CASE: readonly Face[] = ['lotus', 'volt'];
 
 const WIDTHS = Object.fromEntries(
 	Object.entries(FACES).map(([face, groups]) => [
@@ -70,7 +106,7 @@ const WIDTHS = Object.fromEntries(
 export function textWidth(text: string, face: Face): number {
 	let sum = 0;
 	// Letters the fonts do not have (Hindi, Tamil…) are counted generously.
-	for (const c of face === 'lotus' ? text : text.toUpperCase())
+	for (const c of MIXED_CASE.includes(face) ? text : text.toUpperCase())
 		sum += WIDTHS[face].get(c) ?? (/\p{M}/u.test(c) ? 20 : 85);
 	return (sum / 100) * 1.04;
 }

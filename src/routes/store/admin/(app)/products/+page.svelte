@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -43,6 +44,7 @@
 <svelte:head><title>Products · {data.store.name}</title></svelte:head>
 
 <div class="mx-auto max-w-6xl space-y-6">
+	<Notify param="deleted" message="Product deleted." />
 	<PageHeader
 		title="Products"
 		description="Everything you sell, with its variants, prices and stock."

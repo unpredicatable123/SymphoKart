@@ -15,6 +15,7 @@ import { formatDate } from '$lib/format';
 import type { ShipmentInput } from '$lib/commerce/couriers';
 import { addOrderEvent } from './events';
 import { notifyCustomer, type StoreRef } from './notify';
+import { rewardReferral } from '$lib/server/offers/referral';
 
 const shipmentText = (s: ShipmentInput) =>
 	[s.courier, s.awb ? `AWB ${s.awb}` : ''].filter(Boolean).join(', ');
@@ -189,6 +190,7 @@ export async function markDelivered(
 		],
 		tag: 'order_delivered'
 	}));
+	await rewardReferral(store, orderId, current);
 	return true;
 }
 

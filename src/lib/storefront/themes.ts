@@ -7,7 +7,7 @@
  * WCAG AA (≥ 4.5:1).
  */
 
-export type ThemeId = 'lotus' | 'studio' | 'bazaar';
+export type ThemeId = 'lotus' | 'studio' | 'bazaar' | 'volt' | 'mahal';
 
 export type Theme = {
 	id: ThemeId;
@@ -124,6 +124,73 @@ export const THEMES: Theme[] = [
 		imageRatio: 'square',
 		announcement: true,
 		ticker: true
+	},
+	{
+		id: 'volt',
+		name: 'Volt',
+		description:
+			'Sharp and technical: cool grey, electric blue, cut corners and a dark control bar. Your slides sit on a board of tiles.',
+		font: { family: 'Chakra Petch', href: google('Chakra+Petch:wght@500;600;700') },
+		vars: {
+			'--sf-display': "'Chakra Petch', 'Trebuchet MS', sans-serif",
+			'--sf-radius': '0.375rem',
+			'--sf-radius-sm': '0.25rem',
+			'--sf-button': '0.25rem',
+			'--sf-spark': '#d4ff3a',
+			'--color-canvas': '#e8ecf2',
+			'--color-surface': '#ffffff',
+			'--color-surface-2': '#dfe5ed',
+			'--color-surface-3': '#d1d9e5',
+			'--color-line': '#ced6e2',
+			'--color-line-2': '#b3bfd0',
+			'--color-ink': '#0b1220',
+			'--color-ink-soft': '#37445a',
+			'--color-ink-mute': '#546177',
+			'--color-brand': '#1f4dff',
+			'--color-brand-mid': '#173ed6',
+			'--color-brand-strong': '#1a43e0',
+			'--color-brand-ink': '#0d2280',
+			'--color-brand-soft': '#dbe4ff',
+			'--color-brand-deep': '#0a1a5c'
+		},
+		columns: 4,
+		imageRatio: 'square',
+		announcement: false,
+		ticker: false
+	},
+	{
+		id: 'mahal',
+		name: 'Mahal',
+		description:
+			'Rich and ceremonial: blush walls, deep wine and a line of gold. Your photos stand in a row of palace arches.',
+		font: { family: 'Marcellus', href: google('Marcellus') },
+		vars: {
+			'--sf-display': "'Marcellus', Georgia, 'Times New Roman', serif",
+			'--sf-radius': '0.25rem',
+			'--sf-radius-sm': '0.125rem',
+			'--sf-button': '0.125rem',
+			'--sf-gold': '#b98a3e',
+			'--sf-gilt': '#e8cc92',
+			'--color-canvas': '#faefea',
+			'--color-surface': '#fffaf7',
+			'--color-surface-2': '#f5e1da',
+			'--color-surface-3': '#ecd1c8',
+			'--color-line': '#ecd5cc',
+			'--color-line-2': '#d9b7ab',
+			'--color-ink': '#3a0f1d',
+			'--color-ink-soft': '#673845',
+			'--color-ink-mute': '#835562',
+			'--color-brand': '#8a1538',
+			'--color-brand-mid': '#741030',
+			'--color-brand-strong': '#8a1538',
+			'--color-brand-ink': '#4d0a1f',
+			'--color-brand-soft': '#f7dce1',
+			'--color-brand-deep': '#4d0a1f'
+		},
+		columns: 4,
+		imageRatio: 'portrait',
+		announcement: false,
+		ticker: false
 	}
 ];
 

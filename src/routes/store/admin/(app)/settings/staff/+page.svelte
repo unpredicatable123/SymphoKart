@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Alert from '$lib/components/Alert.svelte';
+	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -49,6 +50,8 @@
 		return null;
 	});
 
+	const mailFailed = $derived(!!form && 'delivery' in form && form.delivery === 'failed');
+
 	function submitting(key: string) {
 		return () => {
 			busy = key;
@@ -68,10 +71,10 @@
 		description="Give the people who help run your store their own sign-in. Each person sees only what their role allows."
 	/>
 
-	{#if notice}
-		<Alert tone={form && 'delivery' in form && form.delivery === 'failed' ? 'warning' : 'success'}>
-			{notice}
-		</Alert>
+	<!-- A failed email needs doing something about, so that one stays on the page. -->
+	<Notify on={form} message={mailFailed ? null : notice} />
+	{#if notice && mailFailed}
+		<Alert tone="warning">{notice}</Alert>
 	{:else if form && 'message' in form && form.message}
 		<Alert tone="danger">{form.message}</Alert>
 	{/if}
