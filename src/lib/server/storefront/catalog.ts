@@ -8,6 +8,7 @@ import { db } from '$lib/server/db';
 import { categories, products, productVariants } from '$lib/server/db/schema-store';
 import { cardImages, listImages } from '$lib/server/commerce/images';
 import { getProfile } from '$lib/server/tenant/profile';
+import { publicUrl } from '$lib/server/storage/objects';
 import type { Sort } from '$lib/storefront/browse';
 
 export const STOREFRONT_PAGE_SIZE = 24;
@@ -267,7 +268,9 @@ export function settingsFromProfile(p: Awaited<ReturnType<typeof getProfile>>) {
 		legalName: p?.legalName ?? null,
 		city: p?.city ?? null,
 		returnWindowDays: p?.returnWindowDays ?? 7,
-		theme: p?.theme ?? 'lotus'
+		theme: p?.theme ?? 'lotus',
+		logoUrl: p?.logoKey ? publicUrl(p.logoKey) : null,
+		logoWithName: p?.logoWithName ?? true
 	};
 }
 

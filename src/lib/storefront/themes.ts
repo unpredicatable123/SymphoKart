@@ -35,7 +35,7 @@ export const THEMES: Theme[] = [
 		id: 'lotus',
 		name: 'Lotus',
 		description:
-			'Calm and natural: warm paper, sage green and a classic serif. Your headline opens around a window of your photos.',
+			'Calm and natural: warm paper, sage green and a classic serif. Your headline sits either side of a petal-shaped photo.',
 		font: {
 			family: 'Fraunces',
 			href: google('Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600')

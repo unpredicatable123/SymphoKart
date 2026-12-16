@@ -6,7 +6,9 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import TextField from '$lib/components/TextField.svelte';
-	import { THEMES, lightThemeStyle } from '$lib/storefront/themes';
+	import StoreBrand from '$lib/components/storefront/StoreBrand.svelte';
+	import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from '$lib/commerce/images';
+	import { THEMES, getTheme, lightThemeStyle } from '$lib/storefront/themes';
 
 	let { data, form } = $props();
 	const c = $derived(data.checklist);
@@ -20,6 +22,25 @@
 	// svelte-ignore state_referenced_locally
 	let theme = $state(data.settings.theme);
 	let busy = $state(false);
+
+	let logoBusy = $state(false);
+	// svelte-ignore state_referenced_locally
+	let logoWithName = $state(data.logo.withName);
+	/** Said before uploading: the server cannot answer a request over its size limit. */
+	let logoTooBig = $state(false);
+	const logoError = $derived(
+		logoTooBig
+			? 'That logo is larger than 4 MB. Choose a smaller file.'
+			: form && 'logoError' in form
+				? form.logoError
+				: null
+	);
+	function pickLogo(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		logoTooBig = (input.files?.[0]?.size ?? 0) > MAX_IMAGE_BYTES;
+		if (logoTooBig) input.value = '';
+		else if (input.files?.length) input.form?.requestSubmit();
+	}
 
 	const steps = $derived([
 		{ done: c.business, label: 'Business details and GSTIN', href: '/admin/settings/business' },
@@ -163,6 +184,99 @@
 		{/if}
 	</section>
 
+	<!-- Logo: its own form, because it uploads a file -->
+	<section class="card p-5 sm:p-6">
+		<h2 class="section-title">Logo</h2>
+		<p class="section-sub">
+			Shown at the top and bottom of your store. A PNG with a transparent background looks best.
+			JPEG, PNG or WebP, up to 4 MB.
+		</p>
+		{#if logoError}
+			<div class="mt-3"><Alert tone="danger">{logoError}</Alert></div>
+		{/if}
+		<!-- The store's header as shoppers see it, in the chosen theme. -->
+		<div
+			class="mt-4 flex h-[4.5rem] items-center justify-between gap-4 rounded-xl border border-line bg-canvas px-4 text-ink sm:px-5"
+			style={lightThemeStyle(getTheme(theme))}
+		>
+			<StoreBrand
+				theme={getTheme(theme).id}
+				name={data.store.name}
+				logoUrl={data.logo.url}
+				withName={logoWithName}
+				size="lg"
+			/>
+			<span class="flex shrink-0 items-center gap-3 text-ink-mute" aria-hidden="true">
+				<Icon name="search" size={20} /><Icon name="shopping_bag" size={20} />
+			</span>
+		</div>
+		{#if data.hasProfile}
+			<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+				<form
+					method="POST"
+					action="?/logoUpload"
+					enctype="multipart/form-data"
+					use:enhance={() => {
+						logoBusy = true;
+						return async ({ update }) => {
+							await update();
+							logoBusy = false;
+						};
+					}}
+				>
+					<label
+						class="interactive inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-line-2 bg-surface px-3.5 text-ui font-semibold text-ink focus-within:ring-2 focus-within:ring-brand/40 hover:border-ink-faint"
+					>
+						<Icon
+							name={logoBusy ? 'progress_activity' : 'upload'}
+							size={16}
+							class={logoBusy ? 'animate-spin' : ''}
+						/>
+						{data.logo.url ? 'Replace logo' : 'Upload logo'}
+						<input
+							type="file"
+							name="logo"
+							accept={ACCEPTED_IMAGE_TYPES}
+							class="sr-only"
+							disabled={logoBusy}
+							onchange={pickLogo}
+						/>
+					</label>
+				</form>
+				{#if data.logo.url}
+					<form method="POST" action="?/logoRemove" use:enhance>
+						<Button type="submit" variant="ghost">Remove</Button>
+					</form>
+					<form
+						method="POST"
+						action="?/logoName"
+						class="sm:ml-auto"
+						use:enhance={() =>
+							({ update }) =>
+								update({ reset: false })}
+					>
+						<label class="flex cursor-pointer items-center gap-2.5 text-ui text-ink-soft">
+							<input
+								type="checkbox"
+								name="withName"
+								bind:checked={logoWithName}
+								class="rounded border-line-2 text-brand focus:ring-brand/30"
+								onchange={(e) => e.currentTarget.form?.requestSubmit()}
+							/>
+							Show the store name next to the logo
+						</label>
+					</form>
+				{/if}
+			</div>
+		{:else}
+			<p class="mt-4 text-xs text-ink-mute">
+				<a href="/admin/setup" class="font-medium text-brand-strong hover:underline">
+					Add your business details
+				</a> first.
+			</p>
+		{/if}
+	</section>
+
 	<!-- Look and delivery -->
 	<a
 		href="/admin/settings/storefront/home"
@@ -222,7 +336,7 @@
 									>
 										<span>Lo</span>
 										<span
-											class="h-[0.8em] w-[1.9em] rounded-full bg-[radial-gradient(circle_at_30%_30%,var(--color-brand-soft),var(--color-brand))]"
+											class="h-[1.9em] w-[1.6em] rounded-[0.7em_0.15em_0.7em_0.15em] bg-[radial-gradient(circle_at_30%_30%,var(--color-brand-soft),var(--color-brand))]"
 										></span>
 										<span class="text-brand italic">tus</span>
 									</div>

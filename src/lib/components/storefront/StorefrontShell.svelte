@@ -5,7 +5,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatINR } from '$lib/format';
 	import { themeStyle, type Theme } from '$lib/storefront/themes';
-	import { monogram } from '$lib/storefront/motion';
+	import StoreBrand from './StoreBrand.svelte';
 
 	/**
 	 * The storefront frame for every theme (always light): offer bar, sticky
@@ -37,6 +37,8 @@
 			legalName: string | null;
 			city: string | null;
 			returnWindowDays?: number;
+			logoUrl: string | null;
+			logoWithName: boolean;
 		};
 		categories: { id: string; name: string; slug: string }[];
 		/** The merchant's own bar text (Home page settings); shown on every theme. */
@@ -112,7 +114,6 @@
 		lastCount = n;
 	});
 
-	const initials = $derived(monogram(store.name));
 	const navCategories = $derived(categories.slice(0, theme.id === 'studio' ? 3 : 4));
 
 	// Studio's segmented menu: a black pill slides to the hovered or current link.
@@ -167,38 +168,15 @@
 />
 
 {#snippet brand(size: 'md' | 'lg', light = false)}
-	<a href="/" class="group flex min-w-0 items-center gap-2.5" aria-label="{store.name} home">
-		{#if theme.id === 'studio'}
-			<span
-				class="sf-wordmark truncate {light ? 'text-white' : 'text-ink'} {size === 'lg'
-					? 'text-base sm:text-[1.35rem]'
-					: 'text-lg'}"
-			>
-				{store.name}
-			</span>
-		{:else}
-			<span
-				class="grid shrink-0 place-items-center font-semibold transition-transform duration-300 group-hover:scale-105 {theme.id ===
-				'lotus'
-					? 'rounded-full bg-brand text-white'
-					: 'rounded-[0.75rem] border-2 border-ink bg-brand text-white group-hover:rotate-[-6deg]'} {size ===
-				'lg'
-					? 'size-10 text-base'
-					: 'size-9 text-sm'}"
-				aria-hidden="true"
-			>
-				{initials}
-			</span>
-			<span
-				class="truncate font-[family-name:var(--sf-display)] {light
-					? 'text-white'
-					: 'text-ink'} {theme.id === 'lotus'
-					? 'font-[420] tracking-[-0.02em]'
-					: 'font-extrabold tracking-[-0.01em]'} {size === 'lg' ? 'text-[1.4rem]' : 'text-xl'}"
-			>
-				{store.name}
-			</span>
-		{/if}
+	<a href="/" class="flex min-w-0 items-center" aria-label="{store.name} home">
+		<StoreBrand
+			theme={theme.id}
+			name={store.name}
+			logoUrl={settings.logoUrl}
+			withName={settings.logoWithName}
+			{size}
+			{light}
+		/>
 	</a>
 {/snippet}
 
@@ -269,7 +247,7 @@
 		>
 			<Icon name="person" size={21} />
 			<span
-				class="hidden lg:inline {theme.id === 'studio'
+				class="hidden whitespace-nowrap lg:inline {theme.id === 'studio'
 					? 'text-[11px] font-semibold tracking-[0.16em] uppercase'
 					: ''}"
 			>

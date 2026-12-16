@@ -64,6 +64,10 @@ export const storeProfiles = pgTable('store_profiles', {
 	freeShippingOverPaise: integer('free_shipping_over_paise'),
 	/** Storefront theme id from src/lib/storefront/themes.ts. */
 	theme: text('theme').notNull().default('lotus'),
+	/** stores/{store_id}/logo/… in R2, or null for the theme's own lettering. */
+	logoKey: text('logo_key'),
+	/** Show the store's name beside the logo (off when the logo already says it). */
+	logoWithName: boolean('logo_with_name').notNull().default(true),
 	/** Days after delivery a customer may ask for a return or exchange. 0 = no returns. */
 	returnWindowDays: integer('return_window_days').notNull().default(7),
 	/** Set when the setup wizard's last step is saved. */

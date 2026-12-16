@@ -33,3 +33,44 @@ export function monogram(name: string) {
 	if (words.length === 1) return words[0]!.slice(0, 1).toUpperCase();
 	return (words[0]!.slice(0, 1) + words[words.length - 1]!.slice(0, 1)).toUpperCase();
 }
+
+/**
+ * Makes a home hero end exactly at the bottom of the window: --hero-top is
+ * what sits above it (preview notice, offer bar, header), and the hero is
+ * calc(100svh - var(--hero-top)) tall. Measured at the top of the page only,
+ * because the header tightens on scroll. The CSS fallback covers first paint.
+ */
+export function fitWindow(node: HTMLElement) {
+	const measure = () => {
+		if (window.scrollY > 4) return;
+		const top = Math.round(node.getBoundingClientRect().top + window.scrollY);
+		node.style.setProperty('--hero-top', `${top}px`);
+	};
+	measure();
+	// The header's height also changes when its fonts arrive or categories wrap.
+	const header = document.querySelector('.vt-header');
+	const ro = new ResizeObserver(measure);
+	if (header) ro.observe(header);
+	addEventListener('resize', measure);
+	return {
+		destroy() {
+			ro.disconnect();
+			removeEventListener('resize', measure);
+		}
+	};
+}
+
+/**
+ * Reports a photo's own shape (width ÷ height) once it is known, so a frame
+ * can take that shape instead of cropping or shrinking the photo.
+ */
+export function photoShape(node: HTMLImageElement, done: (ratio: number) => void) {
+	const read = () => {
+		if (node.naturalWidth && node.naturalHeight) {
+			done(Math.min(2.4, Math.max(0.5, node.naturalWidth / node.naturalHeight)));
+		}
+	};
+	if (node.complete) read();
+	node.addEventListener('load', read);
+	return { destroy: () => node.removeEventListener('load', read) };
+}

@@ -2,15 +2,16 @@
 	import { onMount } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { Autoplay, pad2 } from '$lib/storefront/autoplay.svelte';
-	import { monogram } from '$lib/storefront/motion';
+	import { fitLines } from '$lib/storefront/headline';
+	import { fitWindow, monogram, photoShape } from '$lib/storefront/motion';
 	import type { StorefrontSlide } from '$lib/storefront/slides';
 
 	/**
-	 * Studio home hero, an editorial cover in black and white. A giant headline
-	 * in wide capitals rises out of its lines; under it the current slide's photo
-	 * melts into the paper and develops from grey into colour, with a glass name
-	 * plate and a slow parallax. A "Now showing" card on the right names the slide
-	 * and moves to the next one; a black bar below gives the store's facts.
+	 * Studio home hero, an editorial cover exactly one window tall. The slide's
+	 * headline runs across the top in wide capitals; under it the photo stands
+	 * in a sharp frame cut to its own shape, so it is never cropped, opening
+	 * like a shutter and developing from grey into colour. The next slide waits
+	 * on the right, and a black bar at the bottom gives the store's facts.
 	 */
 	let {
 		slides,
@@ -33,196 +34,212 @@
 	const auto = new Autoplay(() => slides.length, 7000);
 	onMount(() => auto.start());
 	const current = $derived(slides[auto.index] as StorefrontSlide | undefined);
+	const upNext = $derived(auto.many ? slides[(auto.index + 1) % slides.length] : undefined);
 
-	// Size the headline to fill the width (wide capitals are about 0.74em each).
-	const words = $derived(title.trim().split(/\s+/));
-	const fs = $derived.by(() => {
-		const lines = title.length > 16 ? 2 : 1;
-		const perLine = Math.max(
-			Math.ceil(title.length / lines) + (lines > 1 ? 2 : 0),
-			...words.map((w) => w.length)
-		);
-		return `${Math.min(13.5, 92 / (perLine * 0.74)).toFixed(2)}vw`;
-	});
+	/** Each photo's own width ÷ height, filled in as it loads. */
+	let shapes = $state<Record<string, number>>({});
+	const shapeOf = (s: StorefrontSlide) => shapes[s.id] ?? (s.layout === 'product' ? 1 : 1.4);
 
-	let scrollY = $state(0);
-	const drift = $derived(Math.min(scrollY, 900) * 0.08);
+	const headline = $derived(current?.title || title);
+	const words = $derived(headline.trim().split(/\s+/));
+	const wide = $derived(fitLines(headline, 'studio', 7.5, 2));
+	const tall = $derived(fitLines(headline, 'studio', 2.4, 3));
 </script>
-
-<svelte:window bind:scrollY />
 
 <section aria-roledescription="carousel" aria-label="Featured from {storeName}">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<div
-		class="mx-auto flex min-h-[calc(100svh-7.5rem)] max-w-[110rem] flex-col px-4 pt-6 pb-8 sm:px-8 lg:max-h-[62rem]"
-		role="region"
-		{...auto.region}
-	>
-		<h1 class="studio-title text-ink" style:font-size="clamp(2.4rem, {fs}, 13rem)">
-			{#each words as w, i (i)}
-				<span class="studio-mask"><span style="--d: {120 + i * 90}ms">{w}</span></span>{' '}
-			{/each}
-		</h1>
-
-		<div
-			class="mt-6 grid flex-1 gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)] lg:items-end lg:gap-10"
-		>
-			<!-- Words and the button -->
-			<div class="studio-in order-2 lg:order-none" style="--d: 700ms">
-				<p class="text-[11px] font-semibold tracking-[0.2em] text-ink-mute uppercase tabular-nums">
-					( {pad2(auto.index + 1)} / {pad2(Math.max(slides.length, 1))} ) — {storeName}
-				</p>
-				<p class="mt-4 max-w-sm text-[15px] leading-relaxed text-ink-soft">
-					{subtitle || 'New arrivals and favourites, chosen with care.'}
-				</p>
-				<a
-					href="/products"
-					class="group mt-6 inline-flex h-12 items-center gap-3 bg-ink px-6 text-xs font-semibold tracking-[0.16em] text-white uppercase transition-colors hover:bg-brand-mid"
-				>
-					{button}
-					<Icon
-						name="north_east"
-						size={17}
-						class="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-					/>
-				</a>
-			</div>
-
-			<!-- The photo, developing on the paper -->
-			<figure
-				class="studio-in relative order-1 mx-auto aspect-[4/5] w-full max-w-[34rem] lg:order-none lg:h-[min(56vh,40rem)] lg:w-auto lg:max-w-full"
-				style="--d: 300ms"
-				style:translate="0 {-drift}px"
+	<div class="studio-hero flex flex-col" data-hero use:fitWindow role="region" {...auto.region}>
+		<div class="studio-stage min-h-0 flex-1">
+			<div
+				class="mx-auto flex h-full max-w-[110rem] flex-col gap-4 px-4 pt-3 pb-4 sm:px-8 lg:gap-6 lg:pb-6"
 			>
-				{#each slides as s, i (s.id)}
-					<a
-						href={s.href}
-						class="studio-photo {i === auto.index ? 'is-active' : ''}"
-						tabindex="-1"
-						aria-hidden="true"
+				{#key headline}
+					<h1
+						class="studio-title shrink-0 text-ink"
+						style:--wl={wide.lines}
+						style:--wc={wide.em}
+						style:--tl={tall.lines}
+						style:--tc={tall.em}
 					>
-						<img
-							src={s.image}
-							alt=""
-							loading={i === 0 ? 'eager' : 'lazy'}
-							fetchpriority={i === 0 ? 'high' : 'auto'}
-							class="size-full {s.layout === 'product' ? 'object-contain p-[8%]' : 'object-cover'}"
-						/>
-					</a>
-				{:else}
-					<div
-						class="absolute inset-[12%] grid place-items-center bg-ink text-[clamp(4rem,12vw,9rem)] font-bold text-white"
-						aria-hidden="true"
-					>
-						{monogram(storeName)}
-					</div>
-				{/each}
-				<figcaption
-					class="absolute bottom-[7%] left-1/2 flex -translate-x-1/2 items-center gap-3 border border-white/60 bg-white/35 py-2 pr-4 pl-2 whitespace-nowrap shadow-[0_10px_30px_-12px_rgb(0_0_0/0.35)] backdrop-blur-xl"
+						{#each words as w, i (i)}
+							<span class="studio-mask"><span style="--d: {80 + i * 80}ms">{w}</span></span>{' '}
+						{/each}
+					</h1>
+				{/key}
+
+				<div
+					class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] gap-x-3 gap-y-4 sm:gap-x-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)_minmax(0,1fr)] lg:grid-rows-1 lg:items-end lg:gap-10"
 				>
-					<span class="grid size-8 place-items-center bg-ink text-xs font-bold text-white">
-						{monogram(storeName)}
-					</span>
-					<span class="text-[11px] font-semibold tracking-[0.18em] text-ink uppercase">
-						{storeName}
-					</span>
-				</figcaption>
-			</figure>
-
-			<!-- Now showing -->
-			{#if current}
-				<div class="studio-in order-3 lg:order-none lg:justify-self-end" style="--d: 850ms">
-					<div class="w-full bg-surface p-4 lg:w-[19rem]">
-						<div
-							class="flex items-center justify-between text-[10.5px] font-semibold tracking-[0.2em] text-ink-mute uppercase"
-						>
-							<span class="flex items-center gap-2">
-								<span class="size-1.5 animate-pulse rounded-full bg-ink"></span> Now showing
-							</span>
-							<span class="tabular-nums">{pad2(auto.index + 1)}/{pad2(slides.length)}</span>
-						</div>
-						{#key auto.index}
+					<!-- The photo, in its own shape -->
+					<div class="studio-slot col-span-2 h-full min-h-0 lg:order-2 lg:col-span-1">
+						{#each slides as s, i (s.id)}
 							<a
-								href={current.href}
-								class="studio-card group mt-3 grid grid-cols-[5.5rem_1fr] gap-4 lg:block"
+								href={s.href}
+								class="studio-photo {i === auto.index ? 'is-active' : ''}"
+								style:--r={shapeOf(s)}
+								tabindex="-1"
+								aria-hidden="true"
 							>
-								<div class="aspect-square overflow-hidden bg-surface-2 lg:aspect-[16/10]">
-									<img
-										src={current.image}
-										alt=""
-										class="size-full transition-transform duration-700 group-hover:scale-105 {current.layout ===
-										'product'
-											? 'object-contain p-2'
-											: 'object-cover'}"
-									/>
-								</div>
-								<p class="studio-card-title self-center text-ink lg:mt-4">
-									{current.title || current.button}
-								</p>
+								<img
+									src={s.image}
+									alt=""
+									loading={i === 0 ? 'eager' : 'lazy'}
+									fetchpriority={i === 0 ? 'high' : 'auto'}
+									use:photoShape={(r) => (shapes[s.id] = r)}
+								/>
 							</a>
-						{/key}
-						{#if auto.many}
-							<div class="relative mt-4 h-px bg-line">
-								<span class="absolute inset-y-0 left-0 bg-ink" style:width="{auto.progress * 100}%"
-								></span>
+						{:else}
+							<div
+								class="grid aspect-square h-full place-items-center bg-ink text-[clamp(4rem,12vw,9rem)] font-bold text-white"
+								aria-hidden="true"
+							>
+								{monogram(storeName)}
 							</div>
-						{/if}
-						<div class="mt-3 flex items-center justify-between">
-							<a
-								href={current.href}
-								class="text-[11px] font-semibold tracking-[0.18em] text-ink uppercase underline-offset-4 hover:underline"
-							>
-								{current.button}
-							</a>
-							{#if auto.many}
-								<div class="flex items-center gap-1">
-									<button
-										type="button"
-										class="grid size-9 place-items-center text-ink hover:bg-surface-2"
-										onclick={auto.toggle}
-										aria-label={auto.stopped ? 'Play slides' : 'Pause slides'}
-									>
-										<Icon name={auto.stopped ? 'play_arrow' : 'pause'} size={18} filled />
-									</button>
-									<button
-										type="button"
-										class="grid size-9 place-items-center bg-ink text-white transition-transform hover:translate-x-0.5"
-										onclick={auto.next}
-										aria-label="Next slide"
-									>
-										<Icon name="arrow_forward" size={18} />
-									</button>
-								</div>
-							{/if}
-						</div>
+						{/each}
 					</div>
-				</div>
-			{/if}
-		</div>
-	</div>
 
-	<!-- The store's facts -->
-	<div class="bg-ink text-white">
-		<div
-			class="mx-auto flex h-12 max-w-[110rem] items-center justify-between gap-4 px-4 text-[10.5px] font-semibold tracking-[0.22em] uppercase sm:px-8"
-		>
-			<span class="truncate">{city ? `${storeName} — ${city}` : storeName}</span>
-			<span class="hidden items-center gap-2 sm:flex">
-				Scroll down <Icon name="south" size={15} class="studio-bob" />
-			</span>
-			<span class="shrink-0 tabular-nums">
-				{productCount} product{productCount === 1 ? '' : 's'}
-			</span>
+					<!-- The slide's line and button -->
+					<div class="studio-in min-w-0 self-end lg:order-1" style="--d: 500ms">
+						<p
+							class="hidden text-[11px] font-semibold tracking-[0.2em] text-ink-mute uppercase tabular-nums lg:block"
+						>
+							( {pad2(auto.index + 1)} / {pad2(Math.max(slides.length, 1))} )
+						</p>
+						{#key auto.index}
+							<p
+								class="studio-swap line-clamp-2 max-w-sm text-[14px] leading-relaxed text-ink-soft lg:mt-4 lg:line-clamp-3 lg:text-[15px]"
+							>
+								{current?.subtitle || subtitle || 'New arrivals and favourites, chosen with care.'}
+							</p>
+						{/key}
+						<a
+							href={current?.href ?? '/products'}
+							class="group mt-3 inline-flex h-12 max-w-full items-center gap-2 bg-ink px-4 text-xs font-semibold tracking-[0.08em] text-white uppercase transition-colors hover:bg-brand-mid sm:gap-3 sm:px-6 sm:tracking-[0.16em] lg:mt-6"
+						>
+							<span class="truncate">{current?.button ?? button}</span>
+							<Icon
+								name="north_east"
+								size={17}
+								class="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+							/>
+						</a>
+					</div>
+
+					<!-- Up next -->
+					{#if upNext}
+						<div
+							class="studio-in self-end lg:order-3 lg:w-full lg:max-w-[17rem] lg:justify-self-end"
+							style="--d: 650ms"
+						>
+							<button
+								type="button"
+								class="studio-next group hidden w-full bg-surface p-3 text-left lg:block"
+								onclick={auto.next}
+								aria-label="Next slide: {upNext.title || upNext.button}"
+							>
+								<span
+									class="flex items-center justify-between text-[10.5px] font-semibold tracking-[0.2em] text-ink-mute uppercase"
+								>
+									Up next
+									<Icon
+										name="arrow_forward"
+										size={17}
+										class="text-ink transition-transform duration-300 group-hover:translate-x-1"
+									/>
+								</span>
+								{#key auto.index}
+									<span class="studio-swap block">
+										<span class="studio-thumb mt-3 block h-28 overflow-hidden bg-surface">
+											<img
+												src={upNext.image}
+												alt=""
+												class="size-full grayscale transition-all duration-500 group-hover:grayscale-0 {upNext.layout ===
+												'product'
+													? 'object-contain'
+													: 'object-cover'}"
+											/>
+										</span>
+										<span class="studio-card-title mt-3 line-clamp-2 text-ink">
+											{upNext.title || upNext.button}
+										</span>
+									</span>
+								{/key}
+							</button>
+							<div class="flex items-center lg:mt-2">
+								<div class="relative hidden h-px flex-1 bg-line-2 lg:block">
+									<span
+										class="absolute inset-y-0 left-0 bg-ink"
+										style:width="{auto.progress * 100}%"
+									></span>
+								</div>
+								<button
+									type="button"
+									class="grid size-11 place-items-center text-ink hover:bg-surface"
+									onclick={auto.prev}
+									aria-label="Previous slide"
+								>
+									<Icon name="arrow_back" size={19} />
+								</button>
+								<button
+									type="button"
+									class="grid size-11 place-items-center text-ink hover:bg-surface"
+									onclick={auto.toggle}
+									aria-label={auto.stopped ? 'Play slides' : 'Pause slides'}
+								>
+									<Icon name={auto.stopped ? 'play_arrow' : 'pause'} size={19} filled />
+								</button>
+								<button
+									type="button"
+									class="grid size-11 place-items-center text-ink hover:bg-surface lg:hidden"
+									onclick={auto.next}
+									aria-label="Next slide"
+								>
+									<Icon name="arrow_forward" size={19} />
+								</button>
+							</div>
+						</div>
+					{/if}
+				</div>
+			</div>
+		</div>
+
+		<!-- The store's facts -->
+		<div class="shrink-0 bg-ink text-white">
+			<div
+				class="mx-auto flex h-11 max-w-[110rem] items-center justify-between gap-4 px-4 text-[10.5px] font-semibold tracking-[0.22em] uppercase sm:px-8"
+			>
+				<span class="truncate">{city ? `${storeName} — ${city}` : storeName}</span>
+				<span class="hidden items-center gap-2 sm:flex">
+					Scroll down <Icon name="south" size={15} class="studio-bob" />
+				</span>
+				<span class="shrink-0 tabular-nums">
+					{productCount} product{productCount === 1 ? '' : 's'}
+				</span>
+			</div>
 		</div>
 	</div>
 </section>
 
 <style>
+	/* One window tall: whatever is above the hero is taken off (fitWindow). */
+	.studio-hero {
+		height: calc(100svh - var(--hero-top, 4.5rem));
+		min-height: 27rem;
+	}
+	.studio-stage,
+	.studio-slot {
+		container-type: size;
+	}
 	.studio-title {
 		font-family: var(--sf-display);
 		font-weight: 760;
 		font-stretch: 118%;
-		line-height: 0.84;
+		font-size: min(
+			calc((100cqw - 2rem) / var(--tc)),
+			calc((10cqh + var(--tl) * 7cqh) / var(--tl)),
+			8rem
+		);
+		line-height: 0.88;
 		letter-spacing: -0.045em;
 		text-transform: uppercase;
 		text-wrap: balance;
@@ -235,8 +252,7 @@
 	}
 	.studio-mask > span {
 		display: inline-block;
-		animation: studio-up 1.1s cubic-bezier(0.2, 0.8, 0.1, 1) both;
-		animation-delay: var(--d);
+		animation: studio-up 1s cubic-bezier(0.2, 0.8, 0.1, 1) var(--d) both;
 	}
 	@keyframes studio-up {
 		from {
@@ -244,55 +260,88 @@
 		}
 	}
 	.studio-in {
-		animation: studio-fade 1s var(--ease-out-soft) both;
-		animation-delay: var(--d, 0ms);
+		animation: studio-fade 1s var(--ease-out-soft) var(--d, 0ms) both;
+	}
+	.studio-swap {
+		animation: studio-fade 0.6s var(--ease-out-soft) both;
 	}
 	@keyframes studio-fade {
 		from {
 			opacity: 0;
-			transform: translateY(18px);
+			transform: translateY(14px);
 		}
 	}
 
-	/* The photo melts into the paper (soft edges, white turns to paper) and
-	   develops from grey into colour each time its slide comes in. */
-	.studio-photo {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		mix-blend-mode: multiply;
-		mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
-		transition: opacity 1s var(--ease-out-soft);
+	/* The photo: as large as the space allows in its own shape. It opens like
+	   a shutter and develops from grey into colour as its slide comes in. */
+	.studio-slot {
+		position: relative;
 	}
-	.studio-photo img {
-		filter: grayscale(1) contrast(1.12);
-		transform: scale(1.06);
+	.studio-photo {
+		--h: min(100cqh, calc(100cqw / var(--r)));
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		translate: -50% -50%;
+		height: var(--h);
+		width: calc(var(--h) * var(--r));
+		overflow: hidden;
+		background: var(--color-surface);
+		clip-path: inset(0 0 100% 0);
+		visibility: hidden;
 		transition:
-			filter 0s linear 1s,
-			transform 0s linear 1s;
+			clip-path 0.6s cubic-bezier(0.77, 0, 0.18, 1),
+			visibility 0s linear 0.6s;
 	}
 	.studio-photo.is-active {
-		opacity: 1;
+		z-index: 1;
+		visibility: visible;
+		clip-path: inset(0);
+		transition:
+			clip-path 1s cubic-bezier(0.77, 0, 0.18, 1) 0.15s,
+			visibility 0s;
+		animation: studio-shutter 1.1s cubic-bezier(0.77, 0, 0.18, 1) 0.15s both;
+	}
+	@keyframes studio-shutter {
+		from {
+			clip-path: inset(100% 0 0 0);
+		}
+		to {
+			clip-path: inset(0);
+		}
+	}
+	.studio-photo img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		filter: grayscale(1) contrast(1.1);
+		transform: scale(1.12);
+		transition:
+			filter 0s linear 0.7s,
+			transform 0s linear 0.7s;
 	}
 	.studio-photo.is-active img {
-		filter: grayscale(0) contrast(1);
-		transform: scale(1);
+		filter: none;
+		transform: none;
 		transition:
-			filter 2.8s ease 0.3s,
-			transform 7s cubic-bezier(0.2, 0.6, 0.3, 1);
+			filter 1.8s ease 0.8s,
+			transform 1.9s var(--ease-out-soft) 0.15s;
 	}
 
-	.studio-card {
-		animation: studio-fade 0.6s var(--ease-out-soft) both;
-	}
 	.studio-card-title {
 		font-family: var(--sf-display);
 		font-weight: 700;
 		font-stretch: 112%;
-		font-size: 1.15rem;
-		line-height: 1.02;
+		font-size: 1.05rem;
+		line-height: 1.05;
 		letter-spacing: -0.03em;
 		text-transform: uppercase;
+	}
+	/* Short windows: keep the words, drop the preview picture. */
+	@media (max-height: 640px) {
+		.studio-thumb {
+			display: none;
+		}
 	}
 	:global(.studio-bob) {
 		animation: studio-bob 1.6s ease-in-out infinite;
@@ -302,11 +351,18 @@
 			transform: translateY(3px);
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.studio-photo img,
-		.studio-photo.is-active img {
-			filter: none;
-			transform: none;
+	@media (min-width: 1024px) {
+		.studio-photo {
+			top: auto;
+			bottom: 0;
+			translate: -50% 0;
+		}
+		.studio-title {
+			font-size: min(
+				calc((100cqw - 4rem) / var(--wc)),
+				calc((22cqh + var(--wl) * 5cqh) / var(--wl)),
+				15rem
+			);
 		}
 	}
 </style>

@@ -91,6 +91,7 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'store.published': { text: 'Published the store', icon: 'rocket_launch' },
 	'store.unpublished': { text: 'Took the store offline', icon: 'visibility_off' },
 	'store.storefront_updated': { text: 'Changed storefront settings', icon: 'palette' },
+	'store.logo_updated': { text: 'Changed the store logo', icon: 'image' },
 	'store.home_updated': { text: 'Changed the home page', icon: 'home' },
 	// Reviews (Phase 5): merchant moderation only; shoppers' reviews are not logged here.
 	'review.hidden': { text: 'Hid a product review', icon: 'visibility_off' },

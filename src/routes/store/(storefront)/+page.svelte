@@ -250,10 +250,22 @@
 							use:reveal
 						>
 							<span
-								class="grid size-28 rotate-[-6deg] place-items-center rounded-full border-[3px] border-ink bg-brand font-[family-name:var(--sf-display)] text-5xl font-extrabold text-white shadow-[5px_5px_0_0_var(--color-ink)] sm:size-36 sm:text-6xl"
+								class="grid size-28 rotate-[-6deg] place-items-center overflow-hidden rounded-full border-[3px] border-ink {data
+									.settings.logoUrl
+									? 'bg-white'
+									: 'bg-brand'} font-[family-name:var(--sf-display)] text-5xl font-extrabold text-white shadow-[5px_5px_0_0_var(--color-ink)] sm:size-36 sm:text-6xl"
 								aria-hidden="true"
 							>
-								{monogram(data.store.name)}
+								{#if data.settings.logoUrl}
+									<img
+										src={data.settings.logoUrl}
+										alt=""
+										loading="lazy"
+										class="size-full object-contain p-[18%]"
+									/>
+								{:else}
+									{monogram(data.store.name)}
+								{/if}
 							</span>
 							<div>
 								<p class="text-xs font-bold tracking-[0.16em] text-brand-ink uppercase">

@@ -1,6 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { requireMerchant } from '$lib/server/identity/guards';
 import { getProfile } from '$lib/server/tenant/profile';
+import { settingsFromProfile } from '$lib/server/storefront/catalog';
+import { removeLogo, setLogo, setLogoWithName } from '$lib/server/storefront/logo';
+import { imageFileProblem, sniffImage } from '$lib/commerce/images';
 import {
 	publishChecklist,
 	publishStore,
@@ -18,8 +21,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 		publishChecklist(store.id),
 		getProfile(store.id)
 	]);
+	const { logoUrl, logoWithName } = settingsFromProfile(profile);
 	return {
 		checklist,
+		logo: { url: logoUrl, withName: logoWithName },
 		host: storeDisplayHost(store.slug),
 		canPublish: user.role === 'owner',
 		hasProfile: !!profile,
@@ -53,6 +58,33 @@ export const actions: Actions = {
 			return fail(403, { message: 'Only the store owner can unpublish the store.' });
 		await unpublishStore(store.id, user.id);
 		return { unpublished: true };
+	},
+
+	logoUpload: async ({ locals, request }) => {
+		const { store, user } = requireMerchant(locals);
+		const file = (await request.formData()).get('logo');
+		if (!(file instanceof File) || file.size === 0)
+			return fail(400, { logoError: 'Choose a logo to upload.' });
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const kind = sniffImage(bytes);
+		const problem = imageFileProblem(file.name, file.size, kind);
+		if (problem) return fail(400, { logoError: problem });
+		const result = await setLogo(store.id, user.id, { bytes, kind: kind! });
+		if (!result.ok) return fail(400, { logoError: result.error });
+		return { logoSaved: true };
+	},
+
+	logoRemove: async ({ locals }) => {
+		const { store, user } = requireMerchant(locals);
+		await removeLogo(store.id, user.id);
+		return { logoSaved: true };
+	},
+
+	logoName: async ({ locals, request }) => {
+		const { store, user } = requireMerchant(locals);
+		const withName = (await request.formData()).get('withName') === 'on';
+		await setLogoWithName(store.id, user.id, withName);
+		return { logoSaved: true };
 	},
 
 	settings: async ({ locals, request }) => {

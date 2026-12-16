@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { Autoplay } from '$lib/storefront/autoplay.svelte';
+	import { fitLines, textWidth } from '$lib/storefront/headline';
+	import { fitWindow, photoShape } from '$lib/storefront/motion';
 	import type { StorefrontSlide } from '$lib/storefront/slides';
 
 	/**
@@ -45,9 +47,9 @@
 		const w = (s.title || storeName).trim().split(/\s+/)[0] ?? '';
 		return w.replace(/[^\p{L}\p{N}%₹&'-]/gu, '').slice(0, 10) || storeName.slice(0, 10);
 	}
-	function wordSize(w: string) {
-		return `${Math.min(30, 150 / (w.length * 0.62 + 0.6)).toFixed(2)}vw`;
-	}
+	/** Each photo's own width ÷ height, filled in as it loads, so its card fits it. */
+	let shapes = $state<Record<string, number>>({});
+
 	/** Each slide floats a different set of chips (never its own photo). */
 	function chipsFor(i: number, own: string) {
 		const pool = chips.filter((c) => c !== own);
@@ -71,7 +73,9 @@
 <section aria-roledescription="carousel" aria-label="Featured from {storeName}">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
-		class="bz-hero relative isolate h-[min(86svh,46rem)] min-h-[34rem] overflow-hidden"
+		class="bz-hero relative isolate overflow-hidden"
+		data-hero
+		use:fitWindow
 		style:--mx={mx}
 		style:--my={my}
 		style:background={PASTELS[auto.index % PASTELS.length]}
@@ -83,6 +87,8 @@
 			{@const active = i === auto.index}
 			{@const prev = i === auto.previous}
 			{@const w = word(s)}
+			{@const beside = fitLines(s.title ?? '', 'bazaar', 1.7, 4)}
+			{@const below = fitLines(s.title ?? '', 'bazaar', 4.5, 3)}
 			<div
 				class="bz-slide absolute inset-0 {active ? 'is-active' : prev ? 'is-prev' : ''} {active &&
 				auto.previous >= 0
@@ -98,33 +104,41 @@
 				aria-hidden={!active}
 				inert={!active}
 			>
-				<div class="bz-inner absolute inset-0">
-					<p class="bz-word" style:font-size={wordSize(w)} aria-hidden="true">{w}</p>
+				<div
+					class="bz-inner absolute inset-0 {beside.lines > 2 ? 'is-long' : ''}"
+					style:--r={s.image ? (shapes[s.id] ?? (s.layout === 'product' ? 1 : 0.85)) : 0}
+					style:--wl={beside.lines}
+					style:--wc={Math.max(beside.em, 1)}
+					style:--tl={below.lines}
+					style:--tc={Math.max(below.em, 1)}
+				>
+					<p class="bz-word" style:--em={Math.max(textWidth(w, 'bazaar'), 1.5)} aria-hidden="true">
+						{w}
+					</p>
 
 					{#each chipsFor(i, s.image) as c, k (k)}
 						<img src={c} alt="" loading="lazy" class="bz-chip bz-chip-{k}" aria-hidden="true" />
 					{/each}
 
 					{#if s.image}
-						<figure class="bz-card {s.layout === 'product' ? 'is-product' : ''}">
+						<figure class="bz-card">
 							<img
 								src={s.image}
 								alt=""
 								loading={i === 0 ? 'eager' : 'lazy'}
 								fetchpriority={i === 0 ? 'high' : 'auto'}
-								class="size-full {s.layout === 'product'
-									? 'object-contain p-[7%]'
-									: 'object-cover'}"
+								class="size-full object-cover"
+								use:photoShape={(r) => (shapes[s.id] = r)}
 							/>
 						</figure>
 					{/if}
 
 					<div
-						class="bz-copy absolute inset-x-5 bottom-32 max-w-md sm:right-auto sm:bottom-32 sm:left-12 lg:left-16"
+						class="bz-copy absolute inset-x-5 bottom-32 sm:right-auto sm:bottom-32 sm:left-12 lg:left-16"
 					>
 						{#if s.eyebrow}
 							<p
-								class="bz-rise mb-3 inline-flex items-center gap-2 rounded-full bg-white/70 px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-ink uppercase backdrop-blur"
+								class="bz-rise bz-label mb-3 inline-flex items-center gap-2 rounded-full bg-white/70 px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-ink uppercase backdrop-blur"
 								style="--d: 250ms"
 							>
 								<Icon name="auto_awesome" size={14} filled class="text-brand" />
@@ -157,7 +171,7 @@
 
 		<!-- Controls -->
 		<div
-			class="absolute inset-x-0 bottom-0 z-30 flex items-end justify-between px-5 pb-6 sm:px-10 sm:pb-8"
+			class="absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-3 px-5 pb-6 sm:px-10 sm:pb-8"
 		>
 			{#if auto.many}
 				<button type="button" class="bz-arrow" onclick={auto.prev} aria-label="Previous slide">
@@ -166,7 +180,7 @@
 			{:else}
 				<span></span>
 			{/if}
-			<div class="flex flex-col items-center gap-3">
+			<div class="flex min-w-0 flex-col items-center gap-3">
 				{#if auto.many}
 					<div class="flex items-center gap-1.5">
 						{#each panels as s, i (s.id)}
@@ -200,9 +214,9 @@
 				{/if}
 				<a
 					href={current.href}
-					class="group inline-flex h-12 items-center gap-2 rounded-full bg-ink px-7 text-xs font-bold tracking-[0.22em] text-white uppercase shadow-[0_6px_0_0_rgb(0_0_0/0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_9px_0_0_rgb(0_0_0/0.18)] active:translate-y-0.5 active:shadow-none"
+					class="group inline-flex h-12 max-w-full items-center gap-2 rounded-full bg-ink px-5 text-xs font-bold tracking-[0.1em] text-white uppercase shadow-[0_6px_0_0_rgb(0_0_0/0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_9px_0_0_rgb(0_0_0/0.18)] active:translate-y-0.5 active:shadow-none sm:px-7 sm:tracking-[0.22em]"
 				>
-					{current.button}
+					<span class="truncate">{current.button}</span>
 					<Icon
 						name="arrow_forward"
 						size={16}
@@ -222,7 +236,11 @@
 </section>
 
 <style>
+	/* One window tall: whatever is above the hero is taken off (fitWindow). */
 	.bz-hero {
+		height: calc(100svh - var(--hero-top, 9.5rem));
+		min-height: 26rem;
+		container-type: size;
 		touch-action: pan-y;
 		transition: background-color 0.9s ease;
 	}
@@ -262,7 +280,14 @@
 		}
 	}
 	/* …while the old one drifts away underneath it. */
+	/* --h is the photo card's height; the headline takes the room it leaves. */
 	.bz-inner {
+		--h: min(calc(100cqh - 20rem), 44cqh, calc(72cqw / max(var(--r), 0.1)));
+		--fs: min(
+			clamp(1.9rem, 4vw, 3.2rem),
+			calc((100cqw - 2.5rem) / var(--tc)),
+			calc(14cqh / var(--tl))
+		);
 		transition: transform 0.95s cubic-bezier(0.77, 0, 0.18, 1);
 	}
 	.bz-slide.is-prev .bz-inner {
@@ -272,10 +297,11 @@
 	.bz-word {
 		position: absolute;
 		left: 50%;
-		top: 27%;
+		top: 16cqh;
 		translate: calc(-50% + var(--mx) * -10px) calc(-50% + var(--my) * -6px);
 		font-family: var(--sf-display);
 		font-weight: 800;
+		font-size: min(calc(94cqw / var(--em)), 30cqh);
 		line-height: 0.8;
 		letter-spacing: -0.03em;
 		text-transform: uppercase;
@@ -299,9 +325,9 @@
 	.bz-card {
 		position: absolute;
 		left: 50%;
-		top: 52%;
-		width: clamp(11rem, 50vw, 15rem);
-		aspect-ratio: 4 / 5;
+		top: calc(50cqh - 4rem);
+		height: var(--h);
+		width: calc(var(--h) * var(--r));
 		overflow: hidden;
 		border-radius: 1.75rem;
 		border: 7px solid #fff;
@@ -316,9 +342,6 @@
 			rotate 0s linear 1s,
 			scale 0s linear 1s;
 	}
-	.bz-card.is-product {
-		aspect-ratio: 1;
-	}
 	:is(.is-active, .is-prev) .bz-card {
 		rotate: -5deg;
 		scale: 1;
@@ -329,13 +352,21 @@
 			scale 1.2s var(--ease-spring) 0.35s,
 			translate 0.4s ease-out;
 	}
-	@media (min-width: 640px) {
+	@media (min-width: 640px) and (min-aspect-ratio: 1/1) {
 		.bz-word {
-			top: 44%;
+			top: calc(50cqh - 3.5rem);
+			font-size: min(calc(94cqw / var(--em)), 78cqh);
 		}
 		.bz-card {
-			top: 46%;
-			width: clamp(14rem, 25vw, 21rem);
+			top: calc(50cqh - 3.5rem);
+		}
+		.bz-inner {
+			--free: calc(50cqw - var(--h) * var(--r) / 2 - 6rem);
+			--h: min(calc(100cqh - 12rem), calc(36cqw / max(var(--r), 0.1)));
+			--fs: min(clamp(1.9rem, 4vw, 3.2rem), calc(var(--free) / var(--wc)), calc(38cqh / var(--wl)));
+		}
+		.bz-copy {
+			max-width: min(var(--free), 34rem);
 		}
 	}
 
@@ -372,22 +403,23 @@
 		--depth: 28;
 		--d: 0.45s;
 		--bob: 6.5s;
-		width: 4.5rem;
-		height: 4.5rem;
-		top: 9%;
-		left: 7%;
+		width: 4.25rem;
+		height: 4.25rem;
+		top: 55%;
+		left: 5%;
 	}
 	.bz-chip-1 {
 		--depth: 40;
 		--d: 0.55s;
 		--bob: 5.2s;
-		width: 5rem;
-		height: 5rem;
-		top: 13%;
-		right: 6%;
+		width: 4.5rem;
+		height: 4.5rem;
+		top: 27%;
+		right: 4%;
 	}
 	.bz-chip-2,
-	.bz-chip-3 {
+	.bz-chip-3,
+	.bz-chip-4 {
 		display: none;
 	}
 	/* Two big, soft photos far behind, in the corners. */
@@ -415,8 +447,23 @@
 		width: 17rem;
 		height: 17rem;
 	}
-	@media (min-width: 640px) {
+	/* A short window has no room beside the label for the lower chip. */
+	@container (max-height: 31rem) {
+		.bz-chip-0,
+		.is-long .bz-label {
+			display: none;
+		}
+	}
+	@media (min-width: 640px) and (max-aspect-ratio: 1/1) {
+		.bz-chip-0,
+		.bz-chip-1 {
+			width: 8rem;
+			height: 8rem;
+		}
+	}
+	@media (min-width: 640px) and (min-aspect-ratio: 1/1) {
 		.bz-chip-0 {
+			display: block;
 			width: 7.5rem;
 			height: 7.5rem;
 			top: 14%;
@@ -429,7 +476,8 @@
 			right: 13%;
 		}
 		.bz-chip-2,
-		.bz-chip-3 {
+		.bz-chip-3,
+		.bz-chip-4 {
 			display: block;
 		}
 		.bz-chip-2 {
@@ -438,7 +486,7 @@
 			--bob: 5.6s;
 			width: 5rem;
 			height: 5rem;
-			top: 56%;
+			top: 41%;
 			left: 22%;
 		}
 		.bz-chip-3 {
@@ -450,12 +498,22 @@
 			bottom: 24%;
 			right: 9%;
 		}
+		/* …and these would sit on a long headline, or any in a short window. */
+		.is-long .bz-chip-2 {
+			display: none;
+		}
+		@container (max-height: 36rem) {
+			.bz-chip-2,
+			.is-long .bz-chip-0 {
+				display: none;
+			}
+		}
 	}
 
 	.bz-title {
 		font-family: var(--sf-display);
 		font-weight: 800;
-		font-size: clamp(1.9rem, 4vw, 3.2rem);
+		font-size: var(--fs);
 		line-height: 0.98;
 		letter-spacing: -0.02em;
 		text-wrap: balance;
@@ -478,6 +536,7 @@
 	.bz-arrow {
 		display: grid;
 		place-items: center;
+		flex: none;
 		width: 3rem;
 		height: 3rem;
 		border-radius: 999px;
