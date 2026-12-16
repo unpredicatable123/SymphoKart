@@ -51,6 +51,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			planName: sub.pending.planName,
 			months: sub.pending.months,
 			pricePaise: sub.pending.pricePaise,
+			discountPaise: sub.pending.discountPaise,
+			gstRateBp: sub.pending.gstRateBp,
 			gstPaise: sub.pending.gstPaise,
 			totalPaise: sub.pending.totalPaise,
 			reference: sub.pending.paymentReference,

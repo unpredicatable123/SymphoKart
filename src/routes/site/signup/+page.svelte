@@ -9,7 +9,7 @@
 	import SiteShell from '$lib/components/site/SiteShell.svelte';
 	import { slugify } from '$lib/tenant/host';
 	import { formatINR, formatRupees } from '$lib/format';
-	import { durationLabel, monthlyPaise, planSaving, priceBreakdown } from '$lib/plans';
+	import { durationLabel, monthlyPaise, percentText, planSaving, priceBreakdown } from '$lib/plans';
 	import { COUNTRIES, DEFAULT_COUNTRY, findCountry } from '$lib/phone';
 	import { SUPPORT_EMAIL } from '$lib/site';
 
@@ -244,12 +244,19 @@
 									<span class="min-w-0 flex-1">
 										<span class="flex flex-wrap items-center gap-2">
 											<span class="text-sm font-semibold text-ink">{p.name}</span>
-											{#if saving.percent > 0}
+											{#if p.discountBp > 0}
+												<Badge tone="success" dot={false}>{percentText(p.discountBp)}% off</Badge>
+											{:else if saving.percent > 0}
 												<Badge tone="success" dot={false}>Save {saving.percent}%</Badge>
 											{/if}
 										</span>
 										<span class="mt-1 block text-lg font-semibold text-ink tabular-nums">
 											{formatRupees(priceBreakdown(p).pricePaise)}
+											{#if p.discountBp > 0}
+												<s class="ml-1 text-sm font-normal text-ink-mute">
+													{formatRupees(p.pricePaise)}
+												</s>
+											{/if}
 										</span>
 										<span class="block text-xs text-ink-mute tabular-nums">
 											{p.months > 1
@@ -279,10 +286,16 @@
 							<dl class="mt-5 space-y-2 text-ui tabular-nums">
 								<div class="flex justify-between gap-4">
 									<dt class="text-ink-mute">{durationLabel(chosen.months)}</dt>
-									<dd class="text-ink">{formatINR(price.pricePaise)}</dd>
+									<dd class="text-ink">{formatINR(price.listPaise)}</dd>
 								</div>
+								{#if price.discountPaise}
+									<div class="flex justify-between gap-4">
+										<dt class="text-ink-mute">Discount ({percentText(chosen.discountBp)}%)</dt>
+										<dd class="text-brand-ink">- {formatINR(price.discountPaise)}</dd>
+									</div>
+								{/if}
 								<div class="flex justify-between gap-4">
-									<dt class="text-ink-mute">GST (18%)</dt>
+									<dt class="text-ink-mute">GST ({percentText(price.gstRateBp)}%)</dt>
 									<dd class="text-ink">{formatINR(price.gstPaise)}</dd>
 								</div>
 								<div

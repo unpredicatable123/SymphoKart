@@ -4,6 +4,7 @@
 	import Logo from '$lib/components/Logo.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import { formatINR } from '$lib/format';
+	import { percentText } from '$lib/plans';
 
 	let { data } = $props();
 	/** Straight from the signup form: say the store is saved, and whether the email went out. */
@@ -87,12 +88,24 @@
 					<dt class="text-ink-mute">Plan</dt>
 					<dd class="text-ink">{data.planLabel}</dd>
 				</div>
+				{#if data.discountPaise}
+					<div class="flex justify-between gap-4 px-4 py-2.5">
+						<dt class="text-ink-mute">Price</dt>
+						<dd class="text-ink tabular-nums">
+							{formatINR(data.pricePaise + data.discountPaise)}
+						</dd>
+					</div>
+					<div class="flex justify-between gap-4 px-4 py-2.5">
+						<dt class="text-ink-mute">Discount</dt>
+						<dd class="text-brand-ink tabular-nums">- {formatINR(data.discountPaise)}</dd>
+					</div>
+				{/if}
 				<div class="flex justify-between gap-4 px-4 py-2.5">
-					<dt class="text-ink-mute">Price</dt>
+					<dt class="text-ink-mute">{data.discountPaise ? 'Price after discount' : 'Price'}</dt>
 					<dd class="text-ink tabular-nums">{formatINR(data.pricePaise)}</dd>
 				</div>
 				<div class="flex justify-between gap-4 px-4 py-2.5">
-					<dt class="text-ink-mute">GST (18%)</dt>
+					<dt class="text-ink-mute">GST ({percentText(data.gstRateBp)}%)</dt>
 					<dd class="text-ink tabular-nums">{formatINR(data.gstPaise)}</dd>
 				</div>
 				<div class="flex justify-between gap-4 bg-surface-2 px-4 py-3">

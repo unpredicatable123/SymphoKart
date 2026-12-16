@@ -8,7 +8,7 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatDate, formatINR } from '$lib/format';
-	import { durationLabel, planSaving, priceBreakdown } from '$lib/plans';
+	import { durationLabel, percentText, planSaving, priceBreakdown } from '$lib/plans';
 
 	let { data, form } = $props();
 
@@ -144,8 +144,18 @@
 							<dt class="text-ink-mute">Plan</dt>
 							<dd class="font-medium text-ink">{planLabel(data.pending)}</dd>
 						</div>
+						{#if data.pending.discountPaise}
+							<div class="flex justify-between gap-4">
+								<dt class="text-ink-mute">Discount</dt>
+								<dd class="text-ink tabular-nums">
+									- {formatINR(data.pending.discountPaise)}
+								</dd>
+							</div>
+						{/if}
 						<div class="flex justify-between gap-4">
-							<dt class="text-ink-mute">Price + GST</dt>
+							<dt class="text-ink-mute">
+								Price + GST ({percentText(data.pending.gstRateBp)}%)
+							</dt>
 							<dd class="text-ink tabular-nums">
 								{formatINR(data.pending.pricePaise)} + {formatINR(data.pending.gstPaise)}
 							</dd>
@@ -238,7 +248,9 @@
 								<span class="min-w-0 flex-1">
 									<span class="flex flex-wrap items-center gap-2">
 										<span class="text-ui font-semibold text-ink">{p.name}</span>
-										{#if saving.percent > 0}
+										{#if p.discountBp > 0}
+											<Badge tone="success" dot={false}>{percentText(p.discountBp)}% off</Badge>
+										{:else if saving.percent > 0}
 											<Badge tone="success" dot={false}>Save {saving.percent}%</Badge>
 										{/if}
 									</span>
@@ -246,7 +258,11 @@
 										<span class="block text-xs text-ink-mute">{durationLabel(p.months)}</span>
 									{/if}
 									<span class="mt-1 block text-ui text-ink-soft tabular-nums">
-										{formatINR(price.pricePaise)} + GST {formatINR(price.gstPaise)}
+										{#if price.discountPaise}<s class="text-ink-mute">
+												{formatINR(price.listPaise)}
+											</s>{/if}
+										{formatINR(price.pricePaise)} + GST {percentText(price.gstRateBp)}%
+										{formatINR(price.gstPaise)}
 									</span>
 									<span class="mt-0.5 block text-xs text-ink-mute tabular-nums">
 										Total <strong class="font-semibold text-ink">

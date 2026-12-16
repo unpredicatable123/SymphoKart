@@ -109,6 +109,8 @@ export async function findSubscriptionByReference(reference: string) {
 			planName: subscriptions.planName,
 			months: subscriptions.months,
 			pricePaise: subscriptions.pricePaise,
+			discountPaise: subscriptions.discountPaise,
+			gstRateBp: subscriptions.gstRateBp,
 			gstPaise: subscriptions.gstPaise,
 			totalPaise: subscriptions.totalPaise,
 			status: subscriptions.status,

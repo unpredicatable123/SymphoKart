@@ -9,7 +9,7 @@
 	import Story from '$lib/components/site/Story.svelte';
 	import ThemeReel from '$lib/components/site/ThemeReel.svelte';
 	import { formatRupees } from '$lib/format';
-	import { durationLabel, monthlyPaise, planSaving, priceBreakdown } from '$lib/plans';
+	import { durationLabel, monthlyPaise, percentText, planSaving, priceBreakdown } from '$lib/plans';
 	import { chapterNumber, siteCta, SUPPORT_EMAIL } from '$lib/site';
 
 	let { data } = $props();
@@ -148,17 +148,20 @@
 								<span class="text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
 									{p.name}
 								</span>
-								{#if saving.percent > 0}
+								{#if p.discountBp > 0 || saving.percent > 0}
 									<span
 										class="rounded-full px-2.5 py-0.5 text-xs font-semibold {p.id === best
 											? 'bg-brand text-white'
 											: 'bg-brand-soft text-brand-ink'}"
 									>
-										Save {saving.percent}%
+										{p.discountBp > 0
+											? `${percentText(p.discountBp)}% off`
+											: `Save ${saving.percent}%`}
 									</span>
 								{/if}
 							</span>
 							<span class="total text-sm text-ink-mute tabular-nums">
+								{#if p.discountBp > 0}<s>{formatRupees(p.pricePaise)}</s>{/if}
 								{formatRupees(priceBreakdown(p).pricePaise)} for {durationLabel(p.months)}
 							</span>
 							<span class="month text-ink tabular-nums">

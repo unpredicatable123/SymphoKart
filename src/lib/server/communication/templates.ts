@@ -6,6 +6,7 @@
 import type { Email } from './email';
 import { escapeHtml as e } from './html';
 import { formatDate, formatINR } from '$lib/format';
+import { percentText } from '$lib/plans';
 import {
 	C,
 	button,
@@ -46,7 +47,10 @@ export type InvoiceSummary = {
 	issuedOn: string;
 	planName: string;
 	period: string;
+	/** Price before the discount, and the discount; taxable = price - discount. */
+	discountPaise: number;
 	taxablePaise: number;
+	gstRateBp: number;
 	cgstPaise: number;
 	sgstPaise: number;
 	igstPaise: number;
@@ -59,16 +63,23 @@ export type InvoiceSummary = {
 
 function invoiceRows(i: InvoiceSummary) {
 	const tax = i.igstPaise
-		? [{ label: 'IGST (18%)', value: formatINR(i.igstPaise) }]
+		? [{ label: `IGST (${percentText(i.gstRateBp)}%)`, value: formatINR(i.igstPaise) }]
 		: [
-				{ label: 'CGST (9%)', value: formatINR(i.cgstPaise) },
-				{ label: 'SGST (9%)', value: formatINR(i.sgstPaise) }
+				{ label: `CGST (${percentText(i.gstRateBp / 2)}%)`, value: formatINR(i.cgstPaise) },
+				{ label: `SGST (${percentText(i.gstRateBp / 2)}%)`, value: formatINR(i.sgstPaise) }
 			];
+	const discount = i.discountPaise
+		? [
+				{ label: 'Price', value: formatINR(i.taxablePaise + i.discountPaise) },
+				{ label: 'Discount', value: `- ${formatINR(i.discountPaise)}` }
+			]
+		: [];
 	return [
 		{ label: 'Invoice no.', value: i.number, mono: true },
 		{ label: 'Date', value: i.issuedOn },
 		{ label: 'Plan', value: i.planName },
 		{ label: 'Period', value: i.period },
+		...discount,
 		{ label: 'Taxable value', value: formatINR(i.taxablePaise) },
 		...tax,
 		{ label: 'Total paid', value: formatINR(i.totalPaise) },
