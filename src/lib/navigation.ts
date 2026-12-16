@@ -166,6 +166,14 @@ export const merchantNav: NavGroup[] = [
 				hint: 'Your store at a glance',
 				phase: 0,
 				exact: true
+			},
+			{
+				name: 'Analytics',
+				href: '/admin/analytics',
+				icon: 'monitoring',
+				hint: 'See what sells and why',
+				phase: 6,
+				ready: true
 			}
 		]
 	},

@@ -57,7 +57,11 @@
 	}
 </script>
 
-<section aria-roledescription="carousel" aria-label="Featured from {storeName}">
+<section
+	class="overflow-x-clip"
+	aria-roledescription="carousel"
+	aria-label="Featured from {storeName}"
+>
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
 		class="volt-hero mx-auto grid max-w-[110rem] gap-2 px-4 pt-2 pb-3 sm:gap-3 sm:px-6 sm:pb-5 {auto.many

@@ -8,6 +8,7 @@ import {
 	setProductStatus
 } from '$lib/server/commerce/products';
 import { getProfile } from '$lib/server/tenant/profile';
+import { aiWriterStatus } from '$lib/server/ai/writer';
 import {
 	addImages,
 	deleteImage,
@@ -34,12 +35,15 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	// Always looked up together with this store's id: another store's product is a 404.
 	const found = UUID.test(params.id) ? await getProduct(store.id, params.id) : null;
 	if (!found) error(404, 'This product does not exist.');
-	const [categories, profile, images] = await Promise.all([
+	const [categories, profile, images, ai] = await Promise.all([
 		categoryOptions(store.id),
 		getProfile(store.id),
-		listImages(store.id, params.id)
+		listImages(store.id, params.id),
+		aiWriterStatus(store.id)
 	]);
 	return {
+		// The writer drafts text; a read-only support viewer cannot use it.
+		ai: locals.supportViewer ? null : ai,
 		images,
 		storage: storageMode(),
 		maxImages: MAX_IMAGES_PER_PRODUCT,

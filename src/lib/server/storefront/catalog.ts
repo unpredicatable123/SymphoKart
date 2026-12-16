@@ -193,6 +193,8 @@ export async function getStorefrontProduct(storeId: string, slug: string) {
 			slug: products.slug,
 			name: products.name,
 			description: products.description,
+			seoTitle: products.seoTitle,
+			seoDescription: products.seoDescription,
 			options: products.options,
 			moq: products.moq,
 			gstRateBp: products.gstRateBp,

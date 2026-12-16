@@ -44,6 +44,7 @@ export const isStaffRole = (v: unknown): v is StaffRole =>
 /** Sections of the merchant admin, one per route folder. */
 export type Area =
 	| 'home'
+	| 'analytics'
 	| 'setup'
 	| 'catalog'
 	| 'reviews'
@@ -61,6 +62,7 @@ export type Area =
 
 export const AREA_LABEL: Record<Area, string> = {
 	home: 'Home',
+	analytics: 'Analytics',
 	setup: 'Setup',
 	catalog: 'Catalog',
 	reviews: 'Reviews',
@@ -80,6 +82,7 @@ export const AREA_LABEL: Record<Area, string> = {
 const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 	owner: new Set<Area>([
 		'home',
+		'analytics',
 		'setup',
 		'catalog',
 		'reviews',
@@ -97,6 +100,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 	]),
 	manager: new Set<Area>([
 		'home',
+		'analytics',
 		'setup',
 		'catalog',
 		'reviews',
@@ -112,6 +116,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 	catalog: new Set<Area>(['home', 'catalog', 'reviews', 'help', 'preview']),
 	support: new Set<Area>([
 		'home',
+		'analytics',
 		'setup',
 		'catalog',
 		'orders',
@@ -153,6 +158,7 @@ const MERCHANT_APP = '/store/admin/(app)';
 
 /** Route folder → section. Prefix match on whole segments. */
 const ROUTE_AREAS: [string, Area][] = [
+	['/analytics', 'analytics'],
 	['/setup', 'setup'],
 	['/products', 'catalog'],
 	['/categories', 'catalog'],

@@ -19,5 +19,7 @@
 		errors={form?.errors}
 		categories={data.categories}
 		pricesIncludeGst={data.pricesIncludeGst}
+		ai={data.ai}
+		storeName={data.store.name}
 	/>
 </div>

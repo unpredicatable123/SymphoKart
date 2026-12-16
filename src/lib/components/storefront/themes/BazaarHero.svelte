@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from '../Photo.svelte';
 	import { Autoplay } from '$lib/storefront/autoplay.svelte';
 	import { fitLines, textWidth } from '$lib/storefront/headline';
 	import { fitWindow, photoShape } from '$lib/storefront/motion';
@@ -117,7 +118,7 @@
 					</p>
 
 					{#each chipsFor(i, s.image) as c, k (k)}
-						<img src={c} alt="" loading="lazy" class="bz-chip bz-chip-{k}" aria-hidden="true" />
+						<span class="bz-chip bz-chip-{k}" aria-hidden="true"><Photo src={c} round /></span>
 					{/each}
 
 					{#if s.image}
@@ -372,8 +373,8 @@
 
 	.bz-chip {
 		position: absolute;
+		overflow: hidden;
 		border-radius: 999px;
-		object-fit: cover;
 		background: #fff;
 		border: 5px solid #fff;
 		box-shadow: 0 20px 40px -20px rgb(43 26 16 / 0.5);

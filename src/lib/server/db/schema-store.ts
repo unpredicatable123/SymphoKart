@@ -123,6 +123,9 @@ export const products = pgTable(
 		options: jsonb('options').$type<ProductOption[]>().notNull().default([]),
 		/** Minimum order quantity per variant. */
 		moq: integer('moq').notNull().default(1),
+		/** Title and description for search engines (Phase 6). Empty = made from the name and description. */
+		seoTitle: text('seo_title').notNull().default(''),
+		seoDescription: text('seo_description').notNull().default(''),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -501,7 +504,9 @@ export const orderItems = pgTable(
 			columns: [t.storeId, t.orderId],
 			foreignColumns: [orders.storeId, orders.id]
 		}).onDelete('cascade'),
-		index('order_items_store_order_idx').on(t.storeId, t.orderId)
+		index('order_items_store_order_idx').on(t.storeId, t.orderId),
+		// "Often bought together", best sellers and analytics look items up by product.
+		index('order_items_store_product_idx').on(t.storeId, t.productId)
 	]
 );
 
@@ -1000,3 +1005,25 @@ export type StoreDomain = typeof storeDomains.$inferSelect;
 export type CustomerAddress = typeof customerAddresses.$inferSelect;
 export type ProductReview = typeof productReviews.$inferSelect;
 export type Offer = typeof offers.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// AI writer (Phase 6): how many drafts each store asked for, per calendar
+// month (India time). Keeps SymphoKart's AI bill bounded; holds no text.
+// ---------------------------------------------------------------------------
+
+export const aiUsage = pgTable(
+	'ai_usage',
+	{
+		storeId: storeId(),
+		/** e.g. "2026-12" */
+		month: text('month').notNull(),
+		drafts: integer('drafts').notNull().default(0),
+		inputTokens: integer('input_tokens').notNull().default(0),
+		outputTokens: integer('output_tokens').notNull().default(0),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		primaryKey({ name: 'ai_usage_pkey', columns: [t.storeId, t.month] }),
+		check('ai_usage_drafts_check', sql`${t.drafts} >= 0`)
+	]
+);

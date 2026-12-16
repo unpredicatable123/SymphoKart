@@ -177,6 +177,17 @@ export async function deleteImage(storeId: string, actorId: string, imageId: str
 }
 
 /** Storage keys of a product's photos, to delete the files with the product. */
+/** The main photo's storage key, for reading the file itself (the AI writer looks at it). */
+export async function mainImageKey(storeId: string, productId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ key: productImages.storageKey })
+		.from(productImages)
+		.where(and(eq(productImages.storeId, storeId), eq(productImages.productId, productId)))
+		.orderBy(asc(productImages.position), asc(productImages.createdAt))
+		.limit(1);
+	return row?.key ?? null;
+}
+
 export async function productImageKeys(storeId: string, productId: string) {
 	const rows = await db
 		.select({ key: productImages.storageKey })

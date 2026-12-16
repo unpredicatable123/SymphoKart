@@ -27,6 +27,8 @@ const draft = (over: Partial<ProductDraft> = {}): ProductDraft => ({
 	gstRateBp: '500',
 	tags: 'tea, Assam, tea',
 	moq: '1',
+	seoTitle: '',
+	seoDescription: '',
 	options: [],
 	variants: [variant()],
 	...over

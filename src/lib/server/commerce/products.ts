@@ -231,6 +231,8 @@ export async function saveProduct(
 		tags: p.tags,
 		options: p.options,
 		moq: p.moq,
+		seoTitle: p.seoTitle,
+		seoDescription: p.seoDescription,
 		updatedAt: now
 	};
 	const variantFields = (v: ProductClean['variants'][number]) => ({

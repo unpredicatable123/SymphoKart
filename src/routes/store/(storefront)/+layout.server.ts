@@ -1,20 +1,17 @@
 import { requireStore } from '$lib/server/identity/guards';
 import { cartCount } from '$lib/server/commerce/cart';
-import {
-	settingsFromProfile,
-	storefrontCategories,
-	storefrontSettings
-} from '$lib/server/storefront/catalog';
+import { settingsFromProfile, storefrontSettings } from '$lib/server/storefront/catalog';
 import { getTheme } from '$lib/storefront/themes';
-import { homeAnnouncement } from '$lib/server/storefront/home';
+import { categoryTiles, homeAnnouncement } from '$lib/server/storefront/home';
 import { referralTerms } from '$lib/server/offers/referral';
+import { siteBase } from '$lib/server/storefront/seo';
 import type { LayoutServerLoad } from './$types';
 
 /**
  * Everything the storefront shell needs. Nothing about the store is loaded
  * while it is closed (unpublished and not the merchant's preview).
  */
-export const load: LayoutServerLoad = async ({ locals, cookies }) => {
+export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 	const store = requireStore(locals);
 	const { open, preview } = locals.storefront;
 	if (!open) {
@@ -26,17 +23,19 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 			categories: [],
 			announcement: null,
 			referral: null,
+			siteBase: '',
 			cartCount: 0,
 			customer: null
 		};
 	}
 
-	const [settings, categories, count, announcement, referral] = await Promise.all([
+	const [settings, categories, count, announcement, referral, base] = await Promise.all([
 		storefrontSettings(store.id),
-		storefrontCategories(store.id),
+		categoryTiles(store.id, 60),
 		cartCount(store.id, cookies),
 		homeAnnouncement(store.id),
-		referralTerms(store.id)
+		referralTerms(store.id),
+		siteBase(store, url)
 	]);
 	return {
 		open: true,
@@ -46,6 +45,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 		categories,
 		announcement,
 		referral,
+		/** The store's main address, for search engines. */
+		siteBase: base,
 		cartCount: count,
 		customer: locals.customerUser ? { name: locals.customerUser.name } : null
 	};

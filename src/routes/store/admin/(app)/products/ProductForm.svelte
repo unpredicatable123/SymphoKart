@@ -7,6 +7,8 @@
 	import SelectField from '$lib/components/SelectField.svelte';
 	import TextareaField from '$lib/components/TextareaField.svelte';
 	import TextField from '$lib/components/TextField.svelte';
+	import AiWriter from '$lib/components/merchant/AiWriter.svelte';
+	import { SEO, type AiDraft } from '$lib/ai/writer';
 	import {
 		combinations,
 		comboKey,
@@ -23,13 +25,22 @@
 		errors = {},
 		categories,
 		pricesIncludeGst,
-		isNew
+		isNew,
+		storeName,
+		ai = null,
+		productId = null,
+		hasPhoto = false
 	}: {
 		initial: ProductDraft;
 		errors?: ProductErrors;
 		categories: { id: string; name: string }[];
 		pricesIncludeGst: boolean;
 		isNew: boolean;
+		storeName: string;
+		/** AI drafts left this month; null when the AI writer is not available. */
+		ai?: { left: number } | null;
+		productId?: string | null;
+		hasPhoto?: boolean;
 	} = $props();
 
 	// The form owns its values after the first render.
@@ -41,7 +52,42 @@
 	let categoryId = $state(start.categoryId);
 	let hsnSac = $state(start.hsnSac);
 	let gstRateBp = $state(start.gstRateBp);
+	let description = $state(start.description);
+	let tags = $state(start.tags);
+	let seoTitle = $state(start.seoTitle);
+	let seoDescription = $state(start.seoDescription);
 	let submitting = $state(false);
+
+	// ---- AI writer: drafts land in the fields above, and can be undone. ----
+	let aiLeft = $state(untrack(() => ai?.left ?? 0));
+	let before: { description: string; seoTitle: string; seoDescription: string } | null = null;
+	const aiProduct = () => ({
+		productId,
+		name,
+		description,
+		category: categories.find((c) => c.id === categoryId)?.name ?? '',
+		tags,
+		options: $state.snapshot(options)
+	});
+	function useDraft(d: AiDraft) {
+		before = { description, seoTitle, seoDescription };
+		if (d.description !== null) description = d.description;
+		seoTitle = d.seoTitle;
+		seoDescription = d.seoDescription;
+	}
+	function undoDraft() {
+		if (before) ({ description, seoTitle, seoDescription } = before);
+		before = null;
+	}
+
+	/** What a search engine would show, with the same fallbacks as the storefront. */
+	const listing = $derived({
+		title: seoTitle.trim() || `${name.trim() || 'Product name'} · ${storeName}`,
+		description:
+			seoDescription.trim() ||
+			description.trim().replace(/\s+/g, ' ').slice(0, SEO.description) ||
+			'The start of the description is shown here.'
+	});
 
 	type OptionRow = { name: string; valuesText: string };
 	let optionRows = $state<OptionRow[]>(
@@ -166,7 +212,7 @@
 		<Alert tone="danger">Some details need fixing. They are marked below.</Alert>
 	{/if}
 
-	<div class="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+	<div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="space-y-6">
 			<!-- Details -->
 			<section class="card space-y-4 p-5 sm:p-6">
@@ -197,12 +243,22 @@
 				<TextareaField
 					label="Description"
 					name="description"
-					value={start.description}
+					bind:value={description}
 					rows={6}
 					maxlength={5000}
 					hint="What it is, what it is made of, sizes and care. Plain text."
 					error={errors.description}
 				/>
+				{#if ai}
+					<AiWriter
+						bind:left={aiLeft}
+						product={aiProduct}
+						{hasPhoto}
+						hasText={!!description.trim()}
+						onDraft={useDraft}
+						onUndo={undoDraft}
+					/>
+				{/if}
 			</section>
 
 			<!-- Options and variants -->
@@ -388,6 +444,53 @@
 					</div>
 				{/if}
 			</section>
+
+			<!-- Search engines -->
+			<section class="card space-y-4 p-5 sm:p-6">
+				<div class="flex flex-wrap items-start justify-between gap-3">
+					<div>
+						<h2 class="section-title">Search engines</h2>
+						<p class="section-sub mt-1">
+							How this product can look on Google. Leave both empty to use the name and description.
+						</p>
+					</div>
+					{#if ai && description.trim()}
+						<AiWriter
+							kind="search"
+							bind:left={aiLeft}
+							product={aiProduct}
+							hasText={!!seoTitle}
+							onDraft={useDraft}
+							onUndo={undoDraft}
+						/>
+					{/if}
+				</div>
+				<div class="rounded-xl border border-line bg-surface-2 px-4 py-3" aria-hidden="true">
+					<p class="truncate text-xs text-ink-mute">{storeName} › products › {slug || '…'}</p>
+					<p class="mt-0.5 truncate text-base font-medium text-info">{listing.title}</p>
+					<p class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-soft">
+						{listing.description}
+					</p>
+				</div>
+				<TextField
+					label="Search title"
+					name="seoTitle"
+					bind:value={seoTitle}
+					maxlength={SEO.titleMax}
+					placeholder={listing.title}
+					hint="{seoTitle.length} characters. About {SEO.title} fit."
+					error={errors.seoTitle}
+				/>
+				<TextareaField
+					label="Search description"
+					name="seoDescription"
+					bind:value={seoDescription}
+					rows={3}
+					maxlength={SEO.descriptionMax}
+					hint="{seoDescription.length} characters. About {SEO.description} fit."
+					error={errors.seoDescription}
+				/>
+			</section>
 		</div>
 
 		<!-- Side column -->
@@ -452,7 +555,7 @@
 				<TextField
 					label="Tags"
 					name="tags"
-					value={start.tags}
+					bind:value={tags}
 					placeholder="organic, gift, bestseller"
 					hint="Separate with commas. Used for search."
 					error={errors.tags}

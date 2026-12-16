@@ -88,6 +88,10 @@
 			errors={form && 'errors' in form ? form.errors : {}}
 			categories={data.categories}
 			pricesIncludeGst={data.pricesIncludeGst}
+			ai={data.ai}
+			storeName={data.store.name}
+			productId={data.product.id}
+			hasPhoto={data.images.length > 0}
 		/>
 	{/key}
 </div>

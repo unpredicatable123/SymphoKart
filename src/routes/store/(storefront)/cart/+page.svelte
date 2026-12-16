@@ -4,8 +4,11 @@
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from '$lib/components/storefront/Photo.svelte';
 	import OrderTotals from '$lib/components/storefront/OrderTotals.svelte';
 	import CouponBox from '$lib/components/storefront/CouponBox.svelte';
+	import ProductGrid from '$lib/components/storefront/ProductGrid.svelte';
+	import SectionHeading from '$lib/components/storefront/themes/SectionHeading.svelte';
 	import { formatINR } from '$lib/format';
 
 	let { data, form } = $props();
@@ -37,10 +40,10 @@
 					<li class="flex gap-4 p-4 sm:p-5">
 						<a
 							href="/products/{line.productSlug}"
-							class="size-20 shrink-0 overflow-hidden rounded-xl bg-surface-2 sm:size-24"
+							class="relative size-20 shrink-0 overflow-hidden rounded-xl bg-surface-2 sm:size-24"
 						>
 							{#if line.image}
-								<img src={line.image} alt="" class="size-full object-cover" />
+								<Photo src={line.image} />
 							{:else}
 								<div class="grid size-full place-items-center text-ink-faint">
 									<Icon name="image" />
@@ -142,5 +145,17 @@
 				</a>
 			</aside>
 		</div>
+
+		{#if data.suggestions.products.length}
+			<section class="mt-16 sm:mt-20">
+				<SectionHeading
+					theme={data.theme}
+					title={data.suggestions.together ? 'Goes well with your cart' : 'You may also like'}
+					eyebrow={data.suggestions.together ? 'From other orders' : 'Keep browsing'}
+					href="/products"
+				/>
+				<ProductGrid products={data.suggestions.products} theme={data.theme} rail />
+			</section>
+		{/if}
 	{/if}
 </div>

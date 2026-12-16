@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from './Photo.svelte';
 	import ProductCard from './ProductCard.svelte';
 	import { formatINR } from '$lib/format';
 	import { reveal } from '$lib/storefront/motion';
@@ -70,10 +71,10 @@
 			class="relative aspect-square overflow-hidden bg-surface-2 {wide ? 'md:aspect-[5/4]' : ''}"
 		>
 			{#if p.image}
-				<img
+				<Photo
 					src={p.image}
 					alt={p.name}
-					class="absolute inset-0 size-full object-cover transition-transform duration-700 ease-(--ease-spring) group-hover:scale-[1.05]"
+					class="transition-transform duration-700 ease-(--ease-spring) group-hover:scale-[1.05]"
 				/>
 			{:else}
 				<div class="grid size-full place-items-center text-ink-faint">

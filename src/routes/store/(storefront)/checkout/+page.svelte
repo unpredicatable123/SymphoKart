@@ -4,6 +4,7 @@
 	import Alert from '$lib/components/Alert.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from '$lib/components/storefront/Photo.svelte';
 	import SelectField from '$lib/components/SelectField.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import OrderTotals from '$lib/components/storefront/OrderTotals.svelte';
@@ -416,11 +417,11 @@
 				{#each data.lines as line, i (line.variantId)}
 					<li class="flex gap-3">
 						<div class="relative size-14 shrink-0 rounded-xl bg-surface-2">
-							{#if line.image}<img
-									src={line.image}
-									alt=""
-									class="size-full rounded-xl object-cover"
-								/>{/if}
+							{#if line.image}
+								<span class="absolute inset-0 overflow-hidden rounded-xl">
+									<Photo src={line.image} />
+								</span>
+							{/if}
 							<span
 								class="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold text-white tabular-nums"
 							>

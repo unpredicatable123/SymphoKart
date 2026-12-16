@@ -11,7 +11,7 @@
  * Keys always start with stores/{storeId}/ so every file belongs to one store.
  * The R2 secret is never logged or sent to the browser.
  */
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 import { dev } from '$app/environment';
@@ -78,6 +78,29 @@ export async function putObject(key: string, body: Uint8Array<ArrayBuffer>, cont
 	const file = path.join(LOCAL_DIR, key);
 	await mkdir(path.dirname(file), { recursive: true });
 	await writeFile(file, body);
+}
+
+/** A stored file's bytes, or null when it is missing or larger than `maxBytes`. */
+export async function readObject(
+	key: string,
+	maxBytes: number
+): Promise<Uint8Array<ArrayBuffer> | null> {
+	checkKey(key);
+	const cfg = r2Config();
+	if (cfg) {
+		const res = await cfg.client.fetch(`${cfg.endpoint}/${encodeKey(key)}`, {
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!res.ok || Number(res.headers.get('content-length') ?? 0) > maxBytes) {
+			await res.body?.cancel();
+			return null;
+		}
+		const bytes = new Uint8Array(await res.arrayBuffer());
+		return bytes.byteLength > maxBytes ? null : bytes;
+	}
+	if (!dev) return null;
+	const bytes = new Uint8Array(await readFile(path.join(LOCAL_DIR, key)));
+	return bytes.byteLength > maxBytes ? null : bytes;
 }
 
 /** Best effort: a file left behind costs a little storage, never a broken page. */

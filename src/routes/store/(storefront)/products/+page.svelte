@@ -7,6 +7,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import ProductGrid from '$lib/components/storefront/ProductGrid.svelte';
 	import { formatINR, formatNumber } from '$lib/format';
+	import { absolute } from '$lib/storefront/seo';
 	import { activeFilterCount, browseQuery, SORTS, type Browse } from '$lib/storefront/browse';
 
 	/**
@@ -21,6 +22,10 @@
 		b.q ? `Results for “${b.q}”` : data.category ? data.category.name : 'All products'
 	);
 	const filterCount = $derived(activeFilterCount(b));
+	/** The full list and each category belong in search engines; searches and filtered views do not. */
+	const indexable = $derived(
+		!b.q && b.sort === 'new' && b.page === 1 && filterCount === (data.category ? 1 : 0)
+	);
 	let drawerOpen = $state(false);
 
 	// The sidebar leaves less room, so the grid never goes past four columns.
@@ -84,7 +89,24 @@
 
 <svelte:head>
 	<title>{title} · {data.store.name}</title>
-	{#if filterCount || b.sort !== 'new' || b.page > 1}<meta name="robots" content="noindex" />{/if}
+	{#if !indexable}
+		<meta name="robots" content="noindex" />
+	{:else}
+		<meta
+			name="description"
+			content="{data.category ? `${data.category.name} at` : 'Everything on sale at'} {data.store
+				.name}: {data.total === 1
+				? '1 product'
+				: `${formatNumber(data.total)} products`} to buy online."
+		/>
+		<link
+			rel="canonical"
+			href={absolute(
+				data.siteBase,
+				`/products${data.category ? `?category=${encodeURIComponent(data.category.slug)}` : ''}`
+			)}
+		/>
+	{/if}
 </svelte:head>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (drawerOpen = false)} />

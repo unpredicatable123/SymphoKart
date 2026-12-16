@@ -17,6 +17,8 @@ describe('areaForRoute', () => {
 		expect(areaForRoute(`${R}/settings/subscription`)).toBe('subscription');
 		expect(areaForRoute(`${R}/help/[id]`)).toBe('help');
 		expect(areaForRoute(`${R}/reviews`)).toBe('reviews');
+		expect(areaForRoute(`${R}/analytics/export`)).toBe('analytics');
+		expect(areaForRoute(`${R}/products/write`)).toBe('catalog');
 	});
 
 	it('matches whole segments only', () => {
@@ -55,6 +57,10 @@ describe('canAccess', () => {
 		expect(canAccess('manager', 'reviews')).toBe(true);
 		expect(canAccess('catalog', 'reviews')).toBe(true);
 		expect(canAccess('orders', 'reviews')).toBe(false);
+		// Revenue: the same people who see sales on Home.
+		for (const who of ['owner', 'manager', 'support', 'orders', 'catalog'] as const) {
+			expect(canAccess(who, 'analytics')).toBe(can(who, 'sales'));
+		}
 	});
 
 	it('lets a support viewer read the store but never keys, staff, domain or support settings', () => {
