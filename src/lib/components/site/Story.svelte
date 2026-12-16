@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { photo, smallPhoto, type SitePhoto } from '$lib/site-photos';
+	import { scenePhoto, smallPhoto, type SitePhoto } from '$lib/site-photos';
 	import { scrollProgress } from '$lib/scroll-progress';
 	import { chapterNumber } from '$lib/site';
 
@@ -64,7 +64,7 @@
 		</div>
 
 		<div class="scene grow">
-			<img class="back" src={photo('spices')} alt="" loading="lazy" />
+			<img class="back" {...scenePhoto('spices')} alt="" loading="lazy" />
 			<div class="figure flow" aria-hidden="true">
 				<span class="track"></span>
 				<span class="node" style="--at: 0%"><b>Your customer</b></span>
@@ -84,7 +84,7 @@
 
 <section class="pin next" use:scrollProgress aria-labelledby="scene-order">
 	<div class="stage scene">
-		<img class="back" src={photo('dyes')} alt="" loading="lazy" />
+		<img class="back" {...scenePhoto('threads')} alt="" loading="lazy" />
 		<div class="figure spokes" aria-hidden="true">
 			<svg viewBox="0 0 100 100" preserveAspectRatio="none">
 				{#each steps as s, i (s.label)}
@@ -110,7 +110,7 @@
 
 <section class="pin next final" use:scrollProgress aria-labelledby="scene-gst">
 	<div class="stage scene">
-		<img class="back" src={photo('parcels')} alt="" loading="lazy" />
+		<img class="back" {...scenePhoto('parcels')} alt="" loading="lazy" />
 		<div class="figure gst">
 			<p class="sum">₹1,000 of goods at 5% GST</p>
 			<div class="bar">

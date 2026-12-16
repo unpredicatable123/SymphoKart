@@ -4,28 +4,17 @@
 	import Drift from '$lib/components/site/Drift.svelte';
 	import Included from '$lib/components/site/Included.svelte';
 	import Opening from '$lib/components/site/Opening.svelte';
+	import PlanCard from '$lib/components/site/PlanCard.svelte';
 	import SiteShell from '$lib/components/site/SiteShell.svelte';
 	import Steps from '$lib/components/site/Steps.svelte';
 	import Story from '$lib/components/site/Story.svelte';
 	import ThemeReel from '$lib/components/site/ThemeReel.svelte';
-	import { formatRupees } from '$lib/format';
-	import { durationLabel, monthlyPaise, percentText, planSaving, priceBreakdown } from '$lib/plans';
 	import { chapterNumber, siteCta, SUPPORT_EMAIL } from '$lib/site';
 
 	let { data } = $props();
 
 	/** The signup form, or an email to us while there is no plan on offer. */
 	const cta = $derived(siteCta(data.open));
-	/** The plan that saves the most is the one to point at. */
-	const best = $derived(
-		data.plans.reduce<{ id: string | null; percent: number }>(
-			(top, p) => {
-				const { percent } = planSaving(p, data.plans);
-				return percent > top.percent ? { id: p.id, percent } : top;
-			},
-			{ id: null, percent: 0 }
-		).id
-	);
 
 	const faqs = [
 		{
@@ -133,54 +122,9 @@
 				: 'Plans are announced soon. Write to us and we will tell you first.'
 		)}
 		{#if data.open}
-			<ul class="mx-auto mt-16 max-w-5xl px-5 sm:px-8">
-				{#each data.plans as p (p.id)}
-					{@const saving = planSaving(p, data.plans)}
-					<li class="border-t border-line-2 last:border-b">
-						<a
-							href="/signup?plan={p.id}"
-							class="plan group grid items-center gap-x-6 gap-y-1 py-6 sm:py-7"
-							aria-label="Choose {p.name}: {formatRupees(
-								priceBreakdown(p).pricePaise
-							)} for {durationLabel(p.months)}, plus GST"
-						>
-							<span class="name flex flex-wrap items-center gap-x-3 gap-y-1">
-								<span class="text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
-									{p.name}
-								</span>
-								{#if p.discountBp > 0 || saving.percent > 0}
-									<span
-										class="rounded-full px-2.5 py-0.5 text-xs font-semibold {p.id === best
-											? 'bg-brand text-white'
-											: 'bg-brand-soft text-brand-ink'}"
-									>
-										{p.discountBp > 0
-											? `${percentText(p.discountBp)}% off`
-											: `Save ${saving.percent}%`}
-									</span>
-								{/if}
-							</span>
-							<span class="total text-sm text-ink-mute tabular-nums">
-								{#if p.discountBp > 0}<s>{formatRupees(p.pricePaise)}</s>{/if}
-								{formatRupees(priceBreakdown(p).pricePaise)} for {durationLabel(p.months)}
-							</span>
-							<span class="month text-ink tabular-nums">
-								<span class="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
-									{formatRupees(monthlyPaise(p))}
-								</span>
-								<span class="text-sm text-ink-mute">a month</span>
-							</span>
-							<span
-								class="go grid size-11 place-items-center rounded-full border border-line-2 text-ink transition-colors duration-300 group-hover:border-brand group-hover:bg-brand group-hover:text-white"
-							>
-								<Icon name="arrow_forward" size={20} />
-							</span>
-						</a>
-					</li>
-				{/each}
-			</ul>
-			<p class="mx-auto mt-6 max-w-5xl px-5 text-sm text-ink-mute sm:px-8">
-				Prices are before GST. Pay by UPI, and get a GST tax invoice for every payment.
+			<div class="mt-16"><PlanCard plans={data.plans} /></div>
+			<p class="mx-auto mt-8 max-w-xl px-5 text-center text-sm text-pretty text-ink-mute">
+				You get a GST tax invoice for every payment.
 			</p>
 		{:else}
 			<p class="mt-8 text-center">
@@ -246,37 +190,3 @@
 		</div>
 	{/if}
 </SiteShell>
-
-<style>
-	/* Phones: name and price on the first line, the total under them. */
-	.plan {
-		grid-template:
-			'name month' auto
-			'total go' auto / 1fr auto;
-	}
-	.name {
-		grid-area: name;
-	}
-	.total {
-		grid-area: total;
-	}
-	.month {
-		grid-area: month;
-		text-align: right;
-	}
-	.go {
-		grid-area: go;
-		justify-self: end;
-	}
-	.plan:hover .name {
-		transform: translateX(0.75rem);
-	}
-	.name {
-		transition: transform 0.4s var(--ease-spring);
-	}
-	@media (min-width: 768px) {
-		.plan {
-			grid-template: 'name total month go' auto / minmax(0, 1.3fr) minmax(0, 1fr) auto 4.5rem;
-		}
-	}
-</style>
