@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { photo } from '$lib/site-photos';
+	import { scenePhoto } from '$lib/site-photos';
 	import { scrollProgress } from '$lib/scroll-progress';
 	import type { SiteCta } from '$lib/site';
 
@@ -10,7 +10,7 @@
 
 <section id="end" class="closing" use:scrollProgress={{ mode: 'pass' }} aria-labelledby="end-title">
 	<div class="window">
-		<img src={photo('thread')} alt="" loading="lazy" />
+		<img {...scenePhoto('yarn')} alt="" loading="lazy" />
 		<div class="inside">
 			<h2 id="end-title"><span>Open</span> <span class="light">your shop</span></h2>
 			<p>{line}</p>
