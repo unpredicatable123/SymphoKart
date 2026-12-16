@@ -1,6 +1,8 @@
-import { neon } from '@neondatabase/serverless';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+import { neon, neonConfig } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-http';
 import { env } from '$env/dynamic/private';
+import { retryingFetch } from './retry';
 import * as schema from './schema';
 
 /**
@@ -10,6 +12,10 @@ import * as schema from './schema';
  */
 function connect() {
 	if (!env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+	// Node gives each address 250 ms to answer, less than one round trip from
+	// India to a US database, so it would drop every address but the last.
+	setDefaultAutoSelectFamilyAttemptTimeout(1500);
+	neonConfig.fetchFunction = retryingFetch();
 	return drizzle(neon(env.DATABASE_URL), { schema });
 }
 

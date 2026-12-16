@@ -236,7 +236,7 @@ export const handleError: HandleServerError = ({ error, status, message }) => {
 	}
 	if (/Error connecting to database|fetch failed|ENOTFOUND|getaddrinfo/.test(detail)) {
 		return {
-			message: `Cannot reach the database (${detail}). Check that DATABASE_URL in .env is your real Neon connection string, not the example placeholder. A DATABASE_URL set in your terminal overrides .env.`
+			message: `Cannot reach the database (${detail}). This is usually a weak or dropped internet connection: check it, then refresh. If it happens on a good connection too, check that DATABASE_URL in .env is your real Neon connection string. A DATABASE_URL set in your terminal overrides .env.`
 		};
 	}
 	if (/password authentication failed/.test(detail)) {
