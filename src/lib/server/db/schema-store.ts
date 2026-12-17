@@ -429,6 +429,11 @@ export const orders = pgTable(
 		gatewayMode: gatewayMode('gateway_mode').notNull(),
 		razorpayOrderId: text('razorpay_order_id'),
 		razorpayPaymentId: text('razorpay_payment_id'),
+		/** online: the shopper paid at checkout. manual: the merchant entered it, paid outside SymphoKart. */
+		source: text('source').$type<'online' | 'manual'>().notNull().default('online'),
+		/** Manual orders: how the customer paid (cash, upi, card, bank, other) and any reference. */
+		paymentMethod: text('payment_method'),
+		paymentReference: text('payment_reference'),
 		paidAt: timestamp('paid_at', { withTimezone: true }),
 		/** e.g. INV/26-27/00001: one series per store per financial year. */
 		invoiceNumber: text('invoice_number'),

@@ -30,10 +30,10 @@ export async function boughtTogether(
 		where mine.store_id = ${storeId} and mine.product_id in (${ids})
 			and other.product_id is not null and other.product_id not in (${ids})
 			and o.status = 'paid' and o.paid_at >= now() - interval '365 days'
-			and o.gateway_mode = (
+			and (o.source = 'manual' or o.gateway_mode = (
 				select g.mode from store_payment_gateways g
 				where g.store_id = ${storeId} and g.provider = 'razorpay'
-			)
+			))
 		group by other.product_id
 		having count(distinct o.id) >= ${MIN_ORDERS}
 		order by count(distinct o.id) desc, max(o.paid_at) desc

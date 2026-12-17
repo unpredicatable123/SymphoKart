@@ -12,6 +12,7 @@ import { mainImages } from '$lib/server/commerce/images';
 import { listStorefrontProducts, type ProductCard } from './catalog';
 import {
 	defaultHome,
+	MAX_FEATURED,
 	normaliseSections,
 	type HomeContent,
 	type SectionType
@@ -69,6 +70,45 @@ export async function saveHome(storeId: string, actorId: string, content: HomeCo
 			action: 'store.home_updated'
 		})
 	]);
+}
+
+/** Whether a product is in the home page's Featured products. */
+export async function isFeatured(storeId: string, productId: string): Promise<boolean> {
+	const { content } = await getHome(storeId);
+	const featured = content.sections.find((sec) => sec.type === 'featured');
+	return !!featured?.enabled && !!featured.productIds?.includes(productId);
+}
+
+/**
+ * Ticks a product in or out of Featured products from the product form.
+ * Featuring one switches the section on; the order stays as arranged in
+ * Online store → Home page, with a new product added at the end.
+ */
+export async function setFeatured(
+	storeId: string,
+	actorId: string,
+	productId: string,
+	on: boolean
+): Promise<{ ok: true } | { ok: false; error: string }> {
+	const { content } = await getHome(storeId);
+	const sections = content.sections.map((sec) => {
+		if (sec.type !== 'featured') return sec;
+		const ids = (sec.productIds ?? []).filter((id) => id !== productId);
+		return on
+			? { ...sec, enabled: true, productIds: [...ids, productId] }
+			: { ...sec, productIds: ids };
+	});
+	const before = content.sections.find((sec) => sec.type === 'featured');
+	const after = sections.find((sec) => sec.type === 'featured');
+	const had = !!before?.enabled && !!before.productIds?.includes(productId);
+	if (had === on && before?.productIds?.length === after?.productIds?.length) return { ok: true };
+	if (on && (after?.productIds?.length ?? 0) > MAX_FEATURED)
+		return {
+			ok: false,
+			error: `Featured products holds up to ${MAX_FEATURED}. Untick one first, or change them in Online store → Home page.`
+		};
+	await saveHome(storeId, actorId, { ...content, sections });
+	return { ok: true };
 }
 
 async function currentHeroKey(storeId: string) {

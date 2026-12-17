@@ -67,6 +67,10 @@ function accessToken(storeId: string, orderId: string): string {
 	return createHmac('sha256', key).update(`${storeId}:${orderId}`).digest('base64url');
 }
 
+/** What is stored for an order's link: only the hash of its token. */
+export const orderAccessHash = (storeId: string, orderId: string) =>
+	hashToken(accessToken(storeId, orderId));
+
 export function orderPath(storeId: string, orderId: string, suffix = ''): string {
 	return `/orders/${orderId}${suffix}?t=${accessToken(storeId, orderId)}`;
 }
@@ -80,6 +84,31 @@ export function formatAddress(a: OrderAddress): string {
 // ---------------------------------------------------------------------------
 // Checkout
 // ---------------------------------------------------------------------------
+
+export const nextOrderNumber = async (storeId: string) =>
+	ORDER_NUMBER_BASE + (await nextCounter(storeId, 'order'));
+
+type SellerProfile = NonNullable<Awaited<ReturnType<typeof getProfile>>> & { stateCode: string };
+
+/** The seller as printed on the invoice, copied onto the order when it is placed. */
+export function sellerFor(profile: SellerProfile, storeName: string): OrderSeller {
+	return {
+		legalName: profile.legalName,
+		storeName,
+		gstin: profile.gstRegistered ? profile.gstin : null,
+		address: [
+			profile.addressLine1,
+			profile.addressLine2,
+			profile.city,
+			`${stateName(profile.stateCode)} ${profile.pincode ?? ''}`.trim()
+		]
+			.filter(Boolean)
+			.join(', '),
+		stateCode: profile.stateCode,
+		phone: profile.phone,
+		email: profile.supportEmail
+	};
+}
 
 export type CheckoutInput = {
 	email: string;
@@ -189,24 +218,9 @@ export async function placeOrder(
 	const gateway = await checkoutKey(storeId);
 	if (!gateway) return { ok: false, error: 'This store cannot take payments right now.' };
 
-	const number = ORDER_NUMBER_BASE + (await nextCounter(storeId, 'order'));
+	const number = await nextOrderNumber(storeId);
 	const orderId = crypto.randomUUID();
-	const seller: OrderSeller = {
-		legalName: profile.legalName,
-		storeName,
-		gstin: profile.gstRegistered ? profile.gstin : null,
-		address: [
-			profile.addressLine1,
-			profile.addressLine2,
-			profile.city,
-			`${stateName(profile.stateCode)} ${profile.pincode ?? ''}`.trim()
-		]
-			.filter(Boolean)
-			.join(', '),
-		stateCode: profile.stateCode,
-		phone: profile.phone,
-		email: profile.supportEmail
-	};
+	const seller = sellerFor({ ...profile, stateCode: profile.stateCode }, storeName);
 
 	await db.batch([
 		db.insert(orders).values({
@@ -232,7 +246,7 @@ export async function placeOrder(
 			sgstPaise: totals.sgstPaise,
 			igstPaise: totals.igstPaise,
 			totalPaise: totals.totalPaise,
-			accessTokenHash: hashToken(accessToken(storeId, orderId)),
+			accessTokenHash: orderAccessHash(storeId, orderId),
 			gatewayMode: gateway.mode
 		}),
 		db.insert(orderItems).values(
@@ -312,7 +326,7 @@ async function markPaid(storeId: string, orderId: string, paymentId: string): Pr
 }
 
 /** Numbers the invoice once the order is paid. Safe to call again. */
-async function assignInvoiceNumber(storeId: string, orderId: string, paidAt: Date) {
+export async function assignInvoiceNumber(storeId: string, orderId: string, paidAt: Date) {
 	const fy = financialYear(paidAt);
 	const n = await nextCounter(storeId, `invoice:${fy}`);
 	await db
@@ -403,10 +417,15 @@ export async function findOrderByRazorpayId(storeId: string, razorpayOrderId: st
 	return row ?? null;
 }
 
-async function sendOrderEmails(
+/**
+ * The customer's confirmation and the owners' new-order email. A manual
+ * order skips the owners (they entered it) and a customer with no email.
+ */
+export async function sendOrderEmails(
 	{ id: storeId, slug }: { id: string; slug: string },
 	orderId: string,
-	current: URL
+	current: URL,
+	only: 'all' | 'customer' = 'all'
 ) {
 	const data = await getOrder(storeId, orderId);
 	if (!data) return;
@@ -435,7 +454,9 @@ async function sendOrderEmails(
 		totalPaise: order.totalPaise,
 		address: formatAddress(order.shippingAddress)
 	});
-	await sendEmail({ ...customer, idempotencyKey: `order-confirmation/${orderId}` });
+	if (order.email)
+		await sendEmail({ ...customer, idempotencyKey: `order-confirmation/${orderId}` });
+	if (only === 'customer') return;
 
 	const owners = await db
 		.select({ email: merchantUsers.email })
@@ -536,6 +557,9 @@ export type OrderFilter = (typeof ORDER_FILTERS)[number];
 
 const STAGE_FULFILMENT = { pack: 'unfulfilled', ship: 'packed', transit: 'shipped' } as const;
 
+/** Paid through Razorpay, or by hand (a manual order is refunded by hand too). */
+const refundable = sql<boolean>`(${orders.razorpayPaymentId} is not null or ${orders.source} = 'manual')`;
+
 /** A whole-order cancellation is waiting for Razorpay, which blocks shipping (fulfilment.ts). */
 const cancelling = sql<boolean>`exists (
 	select 1 from refunds r
@@ -561,6 +585,7 @@ export async function listOrders(
 				/^\d{1,9}$/.test(q) ? eq(orders.number, Number(q)) : undefined,
 				ilike(orders.email, pattern),
 				sql`${orders.shippingAddress}->>'name' ilike ${pattern}`,
+				sql`${orders.shippingAddress}->>'phone' ilike ${pattern}`,
 				ilike(orders.invoiceNumber, pattern)
 			)
 		);
@@ -584,7 +609,9 @@ export async function listOrders(
 				shippingPaise: orders.shippingPaise,
 				gatewayMode: orders.gatewayMode,
 				invoiceNumber: orders.invoiceNumber,
-				refundable: sql<boolean>`${orders.razorpayPaymentId} is not null`,
+				refundable,
+				source: orders.source,
+				paymentMethod: orders.paymentMethod,
 				cancelling,
 				createdAt: orders.createdAt,
 				paidAt: orders.paidAt,

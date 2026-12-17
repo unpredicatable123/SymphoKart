@@ -23,6 +23,7 @@
 	import { blockedReason, findLink, type Link } from '$lib/links';
 	import { paiseToInput } from '$lib/money';
 	import { stateName } from '$lib/tenant/gst';
+	import { PAYMENT_METHODS, isPaymentMethod } from '$lib/commerce/manual-order';
 
 	let { data, form } = $props();
 	const o = $derived(data.order);
@@ -42,6 +43,11 @@
 	);
 	const itemOf = (id: string) => data.items.find((i) => i.id === id);
 	const kind = (r: { kind: string }) => (r.kind === 'exchange' ? 'Exchange' : 'Return');
+
+	const manual = $derived(o.source === 'manual');
+	const paidBy = $derived(
+		o.paymentMethod && isPaymentMethod(o.paymentMethod) ? PAYMENT_METHODS[o.paymentMethod] : 'Other'
+	);
 
 	const advice = $derived.by(() => {
 		if (o.status === 'pending')
@@ -91,7 +97,9 @@
 					</Badge>
 				{/if}
 				{#if refunded}<Badge tone="neutral">{refunded}</Badge>{/if}
-				{#if o.gatewayMode === 'test'}<Badge tone="neutral" dot={false}>Test mode</Badge>{/if}
+				{#if !manual && o.gatewayMode === 'test'}<Badge tone="neutral" dot={false}>
+						Test mode
+					</Badge>{/if}
 				{#each pick('invoice') as link (link.rel)}<ActionLink {link} />{/each}
 				{#if data.nextOrder}
 					<Button
@@ -108,8 +116,9 @@
 	</PageHeader>
 
 	<Notify on={form} message={form && 'done' in form ? form.done : null} />
+	<Notify param="created" value="1" message="Order saved." />
 	{#if form && 'message' in form}<Alert tone="danger">{form.message}</Alert>{/if}
-	{#if o.gatewayMode === 'test' && steps.length}
+	{#if !manual && o.gatewayMode === 'test' && steps.length}
 		<Alert tone="warning">
 			Paid in Razorpay test mode: no real money moved. Do not send real goods for this order.
 		</Alert>
@@ -315,7 +324,7 @@
 			<section class="card p-5 text-ui">
 				<h2 class="section-title">Customer</h2>
 				<p class="mt-2 text-ink">{a.name}</p>
-				<p class="text-ink-mute">{o.email}</p>
+				{#if o.email}<p class="text-ink-mute">{o.email}</p>{/if}
 				<p class="text-ink-mute">+91 {a.phone}</p>
 				{#if o.customerGstin}<p class="mt-1 font-mono text-[12px]">GSTIN {o.customerGstin}</p>{/if}
 				<p class="mt-2 text-ink-soft">
@@ -325,21 +334,38 @@
 				<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
 					{#each pick('customer') as link (link.rel)}<ActionLink {link} />{/each}
 					<span class="text-xs text-ink-mute">
-						{o.customerUserId ? 'Has an account' : 'Guest checkout'}
+						{o.customerUserId
+							? 'Has an account'
+							: manual
+								? 'Entered by the store'
+								: 'Guest checkout'}
 					</span>
 				</div>
 			</section>
 			<section class="card p-5 text-ui">
 				<h2 class="section-title">Payment</h2>
 				<dl class="mt-2 space-y-1.5">
-					<div class="flex justify-between gap-3">
-						<dt class="text-ink-mute">Razorpay order</dt>
-						<dd class="font-mono text-[11.5px] break-all">{o.razorpayOrderId ?? '—'}</dd>
-					</div>
-					<div class="flex justify-between gap-3">
-						<dt class="text-ink-mute">Payment</dt>
-						<dd class="font-mono text-[11.5px] break-all">{o.razorpayPaymentId ?? '—'}</dd>
-					</div>
+					{#if manual}
+						<div class="flex justify-between gap-3">
+							<dt class="text-ink-mute">Paid by</dt>
+							<dd>{paidBy}</dd>
+						</div>
+						{#if o.paymentReference}
+							<div class="flex justify-between gap-3">
+								<dt class="text-ink-mute">Reference</dt>
+								<dd class="font-mono text-[11.5px] break-all">{o.paymentReference}</dd>
+							</div>
+						{/if}
+					{:else}
+						<div class="flex justify-between gap-3">
+							<dt class="text-ink-mute">Razorpay order</dt>
+							<dd class="font-mono text-[11.5px] break-all">{o.razorpayOrderId ?? '—'}</dd>
+						</div>
+						<div class="flex justify-between gap-3">
+							<dt class="text-ink-mute">Payment</dt>
+							<dd class="font-mono text-[11.5px] break-all">{o.razorpayPaymentId ?? '—'}</dd>
+						</div>
+					{/if}
 					<div class="flex justify-between gap-3">
 						<dt class="text-ink-mute">Paid</dt>
 						<dd>{formatDateTime(o.paidAt)}</dd>
@@ -366,7 +392,9 @@
 				<section class="card p-5 text-ui">
 					<h2 class="section-title">Refund</h2>
 					<p class="mt-1 text-xs text-ink-mute">
-						Refunds go back through your Razorpay account to how the customer paid. Up to
+						{manual
+							? `Paid by ${paidBy}, outside SymphoKart: give the money back yourself, then record it here.`
+							: 'Refunds go back through your Razorpay account to how the customer paid.'} Up to
 						<span class="num">{formatINR(remaining)}</span> left.
 					</p>
 					<details class="mt-3" open={!!(form && 'message' in form)}>

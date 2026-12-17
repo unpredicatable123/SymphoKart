@@ -25,6 +25,7 @@
 			cgstPaise: number;
 			sgstPaise: number;
 			igstPaise: number;
+			source?: string;
 		};
 		refund: {
 			creditNoteNumber: string | null;
@@ -187,7 +188,9 @@
 	</section>
 
 	<footer class="mt-8 border-t border-line pt-4 text-[11.5px] text-ink-mute">
-		Issued for order #{order.number}. Refunded through Razorpay to the original payment method. This
-		is a computer-generated credit note and needs no signature.
+		Issued for order #{order.number}. {order.source === 'manual'
+			? 'Refunded by the store.'
+			: 'Refunded through Razorpay to the original payment method.'} This is a computer-generated credit
+		note and needs no signature.
 	</footer>
 </article>

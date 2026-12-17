@@ -42,7 +42,7 @@ type Found = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 /** The order as the link rules see it. */
 const stateOf = (o: Found['order'], cancelling = false): OrderState => ({
 	...o,
-	refundable: !!o.razorpayPaymentId,
+	refundable: !!o.razorpayPaymentId || o.source === 'manual',
 	cancelling
 });
 

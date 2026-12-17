@@ -20,10 +20,11 @@ export async function listCustomers(storeId: string, f: { q?: string; page?: num
 		? sql`where c.email ilike ${escapeLike(f.q)} or c.name ilike ${escapeLike(f.q)} or coalesce(c.phone, '') ilike ${escapeLike(f.q)}`
 		: sql``;
 	// Paid orders grouped by email, joined to accounts by email. An account
-	// with no orders still appears; a guest appears once they have paid.
+	// with no orders still appears; a guest appears once they have paid. A
+	// manual order with no email is grouped by its phone number.
 	const result = await db.execute(sql`
 		with buyers as (
-			select lower(email) as key,
+			select coalesce(nullif(lower(email), ''), 'tel:' || (shipping_address->>'phone')) as key,
 				count(*)::int as orders,
 				coalesce(sum(total_paise - refunded_paise), 0)::bigint as spent,
 				max(paid_at) as last_order_at,
@@ -34,7 +35,7 @@ export async function listCustomers(storeId: string, f: { q?: string; page?: num
 				(array_agg(shipping_address->>'city' order by paid_at desc))[1] as city
 			from orders
 			where store_id = ${storeId} and paid_at is not null
-			group by lower(email)
+			group by 1
 		), c as (
 			select
 				case when a.id is not null then 'a-' || a.id else 'o-' || b.last_order_id end as key,
@@ -92,6 +93,7 @@ export async function getCustomer(storeId: string, key: string) {
 	if (!m || !UUID.test(m[2]!)) return null;
 
 	let email: string;
+	let phone: string | null = null;
 	let account: typeof customerUsers.$inferSelect | null = null;
 	if (m[1] === 'a') {
 		const [a] = await db
@@ -104,12 +106,14 @@ export async function getCustomer(storeId: string, key: string) {
 		email = a.email;
 	} else {
 		const [o] = await db
-			.select({ email: orders.email })
+			.select({ email: orders.email, phone: sql<string>`${orders.shippingAddress}->>'phone'` })
 			.from(orders)
 			.where(and(eq(orders.storeId, storeId), eq(orders.id, m[2]!)))
 			.limit(1);
 		if (!o) return null;
 		email = o.email;
+		// No email (a manual order): the customer is their phone number.
+		if (!email) phone = o.phone;
 		const [a] = await db
 			.select()
 			.from(customerUsers)
@@ -141,7 +145,9 @@ export async function getCustomer(storeId: string, key: string) {
 			and(
 				eq(orders.storeId, storeId),
 				or(
-					sql`lower(${orders.email}) = lower(${email})`,
+					phone
+						? sql`${orders.email} = '' and ${orders.shippingAddress}->>'phone' = ${phone}`
+						: sql`lower(${orders.email}) = lower(${email})`,
 					account ? eq(orders.customerUserId, account.id) : undefined
 				)
 			)

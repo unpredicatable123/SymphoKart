@@ -9,6 +9,7 @@ export function shopperView({ order, items }: Full) {
 		razorpayOrderId: _rzpOrder,
 		razorpayPaymentId: _rzpPayment,
 		customerUserId: _customer,
+		paymentReference: _ref,
 		...rest
 	} = order;
 	return {

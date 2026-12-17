@@ -19,7 +19,7 @@ const within = (column: SQL, r: Range) =>
 		and ${column} < (${r.to}::date + 1)::timestamp at time zone 'Asia/Kolkata'`;
 
 const paidIn = (storeId: string, mode: Mode, r: Range) =>
-	sql`o.store_id = ${storeId} and o.gateway_mode = ${mode} and o.paid_at is not null and ${within(sql`o.paid_at`, r)}`;
+	sql`o.store_id = ${storeId} and (o.gateway_mode = ${mode} or o.source = 'manual') and o.paid_at is not null and ${within(sql`o.paid_at`, r)}`;
 
 /** What a line brought in after refunded units. */
 const keptPaise = sql`round(i.total_paise::numeric * (i.quantity - i.refunded_quantity) / i.quantity)`;
@@ -40,17 +40,21 @@ export async function dailySales(storeId: string, mode: Mode, r: Range): Promise
 	return found.map((d) => ({ day: d.day, orders: Number(d.orders), netPaise: Number(d.net) }));
 }
 
-/** Totals for a period. A customer is an email address, so guests count too. */
+/**
+ * Totals for a period. A customer is an email address, so guests count too;
+ * a manual order with no email counts by its phone number.
+ */
 export async function salesTotals(storeId: string, mode: Mode, r: Range) {
 	const [t] = await rows<Record<string, string | number | null>>(sql`
 		with period as (
-			select o.id, lower(o.email) as email, o.total_paise, o.refunded_paise, o.discount_paise, o.paid_at
+			select o.id, coalesce(nullif(lower(o.email), ''), 'tel:' || (o.shipping_address->>'phone')) as email, o.total_paise, o.refunded_paise, o.discount_paise, o.paid_at
 			from orders o where ${paidIn(storeId, mode, r)}
 		), buyers as (
 			select p.email, exists (
 				select 1 from orders e
-				where e.store_id = ${storeId} and e.gateway_mode = ${mode} and e.paid_at is not null
-					and lower(e.email) = p.email and e.paid_at < min(p.paid_at)
+				where e.store_id = ${storeId} and (e.gateway_mode = ${mode} or e.source = 'manual') and e.paid_at is not null
+					and coalesce(nullif(lower(e.email), ''), 'tel:' || (e.shipping_address->>'phone')) = p.email
+					and e.paid_at < min(p.paid_at)
 			) or count(*) > 1 as repeat
 			from period p group by p.email
 		)
@@ -170,7 +174,8 @@ export async function checkoutResult(storeId: string, mode: Mode, r: Range) {
 		from (
 			select lower(o.email) as email, bool_or(o.paid_at is not null) as paid
 			from orders o
-			where o.store_id = ${storeId} and o.gateway_mode = ${mode} and ${within(sql`o.created_at`, r)}
+			where o.store_id = ${storeId} and o.gateway_mode = ${mode} and o.source = 'online'
+				and ${within(sql`o.created_at`, r)}
 			group by 1
 		) shoppers`);
 	return { started: Number(c?.started ?? 0), paid: Number(c?.paid ?? 0) };

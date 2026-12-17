@@ -205,7 +205,7 @@ export async function stockValue(storeId: string) {
 
 const spentIn = (storeId: string, mode: Mode, r: Range) => sql`
 	e.store_id = ${storeId} and e.spent_on between ${r.from}::date and ${r.to}::date
-	and (e.order_id is null or o.gateway_mode = ${mode})`;
+	and (e.order_id is null or (o.gateway_mode = ${mode} or o.source = 'manual'))`;
 const fromExpenses = sql`from expenses e left join orders o on o.store_id = e.store_id and o.id = e.order_id`;
 
 export async function expensesByCategory(storeId: string, mode: Mode, r: Range) {
@@ -245,7 +245,7 @@ export async function deliveryCosts(storeId: string, mode: Mode, r: Range) {
 			select sum(e.amount_paise) as cost, max(e.amount_paise) filter (where e.return_id is null) as delivery
 			from expenses e where e.store_id = o.store_id and e.order_id = o.id
 		) c on true
-		where o.store_id = ${storeId} and o.gateway_mode = ${mode} and o.status = 'paid'
+		where o.store_id = ${storeId} and (o.gateway_mode = ${mode} or o.source = 'manual') and o.status = 'paid'
 			and o.paid_at >= (${r.from}::date)::timestamp at time zone 'Asia/Kolkata'
 			and o.paid_at < (${r.to}::date + 1)::timestamp at time zone 'Asia/Kolkata'`);
 	const n = (k: string) => Number(d?.[k] ?? 0);

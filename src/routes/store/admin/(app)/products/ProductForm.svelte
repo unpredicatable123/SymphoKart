@@ -19,6 +19,7 @@
 		type VariantDraft
 	} from '$lib/commerce/product-input';
 	import { formatGstRate, GST_RATES_BP, taxCodeKind } from '$lib/tenant/gst';
+	import { suggestGstRate } from '$lib/tenant/hsn-rates';
 	import { slugify } from '$lib/tenant/host';
 
 	let {
@@ -30,7 +31,9 @@
 		storeName,
 		ai = null,
 		productId = null,
-		hasPhoto = false
+		hasPhoto = false,
+		hsnRates = {},
+		featured = null
 	}: {
 		initial: ProductDraft;
 		errors?: ProductErrors;
@@ -42,6 +45,10 @@
 		ai?: { left: number } | null;
 		productId?: string | null;
 		hasPhoto?: boolean;
+		/** The rate this store already uses for each HSN/SAC code. */
+		hsnRates?: Record<string, number>;
+		/** On the home page's Featured products; null hides the tick (Catalog staff). */
+		featured?: boolean | null;
 	} = $props();
 
 	// Categories added here join the list at once; the form is not left for it.
@@ -57,6 +64,13 @@
 	let slug = $state(start.slug);
 	let slugTouched = $state(untrack(() => !isNew) || !!start.slug);
 	let status = $state(start.status || 'draft');
+	// One tick for visibility: on sale, or kept as a draft (an archived product stays archived).
+	let visible = $state(start.status === 'active');
+	const hiddenStatus = start.status === 'archived' ? 'archived' : 'draft';
+	$effect(() => {
+		status = visible ? 'active' : hiddenStatus;
+	});
+	let isFeatured = $state(untrack(() => featured ?? false));
 	let categoryId = $state(start.categoryId);
 	let hsnSac = $state(start.hsnSac);
 	let gstRateBp = $state(start.gstRateBp);
@@ -184,12 +198,39 @@
 	}
 
 	const gstOptions = GST_RATES_BP.map((bp) => ({ value: String(bp), label: formatGstRate(bp) }));
-	const statusOptions = [
-		{ value: 'draft', label: 'Draft: only you can see it' },
-		{ value: 'active', label: 'Active: on sale when the store is live' },
-		{ value: 'archived', label: 'Archived: hidden, kept for records' }
-	];
 	const kind = $derived(/^\d{4,8}$/.test(hsnSac) ? taxCodeKind(hsnSac) : null);
+
+	/**
+	 * The rate for the HSN/SAC code typed: the store's own products first,
+	 * then the usual rate for the code. It fills the rate until the merchant
+	 * picks one by hand.
+	 */
+	const suggestion = $derived.by(() => {
+		const code = hsnSac.trim();
+		if (!/^\d{4,8}$/.test(code)) return null;
+		const own = hsnRates[code];
+		if (own !== undefined)
+			return { rateBp: own, note: 'The rate your other products with this code use.' };
+		const usual = suggestGstRate(code);
+		return usual
+			? { rateBp: usual.rateBp, note: `The usual rate for this code. ${usual.note ?? ''}`.trim() }
+			: null;
+	});
+	// A rate already saved counts as chosen; an empty one follows the code.
+	let rateChosen = $state(start.gstRateBp !== '');
+	let filled = $state(false);
+	$effect(() => {
+		const s = suggestion;
+		if (untrack(() => rateChosen)) return;
+		if (s) {
+			gstRateBp = String(s.rateBp);
+			filled = true;
+		} else if (untrack(() => filled)) {
+			// A code with no known rate: the merchant chooses it.
+			gstRateBp = '';
+			filled = false;
+		}
+	});
 	const gstNote = $derived(
 		gstRateBp === ''
 			? ''
@@ -503,15 +544,40 @@
 
 		<!-- Side column -->
 		<div class="space-y-6 lg:sticky lg:top-20">
-			<section class="card space-y-4 p-5">
-				<h2 class="section-title">Status</h2>
-				<SelectField
-					label="Visibility"
-					name="status"
-					bind:value={status}
-					options={statusOptions}
-					error={errors.status}
-				/>
+			<section class="card space-y-3 p-5">
+				<h2 class="section-title">Visibility</h2>
+				<input type="hidden" name="status" value={status} />
+				<label class="flex items-start gap-2 text-ui text-ink">
+					<input type="checkbox" bind:checked={visible} class="mt-0.5 rounded border-line-2" />
+					<span>
+						Show in store
+						<span class="block text-xs text-ink-mute">
+							{visible
+								? 'On sale when your store is live.'
+								: start.status === 'archived'
+									? 'Archived: hidden, kept for records.'
+									: 'Draft: only you can see it.'}
+						</span>
+					</span>
+				</label>
+				{#if featured !== null}
+					<input type="hidden" name="featuredShown" value="1" />
+					<label class="flex items-start gap-2 text-ui text-ink">
+						<input
+							type="checkbox"
+							name="featured"
+							bind:checked={isFeatured}
+							class="mt-0.5 rounded border-line-2"
+						/>
+						<span>
+							Featured product
+							<span class="block text-xs text-ink-mute">
+								Shown in Featured products on your home page.
+							</span>
+						</span>
+					</label>
+				{/if}
+				{#if errors.status}<p class="text-xs text-danger-strong">{errors.status}</p>{/if}
 			</section>
 
 			<section class="card space-y-4 p-5">
@@ -538,7 +604,13 @@
 					options={gstOptions}
 					placeholder="Choose a rate"
 					required
-					hint="The rate for this HSN/SAC code."
+					onchange={() => {
+						rateChosen = true;
+						filled = false;
+					}}
+					hint={filled && suggestion
+						? `${suggestion.note} Change it if your item differs.`
+						: 'The rate for this HSN/SAC code.'}
 					error={errors.gstRateBp}
 				/>
 			</section>

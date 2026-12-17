@@ -21,5 +21,7 @@
 		pricesIncludeGst={data.pricesIncludeGst}
 		ai={data.ai}
 		storeName={data.store.name}
+		hsnRates={data.hsnRates}
+		featured={data.featured}
 	/>
 </div>

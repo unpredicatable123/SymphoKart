@@ -2,6 +2,7 @@
 	import { formatDate, formatINR } from '$lib/format';
 	import { splitGst, splitTax } from '$lib/commerce/tax';
 	import { rupeesInWords } from '$lib/commerce/words';
+	import { PAYMENT_METHODS, isPaymentMethod } from '$lib/commerce/manual-order';
 	import { formatGstRate, stateName, taxCodeKind } from '$lib/tenant/gst';
 	import type { OrderAddress, OrderSeller } from '$lib/server/db/schema-store';
 
@@ -34,6 +35,9 @@
 			sgstPaise: number;
 			igstPaise: number;
 			totalPaise: number;
+			/** manual: entered by the store, paid outside SymphoKart. */
+			source?: string;
+			paymentMethod?: string | null;
 		};
 		items: {
 			id: string;
@@ -133,7 +137,7 @@
 				{stateName(a.stateCode)}
 				{a.pincode}
 			</p>
-			<p class="text-ink-mute">+91 {a.phone} · {order.email}</p>
+			<p class="text-ink-mute">+91 {a.phone}{order.email ? ` · ${order.email}` : ''}</p>
 			{#if order.customerGstin}
 				<p class="mt-1 font-mono text-[12px]">GSTIN: {order.customerGstin}</p>
 			{/if}
@@ -318,6 +322,8 @@
 		{/if}{#if gst && order.discountPaise}The discount is given on this invoice and GST is charged on
 			the value after it.
 		{/if}This is a computer-generated invoice and needs no signature.
-		{#if order.paidAt}Paid online through Razorpay.{/if}
+		{#if order.paidAt}{order.source === 'manual'
+				? `Paid to the store${order.paymentMethod && isPaymentMethod(order.paymentMethod) ? ` by ${PAYMENT_METHODS[order.paymentMethod]}` : ''}.`
+				: 'Paid online through Razorpay.'}{/if}
 	</footer>
 </article>

@@ -470,3 +470,17 @@ export async function setStock(
 		)
 	]);
 }
+
+/**
+ * The GST rate this store already uses for each HSN/SAC code (its latest
+ * product wins), so a new product with the same code gets the same rate.
+ */
+export async function hsnRatesInUse(storeId: string): Promise<Record<string, number>> {
+	const rows = await db
+		.selectDistinctOn([products.hsnSac], { code: products.hsnSac, rateBp: products.gstRateBp })
+		.from(products)
+		.where(eq(products.storeId, storeId))
+		.orderBy(products.hsnSac, desc(products.updatedAt))
+		.limit(500);
+	return Object.fromEntries(rows.filter((r) => r.code).map((r) => [r.code, r.rateBp]));
+}

@@ -36,7 +36,8 @@ export async function notifyCustomer(
 			.from(orders)
 			.where(and(eq(orders.storeId, store.id), eq(orders.id, orderId)))
 			.limit(1);
-		if (!o) return;
+		// A manual order may have no email: the store tells the customer itself.
+		if (!o?.email) return;
 		await sendEmail({
 			...orderUpdateEmail({
 				...build({ number: o.number }),

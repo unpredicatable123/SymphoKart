@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import Alert from '$lib/components/Alert.svelte';
 	import Notify from '$lib/components/Notify.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
@@ -20,6 +22,13 @@
 		if ('imageUpdated' in form) return 'Photos updated.';
 		return null;
 	});
+	const featuredError = $derived(
+		form && 'featuredError' in form
+			? String(form.featuredError)
+			: page.url.searchParams.get('featured') === 'full'
+				? 'Saved, but Featured products is full, so this one was not added. Untick another product first.'
+				: null
+	);
 </script>
 
 <svelte:head><title>{data.product.name} · {data.store.name}</title></svelte:head>
@@ -45,6 +54,7 @@
 
 	<Notify param="saved" value="new" message="Product added." />
 	<Notify on={form} message={notice} />
+	{#if featuredError}<Alert tone="warning">{featuredError}</Alert>{/if}
 
 	<ProductImages
 		images={data.images}
@@ -64,6 +74,8 @@
 			storeName={data.store.name}
 			productId={data.product.id}
 			hasPhoto={data.images.length > 0}
+			hsnRates={data.hsnRates}
+			featured={data.featured}
 		/>
 	{/key}
 </div>

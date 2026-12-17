@@ -169,6 +169,13 @@
       "when": 1797518268869,
       "tag": "0023_ticket_merchant_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797521180688,
+      "tag": "0024_manual_orders",
+      "breakpoints": true
     }
   ]
 }

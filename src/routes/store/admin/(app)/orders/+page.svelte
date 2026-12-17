@@ -83,7 +83,11 @@
 <svelte:head><title>{stage.title} · {data.store.name}</title></svelte:head>
 
 <div class="mx-auto max-w-6xl space-y-6">
-	<PageHeader title={stage.title} description={stage.description} />
+	<PageHeader title={stage.title} description={stage.description}>
+		{#snippet actions()}
+			<Button href="/admin/orders/new" icon="add">New order</Button>
+		{/snippet}
+	</PageHeader>
 
 	<NextStep result={done} onclose={() => (done = null)} ondone={follow} />
 
@@ -165,7 +169,7 @@
 						{/if}
 						<p class="text-ink-mute">
 							{when(o)}
-							{#if o.gatewayMode === 'test'}· Test mode{/if}
+							{#if o.source === 'manual'}· By hand{:else if o.gatewayMode === 'test'}· Test mode{/if}
 						</p>
 						{#if data.stage === 'transit'}
 							<p class="truncate text-ink-mute">

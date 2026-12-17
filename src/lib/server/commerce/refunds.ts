@@ -72,12 +72,15 @@ export async function createRefund(
 			fulfilment: orders.fulfilment,
 			totalPaise: orders.totalPaise,
 			refundedPaise: orders.refundedPaise,
-			paymentId: orders.razorpayPaymentId
+			paymentId: orders.razorpayPaymentId,
+			source: orders.source
 		})
 		.from(orders)
 		.where(and(eq(orders.storeId, storeId), eq(orders.id, orderId)))
 		.limit(1);
-	if (!order || !order.paymentId)
+	// A manual order was paid outside SymphoKart: the merchant gives the money back themselves.
+	const byHand = order?.source === 'manual';
+	if (!order || (!order.paymentId && !byHand))
 		return { ok: false, error: 'This order has no payment to refund.' };
 	if (
 		req.cancel &&
@@ -113,7 +116,8 @@ export async function createRefund(
 				update orders o
 				set refunded_paise = o.refunded_paise + ${req.amountPaise}, updated_at = now()
 				where o.store_id = ${storeId} and o.id = ${orderId}
-					and o.paid_at is not null and o.razorpay_payment_id is not null
+					and o.paid_at is not null
+					and (o.razorpay_payment_id is not null or o.source = 'manual')
 					and o.refunded_paise + ${req.amountPaise} <= o.total_paise
 					${cancelCond}
 				returning o.id
@@ -146,7 +150,19 @@ export async function createRefund(
 		return { ok: false, error: 'Choose the items to refund again.' };
 	}
 
-	const answer = await createRazorpayRefund(storeId, order.paymentId, {
+	if (byHand) {
+		await audit({
+			storeId,
+			actorType: 'merchant',
+			actorId,
+			action: req.cancel ? 'order.cancelled_refunded' : 'order.refunded',
+			metadata: { orderId, refundId, amountPaise: req.amountPaise, byHand: true }
+		});
+		await acceptRefund(store, refundId, { id: null, status: 'processed' }, current);
+		return { ok: true, refundId, state: 'processed' };
+	}
+
+	const answer = await createRazorpayRefund(storeId, order.paymentId!, {
 		amountPaise: req.amountPaise,
 		refundId
 	});
@@ -186,9 +202,16 @@ export async function createRefund(
  * puts stock back, cancels the order if asked, numbers the credit note and
  * tells the customer.
  */
-async function acceptRefund(store: StoreRef, refundId: string, r: RazorpayRefund, current: URL) {
+async function acceptRefund(
+	store: StoreRef,
+	refundId: string,
+	/** id null: a manual order, refunded by the merchant outside SymphoKart. */
+	r: Pick<RazorpayRefund, 'status'> & { id: string | null },
+	current: URL
+) {
 	const storeId = store.id;
 	const processed = r.status === 'processed';
+	const byHand = r.id === null;
 	const result = await db.execute(sql`
 		with ref as (
 			update refunds
@@ -225,7 +248,9 @@ async function acceptRefund(store: StoreRef, refundId: string, r: RazorpayRefund
 		type: won.cancels_order ? 'cancelled' : 'refund',
 		message: won.cancels_order
 			? `Order cancelled and ${amount} refunded`
-			: `${amount} refunded to the original payment method`,
+			: byHand
+				? `${amount} refunded by the store`
+				: `${amount} refunded to the original payment method`,
 		actor: 'merchant'
 	});
 	await notifyCustomer(store, orderId, current, `refund/${refundId}`, ({ number }) =>
@@ -236,7 +261,9 @@ async function acceptRefund(store: StoreRef, refundId: string, r: RazorpayRefund
 					preheader: `Order #${number} was cancelled and ${amount} refunded.`,
 					paragraphs: [
 						`Your order #${number} has been cancelled and a refund of ${amount} has been started.`,
-						'It goes back to the card, UPI or bank account you paid with, usually within 5 to 7 working days.'
+						byHand
+							? 'The store will return it to you the way you paid.'
+							: 'It goes back to the card, UPI or bank account you paid with, usually within 5 to 7 working days.'
 					],
 					tag: 'order_cancelled'
 				}
@@ -246,7 +273,9 @@ async function acceptRefund(store: StoreRef, refundId: string, r: RazorpayRefund
 					preheader: `A refund of ${amount} for order #${number} is on its way.`,
 					paragraphs: [
 						`A refund of ${amount} for your order #${number} has been started.`,
-						'It goes back to the card, UPI or bank account you paid with, usually within 5 to 7 working days.'
+						byHand
+							? 'The store will return it to you the way you paid.'
+							: 'It goes back to the card, UPI or bank account you paid with, usually within 5 to 7 working days.'
 					],
 					tag: 'order_refunded'
 				}

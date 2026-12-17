@@ -126,6 +126,7 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'order.delivered': { text: 'Marked an order delivered', icon: 'where_to_vote' },
 	'order.refunded': { text: 'Refunded an order', icon: 'currency_rupee' },
 	'order.cancelled_refunded': { text: 'Cancelled and refunded an order', icon: 'block' },
+	'order.manual_created': { text: 'Entered an order by hand', icon: 'edit_note' },
 	'return.requested': { text: 'Return requested', icon: 'assignment_return' },
 	'return.approved': { text: 'Approved a return', icon: 'thumb_up' },
 	'return.rejected': { text: 'Declined a return', icon: 'thumb_down' },

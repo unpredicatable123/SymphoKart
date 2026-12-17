@@ -4,9 +4,12 @@ import { categoryOptions } from '$lib/server/commerce/categories';
 import {
 	deleteProduct,
 	getProduct,
+	hsnRatesInUse,
 	saveProduct,
 	setProductStatus
 } from '$lib/server/commerce/products';
+import { isFeatured, setFeatured } from '$lib/server/storefront/home';
+import { canAccess } from '$lib/identity/merchant-access';
 import { getProfile } from '$lib/server/tenant/profile';
 import { aiWriterStatus } from '$lib/server/ai/writer';
 import {
@@ -36,11 +39,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	// Always looked up together with this store's id: another store's product is a 404.
 	const found = UUID.test(params.id) ? await getProduct(store.id, params.id) : null;
 	if (!found) error(404, 'This product does not exist.');
-	const [categories, profile, images, ai] = await Promise.all([
+	const canFeature = canAccess(user.access, 'storefront');
+	const [categories, profile, images, ai, hsnRates, featured] = await Promise.all([
 		categoryOptions(store.id),
 		getProfile(store.id),
 		listImages(store.id, params.id),
-		aiWriterStatus(store.id)
+		aiWriterStatus(store.id),
+		hsnRatesInUse(store.id),
+		canFeature ? isFeatured(store.id, params.id) : null
 	]);
 	return {
 		// The writer drafts text; a read-only support viewer cannot use it.
@@ -57,7 +63,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		links: productLinks(found.product, store.status === 'live', user.access),
 		draft: toDraft(found.product, found.variants),
 		categories,
-		pricesIncludeGst: profile?.pricesIncludeGst ?? true
+		pricesIncludeGst: profile?.pricesIncludeGst ?? true,
+		hsnRates,
+		// null: this person does not arrange the home page (Catalog staff).
+		featured
 	};
 };
 
@@ -65,12 +74,22 @@ export const actions: Actions = {
 	save: async ({ request, locals, params }) => {
 		const { store, user } = requireMerchant(locals);
 		if (!UUID.test(params.id)) error(404, 'This product does not exist.');
-		const draft = readProductForm(await request.formData());
+		const form = await request.formData();
+		const draft = readProductForm(form);
 		const { value, errors } = validateProduct(draft);
 		if (!value) return fail(400, { values: draft, errors });
 
 		const result = await saveProduct(store.id, user.id, params.id, value);
 		if (!result.ok) return fail(400, { values: draft, errors: result.errors });
+		if (canAccess(user.access, 'storefront') && form.has('featuredShown')) {
+			const featured = await setFeatured(
+				store.id,
+				user.id,
+				params.id,
+				form.get('featured') === 'on'
+			);
+			if (!featured.ok) return { saved: true, featuredError: featured.error };
+		}
 		return { saved: true };
 	},
 

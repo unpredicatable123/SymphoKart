@@ -24,7 +24,7 @@ export async function salesByDay(storeId: string, mode: 'test' | 'live') {
 				count(*)::int as orders,
 				sum(total_paise - refunded_paise)::bigint as net
 			from orders
-			where store_id = ${storeId} and paid_at is not null and gateway_mode = ${mode}
+			where store_id = ${storeId} and paid_at is not null and (gateway_mode = ${mode} or source = 'manual')
 				and paid_at >= now() - interval '${sql.raw(String(DASHBOARD_DAYS + 1))} days'
 			group by 1
 		)
@@ -48,7 +48,7 @@ export async function topProducts(storeId: string, mode: 'test' | 'live', limit 
 			sum(i.total_paise)::bigint as gross
 		from order_items i
 		join orders o on o.store_id = i.store_id and o.id = i.order_id
-		where i.store_id = ${storeId} and o.paid_at is not null and o.gateway_mode = ${mode}
+		where i.store_id = ${storeId} and o.paid_at is not null and (o.gateway_mode = ${mode} or o.source = 'manual')
 			and o.paid_at >= now() - interval '${sql.raw(String(DASHBOARD_DAYS))} days'
 		group by i.product_id
 		having sum(i.quantity - i.refunded_quantity) > 0
