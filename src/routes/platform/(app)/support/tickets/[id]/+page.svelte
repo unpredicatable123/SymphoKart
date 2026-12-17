@@ -4,7 +4,6 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import Alert from '$lib/components/Alert.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import SelectField from '$lib/components/SelectField.svelte';
 	import TextareaField from '$lib/components/TextareaField.svelte';
 	import TicketThread from '$lib/components/support/TicketThread.svelte';
 	import SupportAccessPanel from '$lib/components/support/SupportAccessPanel.svelte';
@@ -12,8 +11,8 @@
 	import {
 		CATEGORY_LABEL,
 		STATUS_LABEL_TEAM,
+		MESSAGE_MAX,
 		STATUS_TONE,
-		TICKET_STATUSES,
 		ticketRef
 	} from '$lib/tickets';
 
@@ -32,8 +31,6 @@
 			after?.();
 		};
 	};
-
-	const statusOptions = TICKET_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL_TEAM[s] }));
 </script>
 
 <svelte:head><title>{ref} {t.subject} · Sympho Admin</title></svelte:head>
@@ -70,11 +67,7 @@
 					value={(form && 'body' in form && form.body) || ''}
 					error={form && 'replyError' in form ? form.replyError : null}
 				/>
-				<div class="flex flex-wrap items-center justify-between gap-3">
-					<label class="inline-flex items-center gap-2 text-ui text-ink-soft">
-						<input type="checkbox" name="resolve" class="size-4 accent-brand" />
-						Mark as resolved
-					</label>
+				<div class="flex justify-end">
 					<Button type="submit" icon="send" loading={busy === 'reply'}>Send reply</Button>
 				</div>
 			</form>
@@ -101,15 +94,64 @@
 				</dl>
 			</section>
 
-			<form
-				method="POST"
-				action="?/update"
-				class="card space-y-3 p-4"
-				use:enhance={submit('update')}
-			>
-				<SelectField label="Status" name="status" value={t.status} options={statusOptions} />
-				<Button type="submit" variant="secondary" block loading={busy === 'update'}>Save</Button>
-			</form>
+			{#if t.status !== 'resolved'}
+				<!-- Only the team closes a ticket, and the merchant is always told what was fixed. -->
+				<form
+					method="POST"
+					action="?/resolve"
+					class="card space-y-3 p-4"
+					use:enhance={submit('resolve')}
+				>
+					<h2 class="text-ui font-semibold text-ink">Mark as resolved</h2>
+					<TextareaField
+						label="What was fixed?"
+						name="note"
+						rows={3}
+						maxlength={MESSAGE_MAX}
+						required
+						placeholder="The GSTIN on your invoices is corrected."
+						value={(form && 'note' in form && form.note) || ''}
+						error={form && 'resolveError' in form ? form.resolveError : null}
+						hint="Added to the conversation and emailed to the merchant."
+					/>
+					<Button type="submit" icon="task_alt" block loading={busy === 'resolve'}>
+						Resolve and email
+					</Button>
+				</form>
+			{:else}
+				<section class="card space-y-3 p-4" aria-labelledby="resolved-heading">
+					<h2 id="resolved-heading" class="flex items-center gap-2 text-ui font-semibold text-ink">
+						<Icon name="task_alt" size={18} class="text-brand-strong" /> Resolved
+					</h2>
+					{#if t.resolvedAt}
+						<p class="text-meta text-ink-mute">{formatDateTime(t.resolvedAt)}</p>
+					{/if}
+					<div class="flex flex-wrap gap-2">
+						<form method="POST" action="?/resend" use:enhance={submit('resend')}>
+							<Button
+								type="submit"
+								size="sm"
+								variant={form && 'resend' in form ? 'primary' : 'secondary'}
+								icon="forward_to_inbox"
+								loading={busy === 'resend'}
+							>
+								Resend email
+							</Button>
+						</form>
+						<form method="POST" action="?/reopen" use:enhance={submit('reopen')}>
+							<Button
+								type="submit"
+								size="sm"
+								variant="ghost"
+								icon="undo"
+								loading={busy === 'reopen'}
+							>
+								Reopen
+							</Button>
+						</form>
+					</div>
+				</section>
+			{/if}
 
 			<section id="support-access" class="card space-y-3 p-4" aria-labelledby="access-heading">
 				<h2 id="access-heading" class="text-ui font-semibold text-ink">Support access</h2>

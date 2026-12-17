@@ -552,7 +552,7 @@ export async function endSupportAccessAsMerchant(
 export async function closeTicketSupportAccess(
 	storeId: string,
 	ticketId: string,
-	merchantUserId: string
+	actor: { type: 'platform' | 'merchant'; id: string }
 ): Promise<number> {
 	const now = new Date();
 	const [ended, withdrawn] = await Promise.all([
@@ -595,17 +595,17 @@ export async function closeTicketSupportAccess(
 		...ended.map((r) =>
 			auditInsert({
 				storeId,
-				actorType: 'merchant',
-				actorId: merchantUserId,
+				actorType: actor.type,
+				actorId: actor.id,
 				action: 'support.ended',
-				metadata: { requestId: r.id, by: 'merchant', reason: 'ticket resolved' }
+				metadata: { requestId: r.id, by: actor.type, reason: 'ticket resolved' }
 			})
 		),
 		...withdrawn.map((r) =>
 			auditInsert({
 				storeId,
-				actorType: 'merchant',
-				actorId: merchantUserId,
+				actorType: actor.type,
+				actorId: actor.id,
 				action: 'support.cancelled',
 				metadata: { requestId: r.id, reason: 'ticket resolved' }
 			})

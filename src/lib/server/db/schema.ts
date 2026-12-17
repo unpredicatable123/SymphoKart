@@ -519,7 +519,9 @@ export const supportTickets = pgTable(
 		}),
 		createdAt: createdAt(),
 		lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
-		resolvedAt: timestamp('resolved_at', { withTimezone: true })
+		resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+		/** When someone at the store last opened the ticket: a resolution after it is "new" in Help. */
+		merchantSeenAt: timestamp('merchant_seen_at', { withTimezone: true })
 	},
 	(t) => [
 		unique('support_tickets_number_key').on(t.number),

@@ -46,6 +46,11 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'ticket.replied': { text: 'Replied to a support ticket', icon: 'reply' },
 	'ticket.replied_resolved': { text: 'Replied and resolved a ticket', icon: 'task_alt' },
 	'ticket.resolved': { text: 'Marked a ticket resolved', icon: 'task_alt' },
+	'ticket.resolved_emailed': {
+		text: 'Resolved a ticket and emailed the merchant',
+		icon: 'task_alt'
+	},
+	'ticket.reopened': { text: 'Reopened a ticket', icon: 'undo' },
 	'ticket.updated': { text: 'Updated a ticket', icon: 'edit' },
 	'billing.settings_updated': { text: 'Changed the billing settings', icon: 'tune' },
 	'report.downloaded': { text: 'Downloaded a report', icon: 'download' },

@@ -11,6 +11,7 @@ import { merchantNav, type NavGroup, type WorkKey } from '$lib/navigation';
 import { catalogSummary } from '$lib/server/commerce/products';
 import { getRazorpayConnection } from '$lib/server/payment/razorpay';
 import { getProfile } from '$lib/server/tenant/profile';
+import { unseenTicketCount } from '$lib/server/platform-ops/tickets';
 import { setupFlow, type SetupFlow, type SetupState, type SetupStep } from './setup';
 
 export type WorkCounts = Record<WorkKey, number>;
@@ -22,7 +23,10 @@ export async function workCounts(
 ): Promise<WorkCounts> {
 	const orders = canAccess(access, 'orders');
 	const catalog = canAccess(access, 'catalog');
-	const counts: WorkCounts = { pack: 0, ship: 0, transit: 0, returns: 0, outOfStock: 0 };
+	const counts: WorkCounts = { pack: 0, ship: 0, transit: 0, returns: 0, outOfStock: 0, help: 0 };
+	// Support visitors are not the merchant: what SymphoKart sent stays "new" for the store.
+	if (canAccess(access, 'help') && access !== 'support')
+		counts.help = await unseenTicketCount(storeId);
 	if (!orders && !catalog) return counts;
 	const result = await db.execute(sql`
 		select

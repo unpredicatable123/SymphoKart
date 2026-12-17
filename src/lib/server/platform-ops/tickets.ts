@@ -18,10 +18,15 @@ import {
 	ticketMessages
 } from '$lib/server/db/schema';
 import { auditInsert } from './audit';
+import { closeTicketSupportAccess } from './support-access';
 import { sendEmail } from '$lib/server/communication/email';
-import { ticketAlertEmail, ticketReplyEmail } from '$lib/server/communication/templates';
+import {
+	ticketAlertEmail,
+	ticketReplyEmail,
+	ticketResolvedEmail
+} from '$lib/server/communication/templates';
 import { platformUrl, rootUrl, storeUrl } from '$lib/server/tenant/urls';
-import { ticketRef, type TicketCategory, type TicketStatus } from '$lib/tickets';
+import { ticketRef, type TicketCategory } from '$lib/tickets';
 
 const author = alias(merchantUsers, 'ticket_author');
 const assignee = alias(platformUsers, 'ticket_assignee');
@@ -37,6 +42,7 @@ const ticketColumns = {
 	createdAt: supportTickets.createdAt,
 	lastMessageAt: supportTickets.lastMessageAt,
 	resolvedAt: supportTickets.resolvedAt,
+	merchantSeenAt: supportTickets.merchantSeenAt,
 	authorName: author.name,
 	authorEmail: author.email,
 	assignedPlatformUserId: supportTickets.assignedPlatformUserId,
@@ -225,27 +231,75 @@ export async function merchantReply(
 	return true;
 }
 
-export async function merchantResolve(storeId: string, userId: string, id: string) {
+/**
+ * "Still a problem": the merchant reopens a ticket the team resolved. It goes
+ * back to the team's queue with a note in the conversation, and the team inbox
+ * is told. Only the SymphoKart team closes tickets.
+ */
+export async function merchantReopen(store: StoreRef, user: MerchantRef, id: string, current: URL) {
+	const body = 'Reopened: the problem is still there.';
 	const [row] = await db
 		.update(supportTickets)
-		.set({ status: 'resolved', resolvedAt: new Date() })
+		.set({ status: 'open', resolvedAt: null, lastMessageAt: new Date() })
+		.where(
+			and(
+				eq(supportTickets.storeId, store.id),
+				eq(supportTickets.id, id),
+				eq(supportTickets.status, 'resolved')
+			)
+		)
+		.returning({ number: supportTickets.number, subject: supportTickets.subject });
+	if (!row) return false;
+	await db.batch([
+		db.insert(ticketMessages).values({
+			storeId: store.id,
+			ticketId: id,
+			authorType: 'merchant',
+			merchantUserId: user.id,
+			body
+		}),
+		auditInsert({
+			storeId: store.id,
+			actorType: 'merchant',
+			actorId: user.id,
+			action: 'ticket.reopened',
+			metadata: { ticketId: id }
+		})
+	]);
+	await alertTeam({
+		kind: 'reply',
+		ticketId: id,
+		number: row.number,
+		subject: row.subject,
+		storeName: store.name,
+		from: `${user.name} <${user.email}>`,
+		body,
+		current
+	});
+	return true;
+}
+
+/** Someone at the store opened the ticket: whatever SymphoKart sent is no longer new. */
+export async function markTicketSeen(storeId: string, id: string) {
+	await db
+		.update(supportTickets)
+		.set({ merchantSeenAt: new Date() })
+		.where(and(eq(supportTickets.storeId, storeId), eq(supportTickets.id, id)));
+}
+
+/** Tickets with a reply or a resolution from SymphoKart not opened yet: the number beside Help. */
+export async function unseenTicketCount(storeId: string): Promise<number> {
+	const [row] = await db
+		.select({ n: sql<number>`count(*)::int` })
+		.from(supportTickets)
 		.where(
 			and(
 				eq(supportTickets.storeId, storeId),
-				eq(supportTickets.id, id),
-				sql`${supportTickets.status} <> 'resolved'`
+				sql`${supportTickets.status} in ('answered', 'resolved')`,
+				sql`(${supportTickets.merchantSeenAt} is null or ${supportTickets.merchantSeenAt} < ${supportTickets.lastMessageAt})`
 			)
-		)
-		.returning({ id: supportTickets.id });
-	if (!row) return false;
-	await auditInsert({
-		storeId,
-		actorType: 'merchant',
-		actorId: userId,
-		action: 'ticket.resolved',
-		metadata: { ticketId: id }
-	});
-	return true;
+		);
+	return row?.n ?? 0;
 }
 
 /** Tickets waiting on the merchant, for the Home alert. */
@@ -314,13 +368,11 @@ export async function platformReply(args: {
 	id: string;
 	platformUser: { id: string; name: string };
 	body: string;
-	resolve: boolean;
 	current: URL;
 }) {
 	const t = await getTicket(args.id);
 	if (!t) return null;
 	const now = new Date();
-	const status: TicketStatus = args.resolve ? 'resolved' : 'answered';
 	await db.batch([
 		db.insert(ticketMessages).values({
 			storeId: t.ticket.storeId,
@@ -332,9 +384,9 @@ export async function platformReply(args: {
 		db
 			.update(supportTickets)
 			.set({
-				status,
+				status: 'answered',
 				lastMessageAt: now,
-				resolvedAt: args.resolve ? now : null,
+				resolvedAt: null,
 				// Whoever answers an unassigned ticket takes it.
 				assignedPlatformUserId: sql`coalesce(${supportTickets.assignedPlatformUserId}, ${args.platformUser.id}::uuid)`
 			})
@@ -343,7 +395,7 @@ export async function platformReply(args: {
 			storeId: t.ticket.storeId,
 			actorType: 'platform',
 			actorId: args.platformUser.id,
-			action: args.resolve ? 'ticket.replied_resolved' : 'ticket.replied',
+			action: 'ticket.replied',
 			metadata: { ticketId: args.id }
 		})
 	]);
@@ -359,7 +411,6 @@ export async function platformReply(args: {
 				storeName: t.ticket.storeName,
 				repliedBy: args.platformUser.name,
 				body: args.body,
-				resolved: args.resolve,
 				ticketUrl: storeUrl(args.current, t.ticket.storeSlug, `/admin/help/${args.id}`)
 			})
 		);
@@ -370,27 +421,148 @@ export async function platformReply(args: {
 	}
 }
 
-export async function updateTicket(
-	id: string,
-	platformUserId: string,
-	change: { status: TicketStatus }
-) {
+/** Who hears that a ticket is resolved: whoever raised it, and the store owner if that was a staff member. */
+async function resolutionRecipients(storeId: string, authorEmail: string, authorName: string) {
+	const [owner] = await db
+		.select({ email: merchantUsers.email, name: merchantUsers.name })
+		.from(merchantUsers)
+		.where(and(eq(merchantUsers.storeId, storeId), eq(merchantUsers.role, 'owner')))
+		.limit(1);
+	const list = [{ email: authorEmail, name: authorName }];
+	if (owner && owner.email.toLowerCase() !== authorEmail.toLowerCase()) list.push(owner);
+	return list;
+}
+
+async function emailResolution(
+	t: NonNullable<Awaited<ReturnType<typeof getTicket>>>['ticket'],
+	resolvedBy: string,
+	note: string,
+	accessEnded: boolean,
+	current: URL
+): Promise<'sent' | 'failed'> {
+	const to = await resolutionRecipients(t.storeId, t.authorEmail, t.authorName);
+	try {
+		for (const r of to) {
+			await sendEmail(
+				ticketResolvedEmail({
+					homeUrl: rootUrl(current),
+					to: r.email,
+					name: r.name,
+					ref: ticketRef(t.number),
+					subject: t.subject,
+					storeName: t.storeName,
+					resolvedBy,
+					note,
+					accessEnded,
+					ticketUrl: storeUrl(current, t.storeSlug, `/admin/help/${t.id}`)
+				})
+			);
+		}
+		return 'sent';
+	} catch (err) {
+		console.error(`[email] Ticket resolved ${t.id} failed:`, (err as Error).message);
+		return 'failed';
+	}
+}
+
+/**
+ * The team resolves a ticket: what was fixed goes into the conversation, the
+ * ticket closes, any support access on it ends, and the merchant is emailed.
+ * A failed email never undoes the resolution; it can be sent again.
+ */
+export async function resolveTicket(args: {
+	id: string;
+	platformUser: { id: string; name: string };
+	note: string;
+	current: URL;
+}) {
+	const t = await getTicket(args.id);
+	if (!t) return null;
+	if (t.ticket.status === 'resolved') return { delivery: 'already' as const, accessEnded: false };
+	const now = new Date();
+	await db.batch([
+		db.insert(ticketMessages).values({
+			storeId: t.ticket.storeId,
+			ticketId: args.id,
+			authorType: 'platform',
+			platformUserId: args.platformUser.id,
+			body: args.note
+		}),
+		db
+			.update(supportTickets)
+			.set({
+				status: 'resolved',
+				resolvedAt: now,
+				lastMessageAt: now,
+				assignedPlatformUserId: sql`coalesce(${supportTickets.assignedPlatformUserId}, ${args.platformUser.id}::uuid)`
+			})
+			.where(and(eq(supportTickets.storeId, t.ticket.storeId), eq(supportTickets.id, args.id)))
+	]);
+	const accessEnded =
+		(await closeTicketSupportAccess(t.ticket.storeId, args.id, {
+			type: 'platform',
+			id: args.platformUser.id
+		})) > 0;
+	const delivery = await emailResolution(
+		t.ticket,
+		args.platformUser.name,
+		args.note,
+		accessEnded,
+		args.current
+	);
+	await auditInsert({
+		storeId: t.ticket.storeId,
+		actorType: 'platform',
+		actorId: args.platformUser.id,
+		action: 'ticket.resolved_emailed',
+		metadata: { ticketId: args.id, emailed: delivery === 'sent', accessEnded }
+	});
+	return { delivery, accessEnded };
+}
+
+/** Send the resolution email again, with the team's last message as what was fixed. */
+export async function resendResolution(args: {
+	id: string;
+	platformUser: { id: string; name: string };
+	current: URL;
+}) {
+	const t = await getTicket(args.id);
+	if (!t || t.ticket.status !== 'resolved') return null;
+	const last = [...t.messages].reverse().find((m) => m.authorType === 'platform');
+	if (!last) return null;
+	const delivery = await emailResolution(
+		t.ticket,
+		last.authorName ?? args.platformUser.name,
+		last.body,
+		false,
+		args.current
+	);
+	if (delivery === 'sent') {
+		await auditInsert({
+			storeId: t.ticket.storeId,
+			actorType: 'platform',
+			actorId: args.platformUser.id,
+			action: 'ticket.resolved_emailed',
+			metadata: { ticketId: args.id, emailed: true, resent: true }
+		});
+	}
+	return delivery;
+}
+
+/** The team opens a resolved ticket again (no email: the next reply tells the merchant). */
+export async function reopenTicket(id: string, platformUserId: string) {
 	const [row] = await db
 		.update(supportTickets)
-		.set({
-			status: change.status,
-			resolvedAt:
-				change.status === 'resolved' ? sql`coalesce(${supportTickets.resolvedAt}, now())` : null
-		})
-		.where(eq(supportTickets.id, id))
+		.set({ status: 'open', resolvedAt: null })
+		.where(and(eq(supportTickets.id, id), eq(supportTickets.status, 'resolved')))
 		.returning({ storeId: supportTickets.storeId });
 	if (!row) return false;
 	await auditInsert({
 		storeId: row.storeId,
 		actorType: 'platform',
 		actorId: platformUserId,
-		action: 'ticket.updated',
-		metadata: { ticketId: id, ...change }
+		action: 'ticket.reopened',
+		metadata: { ticketId: id }
 	});
 	return true;
 }

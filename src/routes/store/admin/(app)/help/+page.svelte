@@ -120,7 +120,14 @@
 									]} · by {t.authorName}
 								</p>
 							</div>
-							<Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL_MERCHANT[t.status]}</Badge>
+							{#if t.status !== 'open' && (!t.merchantSeenAt || new Date(t.merchantSeenAt) < new Date(t.lastMessageAt))}
+								<Badge tone="info">New</Badge>
+							{/if}
+							<Badge tone={STATUS_TONE[t.status]}>
+								{t.status === 'resolved'
+									? 'Resolved by SymphoKart'
+									: STATUS_LABEL_MERCHANT[t.status]}
+							</Badge>
 							<span class="w-24 text-right text-meta text-ink-mute">
 								{relativeTime(t.lastMessageAt, data.now)}
 							</span>

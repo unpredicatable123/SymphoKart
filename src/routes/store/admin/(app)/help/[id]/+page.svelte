@@ -51,14 +51,23 @@
 	<header class="space-y-2">
 		<div class="flex flex-wrap items-center gap-2">
 			<span class="font-mono text-meta text-ink-mute">{ticketRef(t.number)}</span>
-			<Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL_MERCHANT[t.status]}</Badge>
+			{#if t.status === 'resolved'}
+				<Badge tone="success">Resolved by SymphoKart</Badge>
+				{#if t.resolvedAt}
+					<span class="text-meta text-ink-mute">{formatDateTime(t.resolvedAt)}</span>
+				{/if}
+			{:else}
+				<Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL_MERCHANT[t.status]}</Badge>
+			{/if}
 			<span class="text-meta text-ink-mute">{CATEGORY_LABEL[t.category]}</span>
 		</div>
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<h1 class="text-2xl font-semibold text-ink">{t.subject}</h1>
-			{#if t.status !== 'resolved'}
-				<form method="POST" action="?/resolve" use:enhance={submit('resolve')}>
-					<Button type="submit" icon="task_alt" loading={busy === 'resolve'}>Issue resolved</Button>
+			{#if t.status === 'resolved'}
+				<form method="POST" action="?/reopen" use:enhance={submit('reopen')}>
+					<Button type="submit" variant="secondary" icon="undo" loading={busy === 'reopen'}>
+						Still a problem? Reopen
+					</Button>
 				</form>
 			{/if}
 		</div>

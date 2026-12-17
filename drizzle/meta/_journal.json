@@ -162,6 +162,13 @@
       "when": 1797434313346,
       "tag": "0022_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797518268869,
+      "tag": "0023_ticket_merchant_seen",
+      "breakpoints": true
     }
   ]
 }

@@ -1,9 +1,13 @@
 import { error, fail } from '@sveltejs/kit';
 import { requireMerchant } from '$lib/server/identity/guards';
-import { getStoreTicket, merchantReply, merchantResolve } from '$lib/server/platform-ops/tickets';
+import {
+	getStoreTicket,
+	markTicketSeen,
+	merchantReopen,
+	merchantReply
+} from '$lib/server/platform-ops/tickets';
 import {
 	approveSupportRequest,
-	closeTicketSupportAccess,
 	declineSupportRequest,
 	endSupportAccessAsMerchant,
 	ticketSupportRequests
@@ -37,6 +41,8 @@ const requestId = (form: FormData) => {
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const { store, user } = requireMerchant(locals);
 	const t = await ticketOr404(store.id, params.id);
+	// Whatever SymphoKart sent is no longer new (not for a support visitor).
+	if (!locals.supportViewer) await markTicketSeen(store.id, t.ticket.id);
 	return {
 		...t,
 		access: await ticketSupportRequests(store.id, t.ticket.id),
@@ -56,18 +62,12 @@ export const actions: Actions = {
 		return { tone: 'success' as const, message: 'Reply sent to SymphoKart.' };
 	},
 
-	resolve: async ({ locals, params }) => {
+	/** Only SymphoKart closes tickets; the merchant can say the problem is still there. */
+	reopen: async ({ locals, params, url }) => {
 		const { store, user } = requireMerchant(locals);
 		const { ticket } = await ticketOr404(store.id, params.id);
-		await merchantResolve(store.id, user.id, ticket.id);
-		// Resolved means SymphoKart no longer needs to look inside the store.
-		const closed = await closeTicketSupportAccess(store.id, ticket.id, user.id);
-		return {
-			tone: 'success' as const,
-			message: closed
-				? 'Marked as resolved, and SymphoKart’s access to your store has ended.'
-				: 'Marked as resolved. Reply any time to open it again.'
-		};
+		await merchantReopen(store, user, ticket.id, url);
+		return { tone: 'success' as const, message: 'Reopened. The SymphoKart team will look again.' };
 	},
 
 	approve: async ({ locals, request }) => {

@@ -1111,7 +1111,6 @@ export type TicketReplyInput = Brand & {
 	storeName: string;
 	repliedBy: string;
 	body: string;
-	resolved: boolean;
 	ticketUrl: string;
 };
 
@@ -1130,9 +1129,7 @@ export function ticketReplyEmail(i: TicketReplyInput): Email {
 			messageHtml(i.body),
 			button(i.ticketUrl, 'View and reply'),
 			note(
-				i.resolved
-					? 'We have marked this ticket as resolved. Reply in your admin if anything is still wrong and it opens again.'
-					: 'Reply from Help in your store admin. Replies to this email are not added to the ticket.'
+				'Reply from Help in your store admin. Replies to this email are not added to the ticket.'
 			)
 		].join('\n')
 	});
@@ -1154,6 +1151,70 @@ export function ticketReplyEmail(i: TicketReplyInput): Email {
 		html,
 		text,
 		tag: 'ticket_reply'
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Ticket resolved by the SymphoKart team
+// ---------------------------------------------------------------------------
+
+export type TicketResolvedInput = Brand & {
+	to: string;
+	name: string;
+	ref: string;
+	subject: string;
+	storeName: string;
+	resolvedBy: string;
+	/** What was fixed, as the team wrote it. */
+	note: string;
+	/** Support access on the ticket ended with it. */
+	accessEnded: boolean;
+	ticketUrl: string;
+};
+
+export function ticketResolvedEmail(i: TicketResolvedInput): Email {
+	const firstName = firstNameOf(i.name);
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `${i.ref} is resolved: ${i.subject}`,
+		heading: `${i.ref} is resolved`,
+		footerReason: `You are receiving this because of a support ticket for ${i.storeName} on SymphoKart.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.resolvedBy)} from SymphoKart has resolved your ticket <strong style="color:${C.ink}">${e(i.subject)}</strong>.`
+			),
+			paragraph(`<strong style="color:${C.ink}">What we did:</strong>`),
+			messageHtml(i.note),
+			...(i.accessEnded ? [paragraph('SymphoKart’s access to your store has ended.')] : []),
+			button(i.ticketUrl, 'Open ticket'),
+			note(
+				'Still not working? Open the ticket and choose Reopen, or reply, and it goes back to our team.'
+			)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.resolvedBy} from SymphoKart has resolved your ticket "${i.subject}" (${i.ref}).`,
+		'',
+		'What we did:',
+		i.note,
+		'',
+		...(i.accessEnded ? ['SymphoKart’s access to your store has ended.', ''] : []),
+		'Open the ticket:',
+		i.ticketUrl,
+		'',
+		'Still not working? Open the ticket and choose Reopen, or reply, and it goes back to our team.',
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `[${i.ref}] Resolved: ${i.subject}`,
+		html,
+		text,
+		tag: 'ticket_resolved'
 	};
 }
 

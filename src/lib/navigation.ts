@@ -32,7 +32,8 @@ export type NavItem = {
 };
 
 /** Work a merchant can have waiting. */
-export type WorkKey = 'pack' | 'ship' | 'transit' | 'returns' | 'outOfStock';
+/** help: tickets with a reply or a resolution from SymphoKart not opened yet. */
+export type WorkKey = 'pack' | 'ship' | 'transit' | 'returns' | 'outOfStock' | 'help';
 
 export type NavTab = {
 	name: string;
@@ -255,8 +256,9 @@ export const merchantNav: NavGroup[] = [
 				hint: 'Ask SymphoKart for help',
 				phase: 4,
 				ready: true,
+				counts: ['help'],
 				tabs: [
-					{ name: 'Tickets', href: '/admin/help' },
+					{ name: 'Tickets', href: '/admin/help', counts: 'help' },
 					{ name: 'Support access', href: '/admin/settings/support' }
 				]
 			}
