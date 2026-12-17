@@ -5,12 +5,14 @@
 	import Alert from '$lib/components/Alert.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from '$lib/components/storefront/Photo.svelte';
 	import Stars from '$lib/components/storefront/Stars.svelte';
 	import SectionHeading from '$lib/components/storefront/themes/SectionHeading.svelte';
 	import ProductGrid from '$lib/components/storefront/ProductGrid.svelte';
 	import { formatDate, formatINR } from '$lib/format';
 	import { formatGstRate } from '$lib/tenant/gst';
 	import { reveal } from '$lib/storefront/motion';
+	import { absolute, jsonLdScript, metaText, productJsonLd } from '$lib/storefront/seo';
 
 	/**
 	 * Product page: a swipeable gallery (hover to zoom on desktop), details that
@@ -178,6 +180,32 @@
 		if (open === null) open = panels[0]?.id ?? null;
 	});
 
+	// ---- Search engines and link previews ---------------------------------------
+	const seo = $derived({
+		title: p.seoTitle || `${p.name} · ${data.store.name}`,
+		description: p.seoDescription || metaText(p.description),
+		url: absolute(data.siteBase, `/products/${p.slug}`),
+		image: data.images[0] ? absolute(data.siteBase, data.images[0].url) : null,
+		jsonLd: jsonLdScript(
+			productJsonLd({
+				base: data.siteBase,
+				storeName: data.store.name,
+				name: p.name,
+				description: p.description,
+				slug: p.slug,
+				images: data.images.map((i) => i.url),
+				category:
+					p.categoryName && p.categorySlug ? { name: p.categoryName, slug: p.categorySlug } : null,
+				variants: data.variants,
+				// Sellers without GST charge none, so their price is also the full price.
+				taxIncluded: !s.gstRegistered || s.pricesIncludeGst,
+				rating: data.rating.average
+					? { average: data.rating.average, count: data.rating.count }
+					: null
+			})
+		)
+	});
+
 	// ---- Share -----------------------------------------------------------------
 	let copied = $state(false);
 	async function share() {
@@ -197,8 +225,20 @@
 </script>
 
 <svelte:head>
-	<title>{p.name} · {data.store.name}</title>
-	<meta name="description" content={p.description.slice(0, 160)} />
+	<title>{seo.title}</title>
+	{#if seo.description}<meta name="description" content={seo.description} />{/if}
+	<link rel="canonical" href={seo.url} />
+	<meta property="og:type" content="product" />
+	<meta property="og:site_name" content={data.store.name} />
+	<meta property="og:title" content={seo.title} />
+	{#if seo.description}<meta property="og:description" content={seo.description} />{/if}
+	<meta property="og:url" content={seo.url} />
+	{#if seo.image}
+		<meta property="og:image" content={seo.image} />
+		<meta name="twitter:card" content="summary_large_image" />
+	{/if}
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript escapes "<" -->
+	{@html seo.jsonLd}
 </svelte:head>
 
 <div class="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-8 lg:pb-8">
@@ -226,7 +266,7 @@
 					{#each data.images as img, i (img.id)}
 						<button
 							type="button"
-							class="aspect-square overflow-hidden rounded-[var(--sf-radius-sm)] border-2 bg-surface-2 transition-all duration-300 {i ===
+							class="relative aspect-square overflow-hidden rounded-[var(--sf-radius-sm)] border-2 bg-surface-2 transition-all duration-300 {i ===
 							imageIndex
 								? 'border-brand'
 								: 'border-transparent opacity-70 hover:opacity-100'}"
@@ -234,7 +274,7 @@
 							aria-label="Show photo {i + 1}"
 							aria-pressed={i === imageIndex}
 						>
-							<img src={img.url} alt="" class="size-full object-cover" />
+							<Photo src={img.url} />
 						</button>
 					{/each}
 				</div>
@@ -257,16 +297,15 @@
 									onpointerleave={() => (zoom = null)}
 									role="presentation"
 								>
-									<img
+									<Photo
 										src={img.url}
 										alt={img.alt || p.name}
 										loading={i === 0 ? 'eager' : 'lazy'}
-										fetchpriority={i === 0 ? 'high' : 'auto'}
-										class="size-full object-cover transition-transform duration-300 ease-out"
-										style:transform-origin={zoom && i === imageIndex
-											? `${zoom.x}% ${zoom.y}%`
-											: 'center'}
-										style:transform={zoom && i === imageIndex ? 'scale(1.9)' : 'scale(1)'}
+										priority={i === 0}
+										class="transition-transform duration-300 ease-out"
+										style={zoom && i === imageIndex
+											? `transform: scale(1.9); transform-origin: ${zoom.x}% ${zoom.y}%`
+											: undefined}
 									/>
 								</div>
 							{/each}
@@ -731,6 +770,18 @@
 		{/if}
 	</section>
 
+	<!-- Bought in the same orders -->
+	{#if data.together.length}
+		<section class="mt-16 sm:mt-20">
+			<SectionHeading
+				theme={data.theme}
+				title="Often bought together"
+				eyebrow="From other orders"
+			/>
+			<ProductGrid products={data.together} theme={data.theme} rail />
+		</section>
+	{/if}
+
 	<!-- Related -->
 	{#if data.related.length}
 		<section class="mt-16 sm:mt-20">
@@ -793,10 +844,10 @@
 			</div>
 			<div class="flex gap-3 p-4">
 				<div
-					class="size-16 shrink-0 overflow-hidden rounded-[var(--sf-radius-sm)] border border-line bg-surface-2"
+					class="relative size-16 shrink-0 overflow-hidden rounded-[var(--sf-radius-sm)] border border-line bg-surface-2"
 				>
 					{#if added.image}
-						<img src={added.image} alt="" class="size-full object-cover" />
+						<Photo src={added.image} loading="eager" />
 					{/if}
 				</div>
 				<div class="min-w-0 text-sm">

@@ -3,16 +3,23 @@ import { requireMerchant } from '$lib/server/identity/guards';
 import { categoryOptions } from '$lib/server/commerce/categories';
 import { saveProduct } from '$lib/server/commerce/products';
 import { getProfile } from '$lib/server/tenant/profile';
+import { aiWriterStatus } from '$lib/server/ai/writer';
 import { emptyDraft, readProductForm, validateProduct } from '$lib/commerce/product-input';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const { store } = requireMerchant(locals);
-	const [categories, profile] = await Promise.all([
+	const [categories, profile, ai] = await Promise.all([
 		categoryOptions(store.id),
-		getProfile(store.id)
+		getProfile(store.id),
+		aiWriterStatus(store.id)
 	]);
-	return { categories, pricesIncludeGst: profile?.pricesIncludeGst ?? true, draft: emptyDraft() };
+	return {
+		categories,
+		ai: locals.supportViewer ? null : ai,
+		pricesIncludeGst: profile?.pricesIncludeGst ?? true,
+		draft: emptyDraft()
+	};
 };
 
 export const actions: Actions = {

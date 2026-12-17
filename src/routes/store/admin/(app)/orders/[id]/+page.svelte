@@ -7,7 +7,8 @@
 	import OrderTimeline from '$lib/components/OrderTimeline.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import TextField from '$lib/components/TextField.svelte';
-	import ShipmentFields from '$lib/components/merchant/ShipmentFields.svelte';
+	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
+	import OrderSteps from '$lib/components/merchant/OrderSteps.svelte';
 	import OrderTotals from '$lib/components/storefront/OrderTotals.svelte';
 	import {
 		FULFILMENT_STATUS,
@@ -16,8 +17,10 @@
 		RETURN_STATUS,
 		refundLabel
 	} from '$lib/commerce/order-status';
-	import { suggestedRefund } from '$lib/commerce/refund';
+	import { deliveryPaidBy } from '$lib/commerce/expenses';
+	import { returnReasonLabel, suggestedRefund } from '$lib/commerce/refund';
 	import { formatDate, formatDateTime, formatINR } from '$lib/format';
+	import { blockedReason, findLink, type Link } from '$lib/links';
 	import { paiseToInput } from '$lib/money';
 	import { stateName } from '$lib/tenant/gst';
 
@@ -25,17 +28,34 @@
 	const o = $derived(data.order);
 	const a = $derived(o.shippingAddress);
 	const remaining = $derived(o.totalPaise - o.refundedPaise);
-	const canRefund = $derived(!!o.paidAt && !!o.razorpayPaymentId && remaining > 0);
-	const canCancel = $derived(
-		o.status === 'paid' && (o.fulfilment === 'unfulfilled' || o.fulfilment === 'packed')
-	);
 	const refunded = $derived(refundLabel(o));
-	const shipErrors = $derived(form && 'shipErrors' in form ? form.shipErrors : {});
-	const shipValues = $derived(
-		form && 'shipValues' in form
-			? (form.shipValues as Record<string, string>)
-			: { courier: o.courier, awb: o.awb, trackingUrl: o.trackingUrl }
+
+	// What can be done comes from the server with the order; this page only places it.
+	const pick = (...rels: string[]) =>
+		rels.map((rel) => findLink(data.links, rel)).filter((l): l is Link => !!l);
+	const steps = $derived(pick('pack', 'ship', 'deliver'));
+	const refundLink = $derived(findLink(data.links, 'refund'));
+	const refundBlocked = $derived(blockedReason(data.links, 'refund'));
+	const stopLinks = $derived(pick('cancel', 'cancel-refund'));
+	const openReturns = $derived(
+		data.returns.filter((r) => ['requested', 'approved', 'received'].includes(r.status))
 	);
+	const itemOf = (id: string) => data.items.find((i) => i.id === id);
+	const kind = (r: { kind: string }) => (r.kind === 'exchange' ? 'Exchange' : 'Return');
+
+	const advice = $derived.by(() => {
+		if (o.status === 'pending')
+			return 'The customer started paying but Razorpay has not confirmed it.';
+		if (o.status === 'cancelled') return 'This order was cancelled. Nothing more to do.';
+		if (data.cancelling) return 'A cancellation is waiting for Razorpay. Do not ship this order.';
+		if (openReturns.length) return 'The customer asked for a return. It is open below.';
+		return {
+			unfulfilled: 'Pack the items below, then hand them to a courier.',
+			packed: 'Packed. Hand it to any courier and enter the tracking number.',
+			shipped: 'On its way. Mark it delivered when it arrives.',
+			delivered: 'Delivered. Nothing more to do.'
+		}[o.fulfilment];
+	});
 
 	// Partial refund: units chosen per line suggest an amount, which the merchant can change.
 	let qty = $state<Record<string, number>>({});
@@ -61,7 +81,6 @@
 <svelte:head><title>Order #{o.number} · {data.store.name}</title></svelte:head>
 
 <div class="mx-auto max-w-5xl space-y-6">
-	<a href="/admin/orders" class="text-xs font-medium text-ink-mute hover:text-ink">← All orders</a>
 	<PageHeader title="Order #{o.number}" description="Placed {formatDateTime(o.createdAt)}">
 		{#snippet actions()}
 			<div class="flex flex-wrap items-center gap-2">
@@ -73,15 +92,15 @@
 				{/if}
 				{#if refunded}<Badge tone="neutral">{refunded}</Badge>{/if}
 				{#if o.gatewayMode === 'test'}<Badge tone="neutral" dot={false}>Test mode</Badge>{/if}
-				{#if o.invoiceNumber}
-					<!-- Full page load: paper pages are always light, even in a dark admin. -->
+				{#each pick('invoice') as link (link.rel)}<ActionLink {link} />{/each}
+				{#if data.nextOrder}
 					<Button
-						href="/admin/orders/{o.id}/invoice"
-						variant="secondary"
-						icon="receipt_long"
-						data-sveltekit-reload
+						href={data.nextOrder.href}
+						variant="ghost"
+						size="sm"
+						trailingIcon={data.nextOrder.icon}
 					>
-						Invoice
+						{data.nextOrder.label}
 					</Button>
 				{/if}
 			</div>
@@ -90,13 +109,39 @@
 
 	<Notify on={form} message={form && 'done' in form ? form.done : null} />
 	{#if form && 'message' in form}<Alert tone="danger">{form.message}</Alert>{/if}
-	{#if o.gatewayMode === 'test' && canCancel}
+	{#if o.gatewayMode === 'test' && steps.length}
 		<Alert tone="warning">
 			Paid in Razorpay test mode: no real money moved. Do not send real goods for this order.
 		</Alert>
 	{/if}
 
-	<div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
+	<!-- Where the order is, and the step that comes next -->
+	<section class="card overflow-hidden">
+		<div class="px-3 py-5 sm:px-6"><OrderSteps order={o} /></div>
+		<div
+			class="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-3.5 sm:px-6"
+		>
+			<p class="min-w-48 flex-1 text-ui text-ink-soft">{advice}</p>
+			<div class="flex flex-wrap gap-2">
+				{#each stopLinks as link (link.rel)}
+					<ActionLink {link} variant="ghost" size="md" title="Cancel order #{o.number}" />
+				{/each}
+				{#each [...steps].reverse() as link (link.rel)}
+					<ActionLink
+						{link}
+						size="md"
+						title="{link.rel === 'deliver' ? 'Deliver' : 'Ship'} order #{o.number}"
+					/>
+				{/each}
+			</div>
+		</div>
+	</section>
+
+	{#each openReturns as r (r.id)}
+		{@render returnCard(r)}
+	{/each}
+
+	<div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="min-w-0 space-y-6">
 			<section class="card overflow-hidden">
 				<h2 class="section-title px-5 pt-5 sm:px-6">Items</h2>
@@ -207,28 +252,9 @@
 				</section>
 			{/if}
 
-			{#if data.returns.length}
-				<section class="card overflow-hidden">
-					<h2 class="section-title px-5 pt-5 sm:px-6">Returns and exchanges</h2>
-					<ul class="mt-3 divide-y divide-line border-t border-line">
-						{#each data.returns as r (r.id)}
-							<li class="flex items-center gap-4 px-5 py-3 text-ui sm:px-6">
-								<a href="/admin/returns/{r.id}" class="font-semibold text-ink hover:underline">
-									R-{r.number}
-								</a>
-								<span class="flex-1 text-ink-mute">
-									{r.kind === 'exchange' ? 'Exchange' : 'Return'} · {unitsOf(r.items)} unit{unitsOf(
-										r.items
-									) === 1
-										? ''
-										: 's'} · {formatDate(r.createdAt)}
-								</span>
-								<Badge tone={RETURN_STATUS[r.status]!.tone}>{RETURN_STATUS[r.status]!.label}</Badge>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
+			{#each data.returns.filter((r) => !openReturns.includes(r)) as r (r.id)}
+				{@render returnCard(r)}
+			{/each}
 
 			<section class="card p-5 sm:p-6">
 				<h2 class="section-title mb-4">Timeline</h2>
@@ -237,91 +263,52 @@
 		</div>
 
 		<div class="space-y-6">
-			{#if o.status === 'paid'}
+			{#if o.shippedAt}
 				<section class="card p-5 text-ui">
-					<h2 class="section-title">Shipping</h2>
-					{#if o.fulfilment === 'unfulfilled' || o.fulfilment === 'packed'}
-						{#if o.fulfilment === 'unfulfilled'}
-							<p class="mt-1 text-xs text-ink-mute">Pack the items, then ship with any courier.</p>
-							<form method="POST" action="?/pack" use:enhance class="mt-3">
-								<Button type="submit" variant="secondary" size="sm" icon="inventory_2" block>
-									Mark packed
-								</Button>
-							</form>
-						{:else}
-							<p class="mt-1 text-xs text-ink-mute">Packed {formatDateTime(o.packedAt)}.</p>
-						{/if}
-						<form method="POST" action="?/ship" use:enhance class="mt-4 border-t border-line pt-4">
-							<ShipmentFields values={shipValues} errors={shipErrors} />
-							<Button type="submit" size="sm" icon="local_shipping" block class="mt-4">
-								Mark shipped
-							</Button>
-						</form>
-					{:else}
-						<dl class="mt-2 space-y-1.5">
+					<h2 class="section-title">Shipment</h2>
+					<dl class="mt-2 space-y-1.5">
+						<div class="flex justify-between gap-3">
+							<dt class="text-ink-mute">Courier</dt>
+							<dd class="text-right">{o.courier}</dd>
+						</div>
+						{#if o.awb}
 							<div class="flex justify-between gap-3">
-								<dt class="text-ink-mute">Courier</dt>
-								<dd class="text-right">{o.courier}</dd>
+								<dt class="text-ink-mute">AWB</dt>
+								<dd class="font-mono text-[11.5px] break-all">{o.awb}</dd>
 							</div>
-							{#if o.awb}
-								<div class="flex justify-between gap-3">
-									<dt class="text-ink-mute">AWB</dt>
-									<dd class="font-mono text-[11.5px] break-all">{o.awb}</dd>
-								</div>
-							{/if}
+						{/if}
+					</dl>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{#each pick('track', 'tracking') as link (link.rel)}<ActionLink {link} />{/each}
+					</div>
+					<dl class="mt-4 space-y-1.5 border-t border-line pt-3">
+						<div class="flex justify-between gap-3">
+							<dt class="text-ink-mute">Delivery paid by</dt>
+							<dd class="text-right">
+								{deliveryPaidBy(o.shippingPaise) === 'customer'
+									? `Customer, ${formatINR(o.shippingPaise)}`
+									: 'Your store (free delivery)'}
+							</dd>
+						</div>
+						<div class="flex justify-between gap-3">
+							<dt class="text-ink-mute">Courier cost</dt>
+							<dd class="num">
+								{data.courierCostPaise == null ? 'Not entered' : formatINR(data.courierCostPaise)}
+							</dd>
+						</div>
+						{#if data.courierCostPaise != null && o.shippingPaise}
+							{@const over = data.courierCostPaise - o.shippingPaise}
 							<div class="flex justify-between gap-3">
-								<dt class="text-ink-mute">Shipped</dt>
-								<dd>{formatDateTime(o.shippedAt)}</dd>
+								<dt class="text-ink-mute">{over > 0 ? 'Your store covers' : 'Left over'}</dt>
+								<dd class="num">{formatINR(Math.abs(over))}</dd>
 							</div>
-							{#if o.deliveredAt}
-								<div class="flex justify-between gap-3">
-									<dt class="text-ink-mute">Delivered</dt>
-									<dd>{formatDateTime(o.deliveredAt)}</dd>
-								</div>
-							{/if}
-						</dl>
-						{#if o.trackingUrl}
-							<a
-								href={o.trackingUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="mt-2 inline-block text-xs font-medium text-brand hover:underline"
-							>
-								Open tracking page ↗
-							</a>
 						{/if}
-						{#if o.fulfilment === 'shipped'}
-							<form method="POST" action="?/deliver" use:enhance class="mt-4">
-								<Button
-									type="submit"
-									size="sm"
-									icon="where_to_vote"
-									block
-									onclick={confirmSubmit('Mark this order as delivered? The customer is emailed.')}
-								>
-									Mark delivered
-								</Button>
-							</form>
-							<details class="mt-3" open={!!(form && 'shipErrors' in form)}>
-								<summary class="cursor-pointer text-xs font-medium text-ink-mute hover:text-ink">
-									Change tracking details
-								</summary>
-								<form
-									method="POST"
-									action="?/tracking"
-									use:enhance={() =>
-										({ update }) =>
-											update({ reset: false })}
-									class="mt-3"
-								>
-									<ShipmentFields values={shipValues} errors={shipErrors} />
-									<Button type="submit" variant="secondary" size="sm" block class="mt-3">
-										Save tracking
-									</Button>
-								</form>
-							</details>
-						{/if}
-					{/if}
+					</dl>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{#each pick('delivery-cost') as link (link.rel)}
+							<ActionLink {link} title="Courier cost, order #{o.number}" />
+						{/each}
+					</div>
 				</section>
 			{/if}
 
@@ -331,16 +318,16 @@
 				<p class="text-ink-mute">{o.email}</p>
 				<p class="text-ink-mute">+91 {a.phone}</p>
 				{#if o.customerGstin}<p class="mt-1 font-mono text-[12px]">GSTIN {o.customerGstin}</p>{/if}
-				<p class="mt-1 text-xs text-ink-mute">
-					{o.customerUserId ? 'Has an account' : 'Guest checkout'}
-				</p>
-			</section>
-			<section class="card p-5 text-ui">
-				<h2 class="section-title">Deliver to</h2>
 				<p class="mt-2 text-ink-soft">
 					{[a.line1, a.line2, a.city].filter(Boolean).join(', ')}<br />{stateName(a.stateCode)}
 					{a.pincode}
 				</p>
+				<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+					{#each pick('customer') as link (link.rel)}<ActionLink {link} />{/each}
+					<span class="text-xs text-ink-mute">
+						{o.customerUserId ? 'Has an account' : 'Guest checkout'}
+					</span>
+				</div>
 			</section>
 			<section class="card p-5 text-ui">
 				<h2 class="section-title">Payment</h2>
@@ -368,63 +355,25 @@
 						</div>
 					{/if}
 				</dl>
-				{#if o.status === 'pending'}
-					<p class="mt-3 text-xs text-ink-mute">
-						The customer started paying but Razorpay has not confirmed it. If they gave up, you can
-						cancel the order.
-					</p>
-					<form method="POST" action="?/cancel" use:enhance class="mt-3">
-						<Button
-							type="submit"
-							variant="destructive"
-							size="sm"
-							onclick={confirmSubmit('Cancel this unpaid order?')}
-						>
-							Cancel order
-						</Button>
-					</form>
-				{/if}
 			</section>
 
-			{#if canRefund && !data.canRefund}
+			{#if refundBlocked}
 				<section class="card p-5 text-ui">
 					<h2 class="section-title">Refund</h2>
-					<p class="mt-1 text-xs text-ink-mute">
-						Refunds and cancellations are done by the store owner or a manager.
-					</p>
+					<p class="mt-1 text-xs text-ink-mute">{refundBlocked}</p>
 				</section>
-			{:else if canRefund}
+			{:else if refundLink}
 				<section class="card p-5 text-ui">
 					<h2 class="section-title">Refund</h2>
 					<p class="mt-1 text-xs text-ink-mute">
 						Refunds go back through your Razorpay account to how the customer paid. Up to
 						<span class="num">{formatINR(remaining)}</span> left.
 					</p>
-					{#if form && 'refundError' in form}
-						<div class="mt-3"><Alert tone="danger">{form.refundError}</Alert></div>
-					{/if}
-					{#if canCancel}
-						<form method="POST" action="?/refund" use:enhance class="mt-3">
-							<input type="hidden" name="cancel" value="1" />
-							<Button
-								type="submit"
-								variant="destructive"
-								size="sm"
-								icon="block"
-								block
-								onclick={confirmSubmit(
-									`Cancel order #${o.number} and refund ${formatINR(remaining)}? Its items go back into stock.`
-								)}
-							>
-								Cancel order and refund
-							</Button>
-						</form>
-					{/if}
-					<details class="mt-3" open={!!(form && 'refundError' in form) && !canCancel}>
+					<details class="mt-3" open={!!(form && 'message' in form)}>
 						<summary class="cursor-pointer text-xs font-medium text-ink-mute hover:text-ink">
-							Refund part of this order
+							{refundLink.label}
 						</summary>
-						<form method="POST" action="?/refund" use:enhance class="mt-3 space-y-3">
+						<form method="POST" action={refundLink.href} use:enhance class="mt-3 space-y-3">
 							<fieldset class="space-y-2">
 								<legend class="text-ui font-medium text-ink-soft">Units</legend>
 								{#each data.items as i (i.id)}
@@ -485,3 +434,63 @@
 		</div>
 	</div>
 </div>
+
+{#snippet returnCard(r: (typeof data.returns)[number])}
+	<section
+		id="return-{r.id}"
+		class="card scroll-mt-20 overflow-hidden target:ring-2 target:ring-brand/40"
+	>
+		<div class="flex flex-wrap items-center justify-between gap-2 px-5 pt-5 sm:px-6">
+			<h2 class="section-title">{kind(r)} R-{r.number}</h2>
+			<Badge tone={RETURN_STATUS[r.status]!.tone}>{RETURN_STATUS[r.status]!.label}</Badge>
+		</div>
+		<dl class="grid gap-x-6 gap-y-3 px-5 py-4 text-ui sm:grid-cols-2 sm:px-6">
+			<div>
+				<dt class="text-xs text-ink-mute">Items</dt>
+				{#each r.items as l (l.orderItemId)}
+					{@const i = itemOf(l.orderItemId)}
+					<dd class="text-ink">
+						{l.quantity} × {i?.name ?? 'Item'}{i?.variantLabel ? ` · ${i.variantLabel}` : ''}
+					</dd>
+				{/each}
+			</div>
+			<div>
+				<dt class="text-xs text-ink-mute">Reason, {formatDate(r.createdAt)}</dt>
+				<dd class="text-ink">{returnReasonLabel(r.reason)}</dd>
+				{#if r.note}<dd class="whitespace-pre-line text-ink-soft">{r.note}</dd>{/if}
+			</div>
+			{#if r.merchantNote}
+				<div class="sm:col-span-2">
+					<dt class="text-xs text-ink-mute">Your note to the customer</dt>
+					<dd class="whitespace-pre-line text-ink-soft">{r.merchantNote}</dd>
+				</div>
+			{/if}
+			{#if r.replacementCourier}
+				<div class="sm:col-span-2">
+					<dt class="text-xs text-ink-mute">Replacement</dt>
+					<dd class="text-ink">
+						Shipped with {r.replacementCourier}{r.replacementAwb
+							? `, AWB ${r.replacementAwb}`
+							: ''}{r.courierCostPaise
+							? `. The courier cost you ${formatINR(r.courierCostPaise)}`
+							: ''}
+					</dd>
+				</div>
+			{/if}
+		</dl>
+		{#if r.links.length}
+			<div
+				class="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2 px-5 py-3 sm:px-6"
+			>
+				{#each [...r.links].reverse() as link (link.rel)}
+					<ActionLink
+						{link}
+						size="md"
+						variant={link.tone === 'destructive' ? 'ghost' : undefined}
+						title="{link.label}: R-{r.number}"
+					/>
+				{/each}
+			</div>
+		{/if}
+	</section>
+{/snippet}

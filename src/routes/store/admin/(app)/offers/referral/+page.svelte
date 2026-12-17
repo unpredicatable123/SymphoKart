@@ -24,11 +24,7 @@
 	<PageHeader
 		title="Refer a friend"
 		description="Customers share an invite link. Their friend saves on a first order, and the customer earns a coupon once it is delivered."
-	>
-		{#snippet actions()}
-			<Button href="/admin/offers" variant="ghost" icon="arrow_back">Offers</Button>
-		{/snippet}
-	</PageHeader>
+	/>
 
 	<Notify on={form} message={form && 'saved' in form && 'Referral settings saved.'} />
 

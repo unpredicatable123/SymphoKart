@@ -6,6 +6,7 @@
 import { paiseToInput, parseRupees } from '$lib/money';
 import { hsnSacProblem, isGstRate } from '$lib/tenant/gst';
 import { slugify } from '$lib/tenant/host';
+import { SEO } from '$lib/ai/writer';
 
 export const PRODUCT_STATUSES = ['draft', 'active', 'archived'] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
@@ -51,6 +52,8 @@ export type ProductClean = {
 	gstRateBp: number;
 	tags: string[];
 	moq: number;
+	seoTitle: string;
+	seoDescription: string;
 	options: ProductOption[];
 	variants: VariantClean[];
 };
@@ -65,6 +68,8 @@ export type ProductDraft = {
 	gstRateBp: string;
 	tags: string;
 	moq: string;
+	seoTitle: string;
+	seoDescription: string;
 	options: ProductOption[];
 	variants: VariantDraft[];
 };
@@ -115,6 +120,8 @@ export function readProductForm(form: FormData): ProductDraft {
 		gstRateBp: str('gstRateBp'),
 		tags: str('tags'),
 		moq: str('moq'),
+		seoTitle: str('seoTitle').replace(/\s+/g, ' '),
+		seoDescription: str('seoDescription').replace(/\s+/g, ' '),
 		options: (Array.isArray(rawOptions) ? rawOptions : []).map((o) => {
 			const r = (o ?? {}) as Record<string, unknown>;
 			return {
@@ -179,6 +186,11 @@ export function validateProduct(d: ProductDraft): { value?: ProductClean; errors
 	const moq = Number(d.moq || '1');
 	if (!Number.isInteger(moq) || moq < 1 || moq > 100_000)
 		errors.moq = 'Enter a whole number of 1 or more.';
+
+	if (d.seoTitle.length > SEO.titleMax)
+		errors.seoTitle = `Keep the search title under ${SEO.titleMax} characters.`;
+	if (d.seoDescription.length > SEO.descriptionMax)
+		errors.seoDescription = `Keep the search description under ${SEO.descriptionMax} characters.`;
 
 	// Options
 	const options = d.options.filter((o) => o.name || o.values.some(Boolean));
@@ -276,6 +288,8 @@ export function validateProduct(d: ProductDraft): { value?: ProductClean; errors
 			gstRateBp,
 			tags,
 			moq,
+			seoTitle: d.seoTitle,
+			seoDescription: d.seoDescription,
 			options,
 			variants
 		}
@@ -297,6 +311,8 @@ export function emptyDraft(): ProductDraft {
 		gstRateBp: '',
 		tags: '',
 		moq: '1',
+		seoTitle: '',
+		seoDescription: '',
 		options: [],
 		variants: [
 			{ id: null, sku: '', optionValues: [], price: '', mrp: '', stock: '0', trackInventory: true }
@@ -314,6 +330,8 @@ type SavedProduct = {
 	gstRateBp: number;
 	tags: string[];
 	moq: number;
+	seoTitle: string;
+	seoDescription: string;
 	options: ProductOption[];
 };
 type SavedVariant = {
@@ -337,6 +355,8 @@ export function toDraft(p: SavedProduct, variants: SavedVariant[]): ProductDraft
 		gstRateBp: String(p.gstRateBp),
 		tags: p.tags.join(', '),
 		moq: String(p.moq),
+		seoTitle: p.seoTitle,
+		seoDescription: p.seoDescription,
 		options: p.options,
 		variants: variants.map((v) => ({
 			id: v.id,

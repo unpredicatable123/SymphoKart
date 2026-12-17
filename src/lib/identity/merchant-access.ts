@@ -14,7 +14,7 @@
  * store read-only after the owner approved support access (core rule 5).
  * Never payment keys, staff or the domain.
  */
-import type { NavGroup } from '$lib/navigation';
+import type { NavGroup, NavItem } from '$lib/navigation';
 
 export const STAFF_ROLES = ['manager', 'orders', 'catalog'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -44,6 +44,8 @@ export const isStaffRole = (v: unknown): v is StaffRole =>
 /** Sections of the merchant admin, one per route folder. */
 export type Area =
 	| 'home'
+	| 'analytics'
+	| 'expenses'
 	| 'setup'
 	| 'catalog'
 	| 'reviews'
@@ -61,6 +63,8 @@ export type Area =
 
 export const AREA_LABEL: Record<Area, string> = {
 	home: 'Home',
+	analytics: 'Sales figures',
+	expenses: 'Expenses',
 	setup: 'Setup',
 	catalog: 'Catalog',
 	reviews: 'Reviews',
@@ -80,6 +84,8 @@ export const AREA_LABEL: Record<Area, string> = {
 const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 	owner: new Set<Area>([
 		'home',
+		'analytics',
+		'expenses',
 		'setup',
 		'catalog',
 		'reviews',
@@ -97,6 +103,8 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 	]),
 	manager: new Set<Area>([
 		'home',
+		'analytics',
+		'expenses',
 		'setup',
 		'catalog',
 		'reviews',
@@ -112,6 +120,7 @@ const AREAS: Record<MerchantAccess, ReadonlySet<Area>> = {
 	catalog: new Set<Area>(['home', 'catalog', 'reviews', 'help', 'preview']),
 	support: new Set<Area>([
 		'home',
+		'analytics',
 		'setup',
 		'catalog',
 		'orders',
@@ -153,6 +162,8 @@ const MERCHANT_APP = '/store/admin/(app)';
 
 /** Route folder → section. Prefix match on whole segments. */
 const ROUTE_AREAS: [string, Area][] = [
+	['/analytics', 'analytics'],
+	['/expenses', 'expenses'],
 	['/setup', 'setup'],
 	['/products', 'catalog'],
 	['/categories', 'catalog'],
@@ -191,14 +202,24 @@ export function areaForRoute(routeId: string): Area | null {
 
 /** The admin path for a nav href (/admin/orders → route id), for filtering the menu. */
 function areaForHref(href: string): Area | null {
-	const path = href.replace(/^\/admin/, '');
+	const path = href.split('?')[0]!.replace(/^\/admin/, '');
 	return areaForRoute(MERCHANT_APP + path);
 }
 
-/** The menu with only the sections this person can open; empty groups dropped. */
+/**
+ * The menu with only the pages this person can open. A workspace keeps the
+ * tabs they may use and opens on the first of them; empty ones are dropped.
+ */
 export function navFor(nav: NavGroup[], access: MerchantAccess | null): NavGroup[] {
+	const allowed = (href: string) => canAccess(access, areaForHref(href));
+	const itemFor = (i: NavItem): NavItem[] => {
+		if (!i.tabs) return allowed(i.href) ? [i] : [];
+		const tabs = i.tabs.filter((t) => allowed(t.href));
+		if (!tabs.length) return [];
+		return [{ ...i, tabs, href: allowed(i.href) ? i.href : tabs[0]!.href }];
+	};
 	return nav
-		.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(access, areaForHref(i.href))) }))
+		.map((g) => ({ ...g, items: g.items.flatMap(itemFor) }))
 		.filter((g) => g.items.length > 0);
 }
 

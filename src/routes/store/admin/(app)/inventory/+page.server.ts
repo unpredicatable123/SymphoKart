@@ -6,19 +6,33 @@ import {
 	setStock,
 	type StockFilter
 } from '$lib/server/commerce/products';
+import { addStock, stockValue } from '$lib/server/commerce/expenses';
+import { stockLinks } from '$lib/server/flow/expenses';
+import { readStockForm } from '$lib/commerce/expenses';
+import { istDay } from '$lib/commerce/sales-period';
+import { formatINR, formatNumber } from '$lib/format';
+import type { ActionDone } from '$lib/links';
 import type { Actions, PageServerLoad } from './$types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FILTERS: StockFilter[] = ['all', 'low', 'out'];
 
 export const load: PageServerLoad = async ({ locals, url }) => {
-	const { store } = requireMerchant(locals);
+	const { store, user } = requireMerchant(locals);
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
 	const f = url.searchParams.get('filter') as StockFilter;
 	const filter = FILTERS.includes(f) ? f : 'all';
 	const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+	const [list, inHand] = await Promise.all([
+		listInventory(store.id, { q, filter, page }),
+		stockValue(store.id)
+	]);
+	const today = istDay(Date.now());
 	return {
-		...(await listInventory(store.id, { q, filter, page })),
+		...list,
+		rows: list.rows.map((v) => ({ ...v, links: stockLinks(v, today, user.access) })),
+		// What was paid for it is for the owner and managers, on Expenses.
+		inHand: { units: inHand.units, products: inHand.products, salePaise: inHand.salePaise },
 		filters: { q, filter },
 		lowStock: LOW_STOCK
 	};
@@ -45,5 +59,23 @@ export const actions: Actions = {
 		// setStock only touches variants of this store.
 		await setStock(store.id, user.id, updates);
 		return { saved: updates.length };
+	},
+
+	/** Stock that came in: the units, and what they cost as an expense. */
+	addStock: async ({ request, locals }) => {
+		const { store, user } = requireMerchant(locals);
+		const form = await request.formData();
+		const id = String(form.get('variantId') ?? '');
+		const r = readStockForm(form, istDay(Date.now()));
+		if (!r.ok) return fail(400, { errors: r.errors });
+		const added = UUID.test(id) ? await addStock(store.id, user.id, id, r.value) : null;
+		if (!added)
+			return fail(400, { message: 'This changed meanwhile. Reload the page and try again.' });
+		const { quantity, costPaise } = r.value;
+		return {
+			done: `${added.label}: ${formatNumber(quantity)} added, ${formatNumber(added.stock)} in stock.${
+				costPaise ? ` ${formatINR(costPaise)} recorded as an expense.` : ''
+			}`
+		} satisfies ActionDone;
 	}
 };

@@ -118,6 +118,13 @@
 								class={active ? 'text-brand-strong' : 'text-ink-mute'}
 							/>
 							<span class="min-w-0 flex-1 truncate">{item.name}</span>
+							{#if item.count}
+								<span
+									class="rounded-full bg-brand-soft px-1.5 text-2xs font-semibold text-brand-ink tabular-nums"
+								>
+									{item.count > 99 ? '99+' : item.count}<span class="sr-only"> waiting</span>
+								</span>
+							{/if}
 							{#if planned}
 								<span
 									class="rounded-md bg-surface-2 px-1.5 py-px font-mono text-2xs text-ink-mute"

@@ -1,23 +1,14 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/Alert.svelte';
-	import Notify from '$lib/components/Notify.svelte';
+	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatTile from '$lib/components/StatTile.svelte';
-	import TextareaField from '$lib/components/TextareaField.svelte';
-	import TextField from '$lib/components/TextField.svelte';
 	import Stars from '$lib/components/storefront/Stars.svelte';
-	import { REVIEW_LIMITS } from '$lib/commerce/review';
 	import { formatDate, formatNumber } from '$lib/format';
 
-	let { data, form } = $props();
-
-	/** The review with an open panel, and which panel. */
-	let open = $state<{ id: string; panel: 'hide' | 'reply' } | null>(null);
-	let busy = $state<string | null>(null);
+	let { data } = $props();
 
 	const f = $derived(data.filter);
 	const pages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
@@ -35,21 +26,6 @@
 		{ value: 'visible', label: 'Visible' },
 		{ value: 'hidden', label: 'Hidden' }
 	];
-
-	const submit = (key: string) => () => {
-		busy = key;
-		return async ({
-			update,
-			result
-		}: {
-			update: (o?: { reset?: boolean }) => Promise<void>;
-			result: { type: string };
-		}) => {
-			await update({ reset: false });
-			busy = null;
-			if (result.type === 'success') open = null;
-		};
-	};
 </script>
 
 <svelte:head><title>Reviews · {data.store.name}</title></svelte:head>
@@ -76,9 +52,6 @@
 			tone="var(--color-ink-mute)"
 		/>
 	</div>
-
-	<Notify on={form} message={form && 'done' in form ? form.done : null} />
-	{#if form && 'error' in form}<Alert tone="danger">{form.error}</Alert>{/if}
 
 	<div class="flex flex-wrap items-center gap-2">
 		<div class="flex rounded-xl border border-line-2 p-0.5" role="group" aria-label="Show">
@@ -141,37 +114,13 @@
 							</p>
 						</div>
 						<div class="flex flex-wrap gap-1">
-							<Button
-								size="sm"
-								variant="ghost"
-								icon="reply"
-								onclick={() => (open = { id: r.id, panel: 'reply' })}
-							>
-								{r.reply ? 'Edit reply' : 'Reply'}
-							</Button>
-							{#if r.hiddenAt}
-								<form method="POST" action="?/show" use:enhance={submit(`show-${r.id}`)}>
-									<input type="hidden" name="id" value={r.id} />
-									<Button
-										type="submit"
-										size="sm"
-										variant="secondary"
-										icon="visibility"
-										loading={busy === `show-${r.id}`}
-									>
-										Show again
-									</Button>
-								</form>
-							{:else}
-								<Button
-									size="sm"
+							{#each r.links as link (link.rel)}
+								<ActionLink
+									{link}
 									variant="ghost"
-									icon="visibility_off"
-									onclick={() => (open = { id: r.id, panel: 'hide' })}
-								>
-									Hide
-								</Button>
-							{/if}
+									title={link.rel === 'hide' ? 'Hide this review?' : link.label}
+								/>
+							{/each}
 						</div>
 					</div>
 
@@ -184,68 +133,13 @@
 							don't see it and it doesn't count in the rating.
 						</p>
 					{/if}
-					{#if r.reply && !(open?.id === r.id && open.panel === 'reply')}
+					{#if r.reply}
 						<div class="mt-3 rounded-xl bg-surface-2 px-4 py-3 text-ui">
 							<p class="text-xs font-semibold text-ink">
 								Your reply{r.repliedAt ? ` · ${formatDate(r.repliedAt)}` : ''}
 							</p>
 							<p class="mt-1 whitespace-pre-line text-ink-soft">{r.reply}</p>
 						</div>
-					{/if}
-
-					{#if open?.id === r.id && open.panel === 'reply'}
-						<form
-							method="POST"
-							action="?/reply"
-							class="mt-4 space-y-3"
-							use:enhance={submit(`reply-${r.id}`)}
-						>
-							<input type="hidden" name="id" value={r.id} />
-							<TextareaField
-								label="Public reply"
-								name="reply"
-								rows={3}
-								maxlength={REVIEW_LIMITS.reply}
-								value={r.reply ?? ''}
-								hint="Shown under the review on the product page. Leave empty to remove your reply."
-							/>
-							<div class="flex gap-2">
-								<Button type="submit" size="sm" loading={busy === `reply-${r.id}`}>
-									Save reply
-								</Button>
-								<Button size="sm" variant="ghost" onclick={() => (open = null)}>Cancel</Button>
-							</div>
-						</form>
-					{:else if open?.id === r.id && open.panel === 'hide'}
-						<form
-							method="POST"
-							action="?/hide"
-							class="mt-4 space-y-3"
-							use:enhance={submit(`hide-${r.id}`)}
-						>
-							<input type="hidden" name="id" value={r.id} />
-							<TextField
-								label="Reason (optional, only you see it)"
-								name="reason"
-								maxlength={REVIEW_LIMITS.reason}
-								placeholder="Abusive language"
-							/>
-							<p class="text-xs text-ink-mute">
-								Hide reviews that are abusive, spam or share personal details. Honest bad reviews
-								build trust; a reply usually works better.
-							</p>
-							<div class="flex gap-2">
-								<Button
-									type="submit"
-									size="sm"
-									variant="destructive"
-									loading={busy === `hide-${r.id}`}
-								>
-									Hide review
-								</Button>
-								<Button size="sm" variant="ghost" onclick={() => (open = null)}>Cancel</Button>
-							</div>
-						</form>
 					{/if}
 				</li>
 			{/each}

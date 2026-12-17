@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { requireStore } from '$lib/server/identity/guards';
 import { setCartQuantity } from '$lib/server/commerce/cart';
 import { publicOffer, quote } from '$lib/server/commerce/orders';
+import { cartSuggestions } from '$lib/server/storefront/recommendations';
 import { applyCoupon, removeCoupon } from '$lib/server/offers/coupon';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -9,7 +10,12 @@ export const load: PageServerLoad = async ({ locals, cookies, setHeaders }) => {
 	const store = requireStore(locals);
 	setHeaders({ 'cache-control': 'private, no-store' });
 	const q = await quote(store.id, cookies, null, locals.customerUser?.email ?? null);
+	const suggestions = await cartSuggestions(
+		store.id,
+		q.lines.map((l) => l.productId)
+	);
 	return {
+		suggestions,
 		lines: q.lines,
 		totals: q.totals,
 		offer: publicOffer(q.offer),

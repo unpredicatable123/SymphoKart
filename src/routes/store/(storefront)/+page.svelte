@@ -103,6 +103,13 @@
 			name="description"
 			content={data.hero.subtitle}
 		/>{/if}
+	{#if data.open && !data.preview}
+		<link rel="canonical" href={data.siteBase} />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={data.store.name} />
+		<meta property="og:url" content={data.siteBase} />
+		{#if data.hero?.subtitle}<meta property="og:description" content={data.hero.subtitle} />{/if}
+	{/if}
 </svelte:head>
 
 {#snippet promiseIcon(icon: string, cls: string)}

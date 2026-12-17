@@ -212,7 +212,8 @@
 		isolation: isolate;
 		height: var(--h);
 		width: calc(var(--h) * var(--r));
-		border-radius: min(5.5rem, 22cqh) 1.25rem min(5.5rem, 22cqh) 1.25rem;
+		border-radius: min(4.5rem, calc(var(--h) * 0.14)) 1.25rem min(4.5rem, calc(var(--h) * 0.14))
+			1.25rem;
 		background: var(--color-surface);
 		box-shadow:
 			0 0 0 1px var(--color-line),
@@ -224,7 +225,8 @@
 		animation: lotus-open 1.7s cubic-bezier(0.7, 0, 0.2, 1) 0.15s both;
 	}
 	.lotus-frame:hover {
-		border-radius: 1.25rem min(5.5rem, 22cqh) 1.25rem min(5.5rem, 22cqh);
+		border-radius: 1.25rem min(4.5rem, calc(var(--h) * 0.14)) 1.25rem
+			min(4.5rem, calc(var(--h) * 0.14));
 	}
 	@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
 		/* Wide windows: the halves sit either side of the frame. */

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from './Photo.svelte';
 	import { formatINR } from '$lib/format';
 	import type { Theme } from '$lib/storefront/themes';
 
@@ -41,22 +42,18 @@
 
 {#snippet photos(extra = '')}
 	{#if product.image}
-		<img
+		<Photo
 			src={product.image}
 			alt={product.name}
 			loading={eager ? 'eager' : 'lazy'}
-			decoding="async"
-			class="absolute inset-0 size-full object-cover transition-[transform,opacity] duration-700 ease-(--ease-spring) group-hover:scale-[1.06] {product.hoverImage
+			class="transition-[transform,opacity] duration-700 ease-(--ease-spring) group-hover:scale-[1.06] {product.hoverImage
 				? 'group-hover:opacity-0'
 				: ''} {extra}"
 		/>
 		{#if product.hoverImage}
-			<img
+			<Photo
 				src={product.hoverImage}
-				alt=""
-				loading="lazy"
-				decoding="async"
-				class="absolute inset-0 size-full scale-[1.04] object-cover opacity-0 transition-[transform,opacity] duration-700 ease-(--ease-spring) group-hover:scale-100 group-hover:opacity-100"
+				class="scale-[1.04] opacity-0 transition-[transform,opacity] duration-700 ease-(--ease-spring) group-hover:scale-100 group-hover:opacity-100"
 			/>
 		{/if}
 	{:else}

@@ -6,7 +6,7 @@
  *
  * Every query is scoped by the store id from locals.store.
  */
-import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import {
 	orderItems,
@@ -478,12 +478,4 @@ export async function listReturns(storeId: string, tab: ReturnTab) {
 		.where(and(...where))
 		.orderBy(desc(returnRequests.createdAt))
 		.limit(200);
-}
-
-export async function openReturnCount(storeId: string) {
-	const [row] = await db
-		.select({ n: count() })
-		.from(returnRequests)
-		.where(and(eq(returnRequests.storeId, storeId), inArray(returnRequests.status, OPEN_RETURN)));
-	return row?.n ?? 0;
 }

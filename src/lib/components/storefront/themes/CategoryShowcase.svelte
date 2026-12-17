@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
+	import Photo from '../Photo.svelte';
 	import MahalArch from './MahalArch.svelte';
 	import { reveal } from '$lib/storefront/motion';
 	import { pad2 } from '$lib/storefront/autoplay.svelte';
 	import type { Theme } from '$lib/storefront/themes';
 
 	/**
-	 * The store's categories in the theme's own form. Lotus: tall capsules.
+	 * The store's categories in the theme's own form. Lotus: leaves,
+	 * turned left and right in turn.
 	 * Studio: a large type index, with the category's photo following the
 	 * pointer. Bazaar: round "story" bubbles with a festive ring. Volt: a row of
 	 * panels where the one under the pointer slides open. Mahal: an arcade of
@@ -44,18 +46,16 @@
 			>
 				<a href="/products?category={c.slug}" class="group block text-center">
 					<span
-						class="relative block aspect-[3/5] overflow-hidden rounded-full bg-surface-2 ring-1 ring-line transition-[box-shadow] duration-500 group-hover:ring-4 group-hover:ring-brand-soft {i %
+						class="lotus-leaf relative block aspect-[4/5] overflow-hidden bg-surface-2 ring-1 ring-line transition-[box-shadow] duration-500 group-hover:ring-4 group-hover:ring-brand-soft {i %
 							2 ===
 						1
-							? 'sm:translate-y-8'
+							? 'is-turned sm:translate-y-8'
 							: ''}"
 					>
 						{#if c.image}
-							<img
+							<Photo
 								src={c.image}
-								alt=""
-								loading="lazy"
-								class="absolute inset-0 size-full object-cover transition-transform duration-[1.2s] ease-(--ease-spring) group-hover:scale-[1.08]"
+								class="transition-transform duration-[1.2s] ease-(--ease-spring) group-hover:scale-[1.08]"
 							/>
 						{:else}
 							<span
@@ -103,12 +103,11 @@
 						{c.count} item{c.count === 1 ? '' : 's'}
 					</span>
 					{#if c.image}
-						<img
-							src={c.image}
-							alt=""
-							loading="lazy"
-							class="size-10 shrink-0 object-cover grayscale [@media(hover:hover)]:hidden"
-						/>
+						<span
+							class="relative size-12 shrink-0 overflow-hidden bg-surface grayscale [@media(hover:hover)]:hidden"
+						>
+							<Photo src={c.image} />
+						</span>
 					{/if}
 					<span
 						class="grid size-10 shrink-0 place-items-center border border-ink transition-colors duration-300 group-hover:bg-ink group-hover:text-white"
@@ -120,13 +119,13 @@
 		{/each}
 	</ul>
 	{#if hovered?.image}
-		<img
-			src={hovered.image}
-			alt=""
-			class="studio-follow pointer-events-none fixed z-30 hidden aspect-[4/5] w-56 object-cover shadow-2xl [@media(hover:hover)]:block"
+		<span
+			class="studio-follow pointer-events-none fixed z-30 hidden aspect-[4/5] w-56 overflow-hidden bg-surface shadow-2xl [@media(hover:hover)]:block"
 			style:left="{px}px"
 			style:top="{py}px"
-		/>
+		>
+			{#key hovered.image}<Photo src={hovered.image} loading="eager" />{/key}
+		</span>
 	{/if}
 {:else if theme.id === 'volt'}
 	<div class="grid gap-[0.6rem]">
@@ -137,7 +136,7 @@
 						<a href="/products?category={c.slug}">
 							<span class="volt-pic">
 								{#if c.image}
-									<img src={c.image} alt="" loading="lazy" />
+									<Photo src={c.image} />
 								{:else}
 									<Icon name="category" size={52} class="text-ink-faint" />
 								{/if}
@@ -162,13 +161,11 @@
 		{#each tiles as c, i (c.id)}
 			<li use:reveal={(i % 4) * 110}>
 				<a href="/products?category={c.slug}" class="group block text-center">
-					<MahalArch class="aspect-[5/7] w-full">
+					<MahalArch class="aspect-[5/7] w-full [--photo-top:16%]">
 						{#if c.image}
-							<img
+							<Photo
 								src={c.image}
-								alt=""
-								loading="lazy"
-								class="absolute inset-0 size-full bg-surface object-cover transition-transform duration-[1.4s] ease-(--ease-spring) group-hover:scale-[1.08]"
+								class="transition-transform duration-[1.4s] ease-(--ease-spring) group-hover:scale-[1.08]"
 							/>
 						{:else}
 							<span class="absolute inset-0 grid place-items-center pt-[20%] text-[var(--sf-gilt)]">
@@ -211,12 +208,13 @@
 				>
 					<span class="bz-ring">
 						{#if c.image}
-							<img
-								src={c.image}
-								alt=""
-								loading="lazy"
-								class="size-full rounded-full bg-surface object-cover transition-transform duration-500 ease-(--ease-spring) group-hover:scale-110"
-							/>
+							<span class="relative block size-full overflow-hidden rounded-full bg-surface">
+								<Photo
+									src={c.image}
+									round
+									class="transition-transform duration-500 ease-(--ease-spring) group-hover:scale-110"
+								/>
+							</span>
 						{:else}
 							<span class="grid size-full place-items-center rounded-full bg-brand-soft text-brand">
 								<Icon name="category" size={30} />
@@ -262,16 +260,11 @@
 		flex: 1;
 		min-height: 0;
 		display: grid;
+		position: relative;
 		grid-template: 100% / 100%;
 		place-items: center;
 		overflow: hidden;
 		background: radial-gradient(circle, var(--color-line) 1px, transparent 1.4px) 0 0 / 18px 18px;
-	}
-	.volt-pic img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		transition: scale 0.8s var(--ease-spring);
 	}
 	.volt-label {
 		display: flex;
@@ -357,6 +350,14 @@
 		}
 	}
 
+	/* A leaf: two opposite corners swept round, so the photo keeps the others. */
+	.lotus-leaf {
+		border-radius: clamp(2.5rem, 5vw, 4.5rem) 1.25rem;
+		transition-property: box-shadow, border-radius;
+	}
+	.lotus-leaf.is-turned {
+		border-radius: 1.25rem clamp(2.5rem, 5vw, 4.5rem);
+	}
 	.lotus-caps,
 	.bz-stories {
 		scrollbar-width: none;

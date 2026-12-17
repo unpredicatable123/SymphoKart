@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { requireStore } from '$lib/server/identity/guards';
 import { getStorefrontProduct, relatedProducts } from '$lib/server/storefront/catalog';
+import { boughtTogether } from '$lib/server/storefront/recommendations';
 import { addToCart } from '$lib/server/commerce/cart';
 import { listProductReviews, ratingSummary, REVIEWS_PAGE_SIZE } from '$lib/server/commerce/reviews';
 import type { Actions, PageServerLoad } from './$types';
@@ -13,12 +14,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		500,
 		Math.max(1, Math.floor(Number(url.searchParams.get('reviews'))) || 1)
 	);
-	const [rating, reviews, related] = await Promise.all([
+	const [rating, reviews, together, related] = await Promise.all([
 		ratingSummary(store.id, found.product.id),
 		listProductReviews(store.id, found.product.id, reviewPage),
+		boughtTogether(store.id, [found.product.id]),
 		relatedProducts(store.id, found.product.id, found.product.categoryId)
 	]);
-	return { ...found, rating, reviews, reviewPage, reviewPageSize: REVIEWS_PAGE_SIZE, related };
+	const shown = new Set(together.map((p) => p.id));
+	return {
+		...found,
+		rating,
+		reviews,
+		reviewPage,
+		reviewPageSize: REVIEWS_PAGE_SIZE,
+		together,
+		// Nothing appears in both rows.
+		related: related.filter((p) => !shown.has(p.id))
+	};
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;

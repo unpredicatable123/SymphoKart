@@ -11,6 +11,7 @@ import {
 	unpublishStore
 } from '$lib/server/tenant/publish';
 import { storeDisplayHost } from '$lib/server/tenant/urls';
+import { storeLinks } from '$lib/server/flow/setup';
 import { isThemeId } from '$lib/storefront/themes';
 import { paiseToInput, parseRupees } from '$lib/money';
 import type { Actions, PageServerLoad } from './$types';
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		checklist,
 		logo: { url: logoUrl, withName: logoWithName },
 		host: storeDisplayHost(store.slug),
-		canPublish: user.role === 'owner',
+		links: storeLinks({ status: store.status, ready: checklist.ready }, user.access),
 		hasProfile: !!profile,
 		settings: {
 			theme: profile?.theme ?? 'lotus',
@@ -49,7 +50,9 @@ export const actions: Actions = {
 			return fail(400, {
 				message: 'This store cannot be published right now. Contact SymphoKart support.'
 			});
-		return { published: true };
+		return {
+			done: `Your store is live at ${storeDisplayHost(store.slug)}. Customers can order now.`
+		};
 	},
 
 	unpublish: async ({ locals }) => {
@@ -57,7 +60,7 @@ export const actions: Actions = {
 		if (user.role !== 'owner')
 			return fail(403, { message: 'Only the store owner can unpublish the store.' });
 		await unpublishStore(store.id, user.id);
-		return { unpublished: true };
+		return { done: 'Your store is offline. Visitors see a “getting ready” page.' };
 	},
 
 	logoUpload: async ({ locals, request }) => {

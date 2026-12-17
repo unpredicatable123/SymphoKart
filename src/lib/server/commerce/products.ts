@@ -133,7 +133,15 @@ export async function catalogSummary(storeId: string) {
 				)
 			})
 			.from(productVariants)
-			.where(eq(productVariants.storeId, storeId))
+			.innerJoin(
+				products,
+				and(
+					eq(products.storeId, productVariants.storeId),
+					eq(products.id, productVariants.productId)
+				)
+			)
+			// Drafts and archived products are not on sale, so they cannot run out.
+			.where(and(eq(productVariants.storeId, storeId), eq(products.status, 'active')))
 	]);
 	return {
 		products: p?.total ?? 0,
@@ -231,6 +239,8 @@ export async function saveProduct(
 		tags: p.tags,
 		options: p.options,
 		moq: p.moq,
+		seoTitle: p.seoTitle,
+		seoDescription: p.seoDescription,
 		updatedAt: now
 	};
 	const variantFields = (v: ProductClean['variants'][number]) => ({

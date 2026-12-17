@@ -7,6 +7,7 @@ import {
 	saveAddress,
 	saveBusiness
 } from '$lib/server/tenant/profile';
+import { loadSetupFlow } from '$lib/server/flow/workspace';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Setup wizard: 1. business details and GST, 2. address and contact. */
@@ -34,6 +35,9 @@ export const actions: Actions = {
 		const { values, errors } = readAddress(await request.formData(), profile.gstin);
 		if (Object.keys(errors).length) return fail(400, { address: { values, errors } });
 		await saveAddress(store.id, user.id, values, true);
-		redirect(303, '/admin?setup=done');
+		// On to whatever is still missing, not back to Home.
+		const { next } = await loadSetupFlow(store, user.access);
+		const to = next && !next.link.blocked ? next.link.href : '/admin';
+		redirect(303, `${to}${to.includes('?') ? '&' : '?'}setup=done`);
 	}
 };

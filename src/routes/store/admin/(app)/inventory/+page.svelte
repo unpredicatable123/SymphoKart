@@ -8,8 +8,9 @@
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import ActionLink from '$lib/components/merchant/ActionLink.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { formatNumber } from '$lib/format';
+	import { formatINR, formatNumber } from '$lib/format';
 
 	let { data, form } = $props();
 
@@ -45,12 +46,12 @@
 	];
 </script>
 
-<svelte:head><title>Inventory · {data.store.name}</title></svelte:head>
+<svelte:head><title>Stock · {data.store.name}</title></svelte:head>
 
 <div class="mx-auto max-w-5xl space-y-6">
 	<PageHeader
-		title="Inventory"
-		description="Stock for every variant. Change the numbers and save them together."
+		title="Stock"
+		description="New stock came in? Use Add stock, which also records what you paid. To correct a count, change the number and save."
 	/>
 
 	<Notify
@@ -61,6 +62,29 @@
 	/>
 	{#if form && 'message' in form}
 		<Alert tone="danger">{form.message}</Alert>
+	{/if}
+
+	{#if data.inHand.units}
+		<dl class="card flex flex-wrap gap-x-10 gap-y-4 px-5 py-4 sm:px-6">
+			<div>
+				<dt class="text-xs text-ink-mute">Total stock value, at your selling prices</dt>
+				<dd class="mt-0.5 text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
+					{formatINR(data.inHand.salePaise)}
+				</dd>
+			</div>
+			<div>
+				<dt class="text-xs text-ink-mute">Units in hand</dt>
+				<dd class="mt-0.5 text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
+					{formatNumber(data.inHand.units)}
+				</dd>
+			</div>
+			<div>
+				<dt class="text-xs text-ink-mute">Products in stock</dt>
+				<dd class="mt-0.5 text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
+					{formatNumber(data.inHand.products)}
+				</dd>
+			</div>
+		</dl>
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-3">
@@ -116,30 +140,15 @@
 			{/if}
 		</EmptyState>
 	{:else}
-		<form
-			method="POST"
-			action="?/save"
-			class="card overflow-hidden"
-			use:enhance={() => {
-				saving = true;
-				return async ({ result, update }) => {
-					await update({ reset: false });
-					if (result.type === 'success') edits = {};
-					saving = false;
-				};
-			}}
-		>
-			{#each Object.entries(edits) as [id, value] (id)}
-				<input type="hidden" name="stock:{id}" {value} />
-			{/each}
+		<div class="card overflow-hidden">
 			<div class="overflow-x-auto">
 				<table class="w-full text-left">
 					<thead>
 						<tr class="bg-surface-2">
-							{#each [['Product', ''], ['SKU', ''], ['Status', ''], ['Stock', 'text-right']] as [h, align] (h)}
+							{#each [['Product', ''], ['SKU', 'hidden sm:table-cell'], ['Status', 'hidden sm:table-cell'], ['Stock', 'text-right'], ['Actions', 'text-right']] as [h, align] (h)}
 								<th
 									scope="col"
-									class="px-3.5 py-2.5 text-2xs font-semibold tracking-[0.05em] text-ink-mute uppercase {align}"
+									class="px-2.5 py-2.5 text-2xs font-semibold tracking-[0.05em] text-ink-mute uppercase sm:px-3.5 {align}"
 								>
 									{h}
 								</th>
@@ -154,7 +163,7 @@
 							<tr
 								class="text-ui text-ink-soft {edits[v.id] !== undefined ? 'bg-brand-soft/30' : ''}"
 							>
-								<td class="px-3.5 py-2.5">
+								<td class="px-2.5 py-2.5 sm:px-3.5">
 									<a
 										href="/admin/products/{v.productId}"
 										class="font-semibold text-ink hover:underline"
@@ -164,27 +173,23 @@
 									{#if v.optionValues.length}
 										<div class="text-meta text-ink-mute">{v.optionValues.join(' / ')}</div>
 									{/if}
+									<div class="mt-1 sm:hidden">{@render status(v.trackInventory, n)}</div>
 								</td>
-								<td class="px-3.5 py-2.5 font-mono text-[11.5px]">{v.sku}</td>
-								<td class="px-3.5 py-2.5">
-									{#if !v.trackInventory}
-										<Badge tone="neutral" dot={false}>Not tracked</Badge>
-									{:else if n <= 0}
-										<Badge tone="danger">Out of stock</Badge>
-									{:else if n <= data.lowStock}
-										<Badge tone="warning">Low</Badge>
-									{:else}
-										<Badge tone="success">In stock</Badge>
-									{/if}
+								<td class="hidden px-2.5 py-2.5 font-mono text-[11.5px] sm:table-cell sm:px-3.5">
+									{v.sku}
 								</td>
-								<td class="px-3.5 py-2 text-right">
+								<td class="hidden px-2.5 py-2.5 sm:table-cell sm:px-3.5">
+									{@render status(v.trackInventory, n)}
+								</td>
+								<td class="px-2.5 py-2 text-right sm:px-3.5">
 									{#if v.trackInventory}
 										<input
 											aria-label="Stock for {v.productName} {v.optionValues.join(' ')}"
 											inputmode="numeric"
+											form="stock-counts"
 											{value}
 											oninput={(e) => setEdit(v.id, v.stock, e.currentTarget.value)}
-											class="h-8 w-24 rounded-lg border bg-surface px-2 text-right text-ui text-ink tabular-nums focus:border-brand focus:ring-0 {err
+											class="h-8 w-16 rounded-lg border bg-surface px-2 text-right text-ui text-ink tabular-nums focus:border-brand focus:ring-0 sm:w-24 {err
 												? 'border-danger'
 												: 'border-line-2'}"
 										/>
@@ -193,14 +198,36 @@
 										<span class="text-ink-mute">—</span>
 									{/if}
 								</td>
+								<td class="px-2.5 py-2 text-right whitespace-nowrap sm:px-3.5">
+									{#each v.links as link (link.rel)}
+										<ActionLink
+											{link}
+											title="Add stock: {[v.productName, ...v.optionValues].join(' · ')}"
+										/>
+									{/each}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
 				</table>
 			</div>
-			<div
+			<form
+				id="stock-counts"
+				method="POST"
+				action="?/save"
 				class="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface-2 px-4 py-3"
+				use:enhance={() => {
+					saving = true;
+					return async ({ result, update }) => {
+						await update({ reset: false });
+						if (result.type === 'success') edits = {};
+						saving = false;
+					};
+				}}
 			>
+				{#each Object.entries(edits) as [id, value] (id)}
+					<input type="hidden" name="stock:{id}" {value} />
+				{/each}
 				<span class="text-xs text-ink-mute">
 					{from}–{to} of {formatNumber(data.total)} variants
 					{#if pages > 1}
@@ -219,7 +246,19 @@
 						{changed ? `Save ${changed} ${changed === 1 ? 'change' : 'changes'}` : 'No changes'}
 					</Button>
 				</div>
-			</div>
-		</form>
+			</form>
+		</div>
 	{/if}
 </div>
+
+{#snippet status(tracked: boolean, n: number)}
+	{#if !tracked}
+		<Badge tone="neutral" dot={false}>Not tracked</Badge>
+	{:else if n <= 0}
+		<Badge tone="danger">Out of stock</Badge>
+	{:else if n <= data.lowStock}
+		<Badge tone="warning">Low</Badge>
+	{:else}
+		<Badge tone="success">In stock</Badge>
+	{/if}
+{/snippet}
