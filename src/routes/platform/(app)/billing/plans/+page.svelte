@@ -20,6 +20,10 @@
 	let confirmDelete = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 
+	type PlanRow = (typeof data.plans)[number];
+	const active = $derived(data.plans.filter((p) => p.active));
+	const suspended = $derived(data.plans.filter((p) => !p.active));
+
 	const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN');
 
 	const track = (key: string) => () => {
@@ -35,7 +39,7 @@
 	const rowMessage = (id: string) =>
 		form && 'id' in form && form.id === id && form.form === 'row' ? form : null;
 
-	const editValues = (p: (typeof data.plans)[number]) => {
+	const editValues = (p: PlanRow) => {
 		const d = durationParts(p.months);
 		return {
 			name: p.name,
@@ -53,7 +57,7 @@
 
 <svelte:head><title>Plans · Sympho Admin</title></svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-6">
+<div class="space-y-6">
 	<PageHeader title="Plans">
 		{#snippet actions()}
 			{#if !adding}
@@ -94,7 +98,7 @@
 		</div>
 	{/if}
 
-	{#if data.plans.length}
+	{#snippet planTable(list: PlanRow[])}
 		<div class="card overflow-hidden">
 			<div class="overflow-x-auto">
 				<table class="w-full text-left">
@@ -115,16 +119,13 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-line">
-						{#each data.plans as p (p.id)}
+						{#each list as p (p.id)}
 							{@const price = priceBreakdown(p)}
 							{@const msg = rowMessage(p.id)}
 							<tr class="text-ui text-ink-soft hover:bg-surface-2">
 								<td class="px-5 py-3.5">
 									<div class="flex items-center gap-2">
 										<span class="font-semibold text-ink">{p.name}</span>
-										{#if !p.active}
-											<span class="text-xs text-ink-mute">· not offered</span>
-										{/if}
 									</div>
 									{#if p.name !== durationLabel(p.months)}
 										<div class="text-meta text-ink-mute">{durationLabel(p.months)}</div>
@@ -178,6 +179,22 @@
 											>
 												{editing === p.id ? 'Close' : 'Edit'}
 											</Button>
+											<form
+												method="POST"
+												action={p.active ? '?/suspend' : '?/activate'}
+												use:enhance={track(`state-${p.id}`)}
+											>
+												<input type="hidden" name="id" value={p.id} />
+												<Button
+													type="submit"
+													size="sm"
+													variant="secondary"
+													icon={p.active ? 'pause' : 'play_arrow'}
+													loading={busy === `state-${p.id}`}
+												>
+													{p.active ? 'Suspend' : 'Activate'}
+												</Button>
+											</form>
 											<Button
 												size="sm"
 												variant="destructive"
@@ -221,7 +238,18 @@
 				</table>
 			</div>
 		</div>
+	{/snippet}
+
+	{#if active.length}
+		{@render planTable(active)}
 	{:else}
-		<p class="text-ui text-ink-mute">No plans yet.</p>
+		<p class="text-ui text-ink-mute">No active plans.</p>
+	{/if}
+
+	{#if suspended.length}
+		<section class="space-y-3" aria-labelledby="suspended-heading">
+			<h2 id="suspended-heading" class="section-title">Suspended</h2>
+			{@render planTable(suspended)}
+		</section>
 	{/if}
 </div>

@@ -12,6 +12,7 @@
 		options,
 		placeholder,
 		size = 'md',
+		hideLabel = false,
 		id,
 		...rest
 	}: Omit<HTMLSelectAttributes, 'size'> & {
@@ -24,6 +25,8 @@
 		/** A first, empty choice such as "Choose a state". */
 		placeholder?: string;
 		size?: 'md' | 'lg';
+		/** Keep the label for screen readers only, e.g. a filter above a table. */
+		hideLabel?: boolean;
 	} = $props();
 
 	const uid = $props.id();
@@ -31,8 +34,10 @@
 	const describedBy = $derived(error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined);
 </script>
 
-<div class="flex flex-col gap-1.5">
-	<label for={selectId} class="text-ui font-medium text-ink-soft">{label}</label>
+<div class="flex flex-col {hideLabel ? '' : 'gap-1.5'}">
+	<label for={selectId} class={hideLabel ? 'sr-only' : 'text-ui font-medium text-ink-soft'}>
+		{label}
+	</label>
 	<div class="relative">
 		<select
 			{...rest}

@@ -17,20 +17,29 @@ import { twoStepStatus } from '$lib/server/identity/platform-two-step';
 import { passwordProblem } from '$lib/server/identity/password';
 import { isThrottled, recordAttempt, throttleMessage } from '$lib/server/identity/throttle';
 import { audit } from '$lib/server/platform-ops/audit';
+import {
+	getBillingSettings,
+	missingForInvoices,
+	parseSettingsForm,
+	saveBillingSettings
+} from '$lib/server/billing/settings';
 import { deviceIcon, deviceLabel } from '$lib/device';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const user = requirePlatformUser(locals);
-	const [account, sessions, twoStep] = await Promise.all([
+	const [account, sessions, twoStep, billing] = await Promise.all([
 		getPlatformAccount(user.id),
 		listPlatformSessions(user.id),
-		twoStepStatus(user.id)
+		twoStepStatus(user.id),
+		getBillingSettings()
 	]);
 
 	return {
 		account,
 		twoStep,
+		billing,
+		billingMissing: missingForInvoices(billing),
 		idleHours: PLATFORM_IDLE_MS / 3_600_000,
 		sessions: sessions.map((s) => ({
 			// The id is the token's hash: it cannot be turned back into a cookie.
@@ -46,6 +55,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
+	/** SymphoKart's own seller details and UPI ID, shared by the whole team. */
+	billing: async ({ locals, request }) => {
+		const user = requirePlatformUser(locals);
+		const { values, errors } = parseSettingsForm(await request.formData());
+		if (Object.keys(errors).length) return fail(400, { form: 'billing' as const, values, errors });
+		await saveBillingSettings(values, user.id);
+		return { form: 'billing' as const, saved: true };
+	},
+
 	profile: async ({ locals, request }) => {
 		const user = requirePlatformUser(locals);
 		const name = String((await request.formData()).get('name') ?? '').trim();

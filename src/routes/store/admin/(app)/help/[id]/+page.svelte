@@ -54,7 +54,14 @@
 			<Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL_MERCHANT[t.status]}</Badge>
 			<span class="text-meta text-ink-mute">{CATEGORY_LABEL[t.category]}</span>
 		</div>
-		<h1 class="text-2xl font-semibold text-ink">{t.subject}</h1>
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<h1 class="text-2xl font-semibold text-ink">{t.subject}</h1>
+			{#if t.status !== 'resolved'}
+				<form method="POST" action="?/resolve" use:enhance={submit('resolve')}>
+					<Button type="submit" icon="task_alt" loading={busy === 'resolve'}>Issue resolved</Button>
+				</form>
+			{/if}
+		</div>
 	</header>
 
 	<Notify
@@ -108,7 +115,7 @@
 							icon="block"
 							loading={busy === 'end' + r.id}
 						>
-							End access now
+							Decline access
 						</Button>
 					</form>
 				{:else if declining === r.id}
@@ -162,19 +169,8 @@
 			value={(form && 'body' in form && form.body) || ''}
 			error={form && 'replyError' in form ? form.replyError : null}
 		/>
-		<div class="flex flex-wrap justify-between gap-2">
+		<div class="flex flex-wrap gap-2">
 			<Button type="submit" icon="send" loading={busy === 'reply'}>Send reply</Button>
-			{#if t.status !== 'resolved'}
-				<Button
-					type="submit"
-					variant="ghost"
-					icon="task_alt"
-					formaction="?/resolve"
-					loading={busy === 'resolve'}
-				>
-					My problem is solved
-				</Button>
-			{/if}
 		</div>
 	</form>
 </div>

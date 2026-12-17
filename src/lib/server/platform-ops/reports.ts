@@ -9,14 +9,21 @@ import { db } from '$lib/server/db';
 import { merchantUsers, stores, subscriptionInvoices, subscriptions } from '$lib/server/db/schema';
 import { rupees, type CsvValue } from '$lib/csv';
 import { durationLabel } from '$lib/plans';
-import { stateName } from '$lib/tenant/gst';
 import { formatPhone } from '$lib/phone';
 import { storeDisplayHost } from '$lib/server/tenant/urls';
 import type { ReportKey, ReportPeriod } from '$lib/reports';
 
-/** A report's header and rows: shown on the Reports page and written to CSV. */
-export type ReportTable = { header: string[]; rows: CsvValue[][] };
-const table = (header: string[], rows: CsvValue[][]): ReportTable => ({ header, rows });
+/**
+ * A report's header and rows: shown on the Reports page, written to CSV and
+ * printed as PDF. `ids` names each row's record (invoice, subscription or
+ * store), so one row can be opened and printed on its own.
+ */
+export type ReportTable = { header: string[]; rows: CsvValue[][]; ids: string[] };
+const table = (header: string[], rows: CsvValue[][], ids: string[]): ReportTable => ({
+	header,
+	rows,
+	ids
+});
 
 const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 const within = (col: unknown, p: ReportPeriod) =>
@@ -53,7 +60,7 @@ const renewal = sql.raw(`exists (
 		and "earlier_sub"."created_at" < "subscriptions"."created_at"
 )`);
 
-/** Every SymphoKart invoice in the period, as the GST returns need them (GSTR-1). */
+/** Every SymphoKart invoice in the period: the figures the GST returns need. */
 async function gstSales(p: ReportPeriod) {
 	const rows = await db
 		.select()
@@ -64,16 +71,10 @@ async function gstSales(p: ReportPeriod) {
 		[
 			'Invoice number',
 			'Invoice date',
-			'Type',
-			'Buyer name',
-			'Buyer GSTIN',
 			'Store',
-			'Place of supply',
-			'SAC',
-			'GST rate %',
-			'Price',
-			'Discount',
+			'Buyer name',
 			'Taxable value',
+			'GST rate %',
 			'CGST',
 			'SGST',
 			'IGST',
@@ -82,21 +83,16 @@ async function gstSales(p: ReportPeriod) {
 		rows.map((r) => [
 			r.number,
 			istDate(r.issuedAt),
-			r.buyer.gstin ? 'B2B' : 'B2C',
-			r.buyer.name,
-			r.buyer.gstin,
 			r.buyer.storeName,
-			r.placeOfSupply ? `${r.placeOfSupply}-${stateName(r.placeOfSupply)}` : '',
-			r.sacCode,
-			r.gstRateBp / 100,
-			rupees(r.taxablePaise + r.discountPaise),
-			rupees(r.discountPaise),
+			r.buyer.name,
 			rupees(r.taxablePaise),
+			r.gstRateBp / 100,
 			rupees(r.cgstPaise),
 			rupees(r.sgstPaise),
 			rupees(r.igstPaise),
 			rupees(r.totalPaise)
-		])
+		]),
+		rows.map((r) => r.id)
 	);
 }
 
@@ -104,6 +100,7 @@ async function gstSales(p: ReportPeriod) {
 async function payments(p: ReportPeriod) {
 	const rows = await db
 		.select({
+			id: subscriptions.id,
 			paidAt: subscriptions.paidAt,
 			storeName: stores.name,
 			slug: stores.slug,
@@ -148,7 +145,8 @@ async function payments(p: ReportPeriod) {
 			r.invoice ?? 'Not issued',
 			istDate(r.startsAt),
 			istDate(r.endsAt)
-		])
+		]),
+		rows.map((r) => r.id)
 	);
 }
 
@@ -176,6 +174,7 @@ async function storeList() {
 		.as('latest');
 	const rows = await db
 		.select({
+			id: stores.id,
 			name: stores.name,
 			slug: stores.slug,
 			status: stores.status,
@@ -219,7 +218,8 @@ async function storeList() {
 			istDate(r.startsAt),
 			istDate(r.endsAt),
 			istDate(r.createdAt)
-		])
+		]),
+		rows.map((r) => r.id)
 	);
 }
 
@@ -227,6 +227,7 @@ async function storeList() {
 async function renewals(p: ReportPeriod, now: number) {
 	const rows = await db
 		.select({
+			id: subscriptions.id,
 			storeName: stores.name,
 			slug: stores.slug,
 			ownerName: owner.name,
@@ -269,7 +270,8 @@ async function renewals(p: ReportPeriod, now: number) {
 				: r.endsAt && new Date(r.endsAt).getTime() <= now
 					? 'Not renewed'
 					: 'Due'
-		])
+		]),
+		rows.map((r) => r.id)
 	);
 }
 

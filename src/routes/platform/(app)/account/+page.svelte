@@ -7,6 +7,7 @@
 	import Alert from '$lib/components/Alert.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatDate, formatDateTime, relativeTime } from '$lib/format';
+	import BillingSettings from './BillingSettings.svelte';
 
 	let { data, form } = $props();
 
@@ -32,10 +33,16 @@
 
 <svelte:head><title>Your account · Sympho Admin</title></svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-8">
+<div class="space-y-8">
 	<PageHeader
 		title="Your account"
-		description="Your name, password, two-step login and the devices signed in as you."
+		description="SymphoKart's billing details, your name, password, two-step login and devices."
+	/>
+
+	<BillingSettings
+		settings={data.billing}
+		missing={data.billingMissing}
+		form={form?.form === 'billing' ? form : null}
 	/>
 
 	<div class="grid gap-6 lg:grid-cols-2">

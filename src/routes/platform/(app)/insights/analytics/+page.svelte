@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import StatTile from '$lib/components/StatTile.svelte';
+	import SelectField from '$lib/components/SelectField.svelte';
 	import Badge, { type BadgeTone } from '$lib/components/Badge.svelte';
 	import { formatINR } from '$lib/format';
 	import { formatPhone } from '$lib/phone';
@@ -28,15 +29,13 @@
 		lapsed: { label: 'Not renewed', tone: 'danger' }
 	};
 
-	const select =
-		'h-9 rounded-xl border border-line-2 bg-surface px-2.5 text-ui text-ink focus:border-brand focus:outline-none';
 	const th =
 		'px-5 py-2.5 text-2xs font-semibold tracking-[0.05em] whitespace-nowrap text-ink-mute uppercase';
 </script>
 
 <svelte:head><title>Analytics · Sympho Admin</title></svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-8">
+<div class="space-y-8">
 	<PageHeader title="Analytics" />
 
 	<!-- Revenue for one month or one financial year -->
@@ -59,19 +58,17 @@
 						</a>
 					{/each}
 				</nav>
-				<label class="sr-only" for="revenue-period">
-					{data.view === 'year' ? 'Financial year' : 'Month'}
-				</label>
-				<select
-					id="revenue-period"
-					class={select}
+				<SelectField
+					label={data.view === 'year' ? 'Financial year' : 'Month'}
+					name="period"
+					hideLabel
 					value={data.period}
+					options={(data.view === 'year' ? data.years : data.months).map((p) => ({
+						value: p.key,
+						label: p.label
+					}))}
 					onchange={(e) => go({ period: e.currentTarget.value })}
-				>
-					{#each data.view === 'year' ? data.years : data.months as p (p.key)}
-						<option value={p.key}>{p.label}</option>
-					{/each}
-				</select>
+				/>
 			</div>
 		</div>
 
@@ -115,30 +112,30 @@
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<h2 id="subs-heading" class="section-title">Subscriptions</h2>
 			<div class="flex flex-wrap items-center gap-2">
-				<label class="sr-only" for="subs-plan">Plan</label>
-				<select
-					id="subs-plan"
-					class={select}
+				<SelectField
+					label="Plan"
+					name="plan"
+					hideLabel
 					value={data.plan}
+					options={[
+						{ value: '', label: 'All plans' },
+						...data.plans.map((p) => ({ value: p, label: p }))
+					]}
 					onchange={(e) => go({ plan: e.currentTarget.value })}
-				>
-					<option value="">All plans</option>
-					{#each data.plans as p (p)}
-						<option value={p}>{p}</option>
-					{/each}
-				</select>
-				<label class="sr-only" for="subs-status">Status</label>
-				<select
-					id="subs-status"
-					class={select}
+				/>
+				<SelectField
+					label="Status"
+					name="status"
+					hideLabel
 					value={data.status}
+					options={[
+						{ value: '', label: 'All' },
+						{ value: 'active', label: 'Active' },
+						{ value: 'renewed', label: 'Renewed' },
+						{ value: 'lapsed', label: 'Not renewed' }
+					]}
 					onchange={(e) => go({ status: e.currentTarget.value })}
-				>
-					<option value="">All</option>
-					<option value="active">Active</option>
-					<option value="renewed">Renewed</option>
-					<option value="lapsed">Not renewed</option>
-				</select>
+				/>
 			</div>
 		</div>
 

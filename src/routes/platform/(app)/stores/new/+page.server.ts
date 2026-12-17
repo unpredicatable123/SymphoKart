@@ -70,7 +70,8 @@ export const actions: Actions = {
 			return fail(500, {
 				values,
 				errors: {} as Errors,
-				message: 'Add SymphoKart’s UPI ID in Billing settings, so the payment can be requested.'
+				message:
+					'Add SymphoKart’s UPI ID in Your account → Billing, so the payment can be requested.'
 			});
 		}
 

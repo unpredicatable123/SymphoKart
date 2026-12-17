@@ -20,7 +20,11 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		actorType: 'platform',
 		actorId: user.id,
 		action: 'report.downloaded',
-		metadata: { report: params.report, period: info.period ? period!.key : null }
+		metadata: {
+			report: params.report,
+			period: info.period ? period!.key : null,
+			format: 'csv'
+		}
 	});
 
 	const name = `symphokart-${info.file}${info.period ? `-${period!.key}` : ''}.csv`;

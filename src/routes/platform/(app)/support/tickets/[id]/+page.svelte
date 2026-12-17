@@ -38,7 +38,7 @@
 
 <svelte:head><title>{ref} {t.subject} · Sympho Admin</title></svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-6">
+<div class="space-y-6">
 	<a
 		href="/support/tickets"
 		class="inline-flex items-center gap-1 text-ui text-ink-mute hover:text-ink"
@@ -58,7 +58,7 @@
 		<Alert tone={form.tone}>{form.message}</Alert>
 	{/if}
 
-	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+	<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="space-y-5">
 			<TicketThread messages={data.messages} mine="platform" />
 

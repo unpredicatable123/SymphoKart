@@ -186,6 +186,29 @@ async function activeCount() {
 }
 
 /**
+ * Suspends a plan (no longer offered at signup, onboarding or renewal) or
+ * activates it again. Stores already on it keep their subscription. One plan
+ * always stays active, or no store could be onboarded.
+ */
+export async function setPlanActive(id: string, active: boolean, actorId: string) {
+	if (!UUID.test(id)) throw new PlanError('That plan no longer exists.');
+	if (!active && (await activeCount()) <= 1)
+		throw new PlanError('This is the only active plan. Add or activate another plan first.');
+	const [row] = await db
+		.update(plans)
+		.set({ active, updatedAt: new Date() })
+		.where(and(eq(plans.id, id), eq(plans.active, !active)))
+		.returning({ name: plans.name });
+	if (!row) return;
+	await audit({
+		actorType: 'platform',
+		actorId,
+		action: active ? 'plan.restored' : 'plan.retired',
+		metadata: { planId: id, name: row.name }
+	});
+}
+
+/**
  * Deletes any plan. Subscriptions sold from it keep their own copy of its
  * name, length and price (their plan link becomes empty). The last plan on
  * offer stays, or no store could be onboarded.

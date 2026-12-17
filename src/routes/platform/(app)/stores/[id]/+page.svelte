@@ -39,7 +39,7 @@
 
 <svelte:head><title>{data.store.name} · Sympho Admin</title></svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-8">
+<div class="space-y-8">
 	<a
 		href="/stores"
 		class="inline-flex items-center gap-1 text-xs font-semibold text-ink-mute hover:text-ink"
@@ -114,7 +114,7 @@
 		</Alert>
 	{/if}
 
-	<div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
+	<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="space-y-6">
 			{#if sub}
 				<section class="card p-5 sm:p-6">

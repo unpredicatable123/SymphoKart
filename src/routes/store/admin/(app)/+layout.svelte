@@ -10,6 +10,37 @@
 	let { data, children } = $props();
 	// Only the sections this person's role can open.
 	const nav = $derived(navFor(merchantNav, data.user.access));
+
+	// A support visit closes by itself as soon as the owner declines access, the
+	// ticket is resolved or the time runs out, without waiting for a click.
+	$effect(() => {
+		if (!data.support) return;
+		let stopped = false;
+		async function check() {
+			if (stopped) return;
+			try {
+				const res = await fetch('/admin/support/status', { cache: 'no-store' });
+				const { active, back } = (await res.json()) as { active: boolean; back: string | null };
+				if (!active && back && !stopped) {
+					stopped = true;
+					window.location.replace(back);
+				}
+			} catch {
+				// Offline for a moment: the next check, or the next click, closes it.
+			}
+		}
+		const timer = setInterval(check, 10_000);
+		const untilExpiry = new Date(data.support.expiresAt).getTime() - Date.now() + 1_000;
+		const expiry = setTimeout(check, Math.max(1_000, Math.min(untilExpiry, 2 ** 31 - 1)));
+		const onFocus = () => document.visibilityState === 'visible' && check();
+		document.addEventListener('visibilitychange', onFocus);
+		return () => {
+			stopped = true;
+			clearInterval(timer);
+			clearTimeout(expiry);
+			document.removeEventListener('visibilitychange', onFocus);
+		};
+	});
 </script>
 
 <ConsoleShell

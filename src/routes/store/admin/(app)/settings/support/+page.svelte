@@ -135,7 +135,7 @@
 									icon="block"
 									loading={busy === 'end' + r.id}
 								>
-									End access now
+									Decline access
 								</Button>
 							</form>
 						</div>

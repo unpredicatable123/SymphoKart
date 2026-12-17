@@ -544,6 +544,76 @@ export async function endSupportAccessAsMerchant(
 	return true;
 }
 
+/**
+ * The ticket is resolved: nobody needs to look inside the store for it any
+ * more. Approved access on it ends at once (open visits close), and a request
+ * still waiting for an answer is withdrawn. Returns how many were closed.
+ */
+export async function closeTicketSupportAccess(
+	storeId: string,
+	ticketId: string,
+	merchantUserId: string
+): Promise<number> {
+	const now = new Date();
+	const [ended, withdrawn] = await Promise.all([
+		db
+			.update(supportAccessRequests)
+			.set({ status: 'ended', endedAt: now })
+			.where(
+				and(
+					eq(supportAccessRequests.storeId, storeId),
+					eq(supportAccessRequests.ticketId, ticketId),
+					eq(supportAccessRequests.status, 'approved'),
+					gt(supportAccessRequests.expiresAt, now)
+				)
+			)
+			.returning({ id: supportAccessRequests.id }),
+		db
+			.update(supportAccessRequests)
+			.set({ status: 'cancelled', endedAt: now })
+			.where(
+				and(
+					eq(supportAccessRequests.storeId, storeId),
+					eq(supportAccessRequests.ticketId, ticketId),
+					eq(supportAccessRequests.status, 'pending')
+				)
+			)
+			.returning({ id: supportAccessRequests.id })
+	]);
+	if (ended.length) {
+		await db.delete(supportSessions).where(
+			and(
+				eq(supportSessions.storeId, storeId),
+				inArray(
+					supportSessions.requestId,
+					ended.map((r) => r.id)
+				)
+			)
+		);
+	}
+	await Promise.all([
+		...ended.map((r) =>
+			auditInsert({
+				storeId,
+				actorType: 'merchant',
+				actorId: merchantUserId,
+				action: 'support.ended',
+				metadata: { requestId: r.id, by: 'merchant', reason: 'ticket resolved' }
+			})
+		),
+		...withdrawn.map((r) =>
+			auditInsert({
+				storeId,
+				actorType: 'merchant',
+				actorId: merchantUserId,
+				action: 'support.cancelled',
+				metadata: { requestId: r.id, reason: 'ticket resolved' }
+			})
+		)
+	]);
+	return ended.length + withdrawn.length;
+}
+
 export type SupportLogEntry = {
 	id: number;
 	action: string;

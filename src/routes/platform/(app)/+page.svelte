@@ -103,9 +103,19 @@
 		</p>
 	{/if}
 
-	<section class="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Key figures">
-		<StatTile label="Stores" value={data.counts.total} icon="storefront" hint={growthHint} />
+	<section
+		class="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
+		aria-label="Key figures"
+	>
 		<StatTile
+			compact
+			label="Stores"
+			value={data.counts.total}
+			icon="storefront"
+			hint={growthHint}
+		/>
+		<StatTile
+			compact
 			label="Awaiting payment"
 			value={data.counts.awaitingPayment}
 			icon="qr_code_2"
@@ -113,18 +123,21 @@
 			hint="Payment email sent; invite goes out once paid"
 		/>
 		<StatTile
+			compact
 			label="Setting up"
 			value={data.counts.setup}
 			icon="construction"
 			tone="var(--color-brand-deep)"
 		/>
 		<StatTile
+			compact
 			label="Live"
 			value={data.counts.live}
 			icon="radio_button_checked"
 			tone="var(--color-info)"
 		/>
 		<StatTile
+			compact
 			label="Pending (active)"
 			value={data.invites.pending}
 			icon="mark_email_unread"
@@ -132,6 +145,7 @@
 			hint="Invite link still works; waiting for the owner"
 		/>
 		<StatTile
+			compact
 			label="Pending (inactive)"
 			value={data.invites.expired}
 			icon="schedule"

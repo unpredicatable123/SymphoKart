@@ -5,10 +5,39 @@
 import { istMonthStart, lastMonths } from './analytics';
 
 export const REPORTS = {
-	gst: { label: 'GST sales report', file: 'gst-sales', period: true },
-	payments: { label: 'Payments received', file: 'payments', period: true },
-	stores: { label: 'Stores', file: 'stores', period: false },
-	renewals: { label: 'Renewals', file: 'renewals', period: true }
+	gst: {
+		label: 'GST sales report',
+		about: 'Every invoice, for GST returns',
+		icon: 'receipt_long',
+		file: 'gst-sales',
+		period: true,
+		/** Each row on its own as PDF: here, the tax invoice itself. */
+		rowPdf: true
+	},
+	payments: {
+		label: 'Payments received',
+		about: 'Confirmed UPI payments',
+		icon: 'payments',
+		file: 'payments',
+		period: true,
+		rowPdf: false
+	},
+	stores: {
+		label: 'Stores',
+		about: 'Every store, owner and plan',
+		icon: 'storefront',
+		file: 'stores',
+		period: false,
+		rowPdf: false
+	},
+	renewals: {
+		label: 'Renewals',
+		about: 'Plans ending, renewed or not',
+		icon: 'autorenew',
+		file: 'renewals',
+		period: true,
+		rowPdf: false
+	}
 } as const;
 export type ReportKey = keyof typeof REPORTS;
 

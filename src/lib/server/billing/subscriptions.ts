@@ -25,7 +25,7 @@ import { getBillingSettings } from './settings';
 
 export class MissingUpiConfigError extends Error {
 	constructor() {
-		super('No UPI ID in Billing settings: cannot ask merchants for payment.');
+		super('No UPI ID in Your account → Billing: cannot ask merchants for payment.');
 	}
 }
 

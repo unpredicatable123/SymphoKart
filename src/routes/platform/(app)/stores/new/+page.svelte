@@ -77,14 +77,15 @@
 	{#if !data.upiReady}
 		<Alert tone="warning">
 			SymphoKart’s UPI ID is not set, so payment emails cannot be sent. Add it in
-			<a href="/billing/settings" class="font-semibold underline">Billing settings</a>.
+			<a href="/account#billing" class="font-semibold underline">Your account → Billing</a>.
 		</Alert>
 	{:else if data.upiDemo}
 		<Alert tone="info">
 			Demo mode: payment QR codes use the made-up UPI ID <code>symphokart.demo@invalid</code>, so
 			nobody can actually pay them. Use “Mark as paid” with any 8+ character transaction ID to
 			continue. Add the real UPI ID in
-			<a href="/billing/settings" class="font-semibold underline">Billing settings</a> before going live.
+			<a href="/account#billing" class="font-semibold underline">Your account → Billing</a> before going
+			live.
 		</Alert>
 	{/if}
 	{#if form && 'message' in form && form.message}

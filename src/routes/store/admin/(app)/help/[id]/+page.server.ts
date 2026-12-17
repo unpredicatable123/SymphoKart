@@ -3,6 +3,7 @@ import { requireMerchant } from '$lib/server/identity/guards';
 import { getStoreTicket, merchantReply, merchantResolve } from '$lib/server/platform-ops/tickets';
 import {
 	approveSupportRequest,
+	closeTicketSupportAccess,
 	declineSupportRequest,
 	endSupportAccessAsMerchant,
 	ticketSupportRequests
@@ -59,9 +60,13 @@ export const actions: Actions = {
 		const { store, user } = requireMerchant(locals);
 		const { ticket } = await ticketOr404(store.id, params.id);
 		await merchantResolve(store.id, user.id, ticket.id);
+		// Resolved means SymphoKart no longer needs to look inside the store.
+		const closed = await closeTicketSupportAccess(store.id, ticket.id, user.id);
 		return {
 			tone: 'success' as const,
-			message: 'Marked as resolved. Reply any time to open it again.'
+			message: closed
+				? 'Marked as resolved, and SymphoKart’s access to your store has ended.'
+				: 'Marked as resolved. Reply any time to open it again.'
 		};
 	},
 

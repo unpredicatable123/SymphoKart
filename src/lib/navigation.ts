@@ -72,13 +72,6 @@ export const platformNav: NavGroup[] = [
 				icon: 'sell',
 				hint: 'Set plan lengths and prices',
 				phase: 0
-			},
-			{
-				name: 'Billing settings',
-				href: '/billing/settings',
-				icon: 'tune',
-				hint: 'GSTIN, address and UPI ID',
-				phase: 0
 			}
 		]
 	},

@@ -34,7 +34,6 @@ describe('Sympho Admin structure', () => {
 			'/',
 			'/stores',
 			'/billing/plans',
-			'/billing/settings',
 			'/support/tickets',
 			'/insights/analytics',
 			'/insights/reports',

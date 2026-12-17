@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
@@ -47,7 +48,7 @@
 
 <svelte:head><title>Tickets · Sympho Admin</title></svelte:head>
 
-<div class="mx-auto max-w-6xl space-y-6">
+<div class="space-y-6">
 	<PageHeader title="Tickets">
 		{#snippet actions()}
 			<form method="GET" class="flex items-center gap-2" data-sveltekit-keepfocus>
@@ -65,6 +66,13 @@
 			</form>
 		{/snippet}
 	</PageHeader>
+
+	{#if page.url.searchParams.get('access') === 'ended'}
+		<Alert tone="info">
+			Support access to that store has ended: the owner declined it, the ticket was resolved or the
+			time ran out.
+		</Alert>
+	{/if}
 
 	{#if form && 'message' in form && form.message}
 		<Alert tone={form.tone}>{form.message}</Alert>

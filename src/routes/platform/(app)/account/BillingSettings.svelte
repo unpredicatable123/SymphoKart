@@ -1,13 +1,42 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import PageHeader from '$lib/components/PageHeader.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Alert from '$lib/components/Alert.svelte';
 	import { formatDateTime } from '$lib/format';
 	import { STATES, stateName } from '$lib/tenant/gst';
 
-	let { data, form } = $props();
+	/**
+	 * Billing section of Your account: SymphoKart's own seller details, copied
+	 * onto every subscription invoice, and the UPI ID merchants pay.
+	 */
+	type Settings = {
+		legalName: string;
+		gstin: string;
+		address: string;
+		city: string;
+		pincode: string;
+		stateCode: string;
+		sacCode: string;
+		upiId: string;
+		upiName: string;
+		updatedAt: Date | string | null;
+	};
+	let {
+		settings,
+		missing,
+		form
+	}: {
+		settings: Settings;
+		missing: string[];
+		/** The last result of the billing action, if any. */
+		form: {
+			saved?: boolean;
+			values?: Omit<Settings, 'updatedAt'>;
+			errors?: Record<string, string>;
+		} | null;
+	} = $props();
+	const data = $derived({ settings, missing });
 
 	let saving = $state(false);
 
@@ -54,18 +83,17 @@
 	);
 </script>
 
-<svelte:head><title>Billing settings · Sympho Admin</title></svelte:head>
+<section id="billing" class="scroll-mt-20 space-y-4" aria-labelledby="billing-heading">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h2 id="billing-heading" class="section-title">Billing</h2>
+		{#if !editing}
+			<Button size="sm" variant="secondary" icon="edit" onclick={() => (editing = true)}>
+				Edit
+			</Button>
+		{/if}
+	</div>
 
-<div class="mx-auto max-w-6xl space-y-8">
-	<PageHeader title="Billing settings">
-		{#snippet actions()}
-			{#if !editing}
-				<Button icon="edit" onclick={() => (editing = true)}>Edit</Button>
-			{/if}
-		{/snippet}
-	</PageHeader>
-
-	{#if form && 'saved' in form}
+	{#if form?.saved}
 		<Alert tone="success">Saved.</Alert>
 	{:else if data.missing.length}
 		<Alert tone="warning">Missing: {data.missing.join(', ')}.</Alert>
@@ -73,7 +101,8 @@
 
 	<form
 		method="POST"
-		class="grid gap-6 {editing ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}"
+		action="?/billing"
+		class="grid gap-6 {editing ? 'xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}"
 		use:enhance={() => {
 			saving = true;
 			return async ({ result, update }) => {
@@ -119,7 +148,7 @@
 			<div class="card divide-y divide-line">
 				<section class="grid gap-6 p-5 sm:p-6 md:grid-cols-[12rem_1fr]">
 					<div>
-						<h2 class="section-title">Business</h2>
+						<h3 class="section-title">Business</h3>
 					</div>
 					<div class="flex flex-col gap-4">
 						<TextField
@@ -156,13 +185,13 @@
 
 				<section class="grid gap-6 p-5 sm:p-6 md:grid-cols-[12rem_1fr]">
 					<div>
-						<h2 class="section-title">Address</h2>
+						<h3 class="section-title">Address</h3>
 					</div>
 					<div class="flex flex-col gap-4">
 						<div class="flex flex-col gap-1.5">
-							<label for="address" class="text-ui font-medium text-ink-soft">Address</label>
+							<label for="billing-address" class="text-ui font-medium text-ink-soft">Address</label>
 							<textarea
-								id="address"
+								id="billing-address"
 								name="address"
 								rows="3"
 								maxlength="300"
@@ -196,9 +225,9 @@
 							/>
 						</div>
 						<div class="flex flex-col gap-1.5">
-							<label for="stateCode" class="text-ui font-medium text-ink-soft">State</label>
+							<label for="billing-state" class="text-ui font-medium text-ink-soft">State</label>
 							<select
-								id="stateCode"
+								id="billing-state"
 								name="stateCode"
 								bind:value={stateCode}
 								aria-invalid={errors.stateCode ? 'true' : undefined}
@@ -220,7 +249,7 @@
 
 				<section class="grid gap-6 p-5 sm:p-6 md:grid-cols-[12rem_1fr]">
 					<div>
-						<h2 class="section-title">UPI</h2>
+						<h3 class="section-title">UPI</h3>
 					</div>
 					<div class="flex flex-col gap-4">
 						<TextField
@@ -261,7 +290,7 @@
 
 		{#if editing}
 			<!-- How the details will read at the top of an invoice. -->
-			<aside class="lg:sticky lg:top-6 lg:self-start" aria-label="Invoice preview">
+			<aside class="xl:sticky xl:top-6 xl:self-start" aria-label="Invoice preview">
 				<div
 					class="rounded-2xl border border-line bg-paper p-5 text-[12.5px] leading-relaxed text-paper-ink"
 				>
@@ -289,4 +318,4 @@
 			</aside>
 		{/if}
 	</form>
-</div>
+</section>
