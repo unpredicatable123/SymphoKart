@@ -5,15 +5,16 @@
  */
 import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { requirePlatformUser } from '$lib/server/identity/guards';
-import { getTicket } from './tickets';
+import { getTicket, resolveTicket } from './tickets';
 import {
 	cancelSupportRequest,
-	endSupportAccessAsPlatform,
+	extendSupportAccess,
 	openSupportVisit,
 	requestSupportAccess,
 	SupportError
 } from './support-access';
-import { parseSupportRequest } from '$lib/support-access';
+import { parseSupportRequest, SUPPORT_DURATIONS, type SupportDuration } from '$lib/support-access';
+import { formatDateTime } from '$lib/format';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,6 +22,10 @@ const idFrom = (form: FormData, key: string) => {
 	const id = String(form.get(key) ?? '');
 	return UUID.test(id) ? id : null;
 };
+
+/** What the merchant is told when access ends because the problem is fixed. */
+const RESOLVED_NOTE =
+	'The problem you raised has been fixed and checked in your store. Our support access to your store has ended.';
 
 export const supportAccessActions = {
 	requestAccess: async ({ locals, request, url }: RequestEvent) => {
@@ -66,15 +71,64 @@ export const supportAccessActions = {
 		return { tone: 'success' as const, message: 'Access request withdrawn.' };
 	},
 
-	endAccess: async ({ locals, request }: RequestEvent) => {
+	/**
+	 * The issue is fixed: one click ends access early and resolves the ticket.
+	 * Nothing more is asked; the ticket closes for both sides and the merchant
+	 * is emailed the problem they raised and that it is fixed (resolveTicket
+	 * ends every access on the ticket).
+	 */
+	endAndResolve: async ({ locals, request, url }: RequestEvent) => {
 		const me = requirePlatformUser(locals);
-		const id = idFrom(await request.formData(), 'requestId');
-		if (!id || !(await endSupportAccessAsPlatform(id, me.id)))
-			return fail(409, { tone: 'warning' as const, message: 'That access has already ended.' });
-		return {
-			tone: 'success' as const,
-			message: 'Access ended. The owner can see this in their log.'
-		};
+		const ticketId = idFrom(await request.formData(), 'ticketId');
+		if (!ticketId)
+			return fail(404, { tone: 'danger' as const, message: 'There is no such ticket.' });
+		const note = RESOLVED_NOTE;
+		const result = await resolveTicket({ id: ticketId, platformUser: me, note, current: url });
+		if (!result) return fail(404, { tone: 'danger' as const, message: 'There is no such ticket.' });
+		if (result.delivery === 'already')
+			return { tone: 'info' as const, message: 'This ticket is already resolved.' };
+		return result.delivery === 'failed'
+			? {
+					tone: 'warning' as const,
+					resend: true,
+					message:
+						'Access ended and the ticket is resolved, but the email could not be sent. Resend it from the ticket.'
+				}
+			: {
+					tone: 'success' as const,
+					message: 'Access ended, the ticket is resolved and the merchant has been emailed.'
+				};
+	},
+
+	/** More time on access the owner approved: starts at once, and the owner is emailed. */
+	extendAccess: async ({ locals, request, url }: RequestEvent) => {
+		const me = requirePlatformUser(locals);
+		const form = await request.formData();
+		const id = idFrom(form, 'requestId');
+		const hours = Number(form.get('hours'));
+		if (!id || !(SUPPORT_DURATIONS as readonly number[]).includes(hours))
+			return fail(400, { tone: 'danger' as const, message: 'Choose how much time to add.' });
+		const result = await extendSupportAccess({
+			id,
+			platformUser: me,
+			hours: hours as SupportDuration,
+			current: url
+		});
+		if (!result)
+			return fail(409, {
+				tone: 'warning' as const,
+				message: 'That access has ended. Ask the owner again for new access.'
+			});
+		const until = formatDateTime(result.until);
+		return result.delivery === 'failed'
+			? {
+					tone: 'warning' as const,
+					message: `Access extended until ${until}, but the email to the owner could not be sent.`
+				}
+			: {
+					tone: 'success' as const,
+					message: `Access extended until ${until}. The owner has been emailed.`
+				};
 	},
 
 	/** Plain form post (no enhance): the answer is a redirect to the store's own host. */

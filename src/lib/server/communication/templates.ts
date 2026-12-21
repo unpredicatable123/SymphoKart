@@ -10,6 +10,7 @@ import { percentText } from '$lib/plans';
 import {
 	C,
 	button,
+	buttonPair,
 	details,
 	divider,
 	emailLayout,
@@ -936,6 +937,12 @@ export type SupportRequestInput = Brand & {
 	duration: string;
 	/** The owner's Support access page in their admin. */
 	reviewUrl: string;
+	/**
+	 * Signed links to answer from the email itself, without signing in. Each
+	 * opens a one-tap confirm page (mail scanners open links, so a link alone
+	 * never approves). Left out when no signing key is set.
+	 */
+	answerUrls?: { approve: string; decline: string };
 };
 
 export function supportRequestEmail(i: SupportRequestInput): Email {
@@ -957,12 +964,19 @@ export function supportRequestEmail(i: SupportRequestInput): Email {
 				{ label: 'For', value: `${i.duration} after you approve` },
 				{ label: 'Access', value: 'Read-only. Never your payment keys, staff or domain' }
 			]),
-			button(i.reviewUrl, 'Review the request'),
+			i.answerUrls
+				? buttonPair(
+						{ url: i.answerUrls.approve, label: 'Approve access' },
+						{ url: i.answerUrls.decline, label: 'Decline' }
+					)
+				: button(i.reviewUrl, 'Review the request'),
 			note(
-				'You can approve or decline, and end access early at any time. Every page they open is recorded, and you can see the list in your admin.'
+				i.answerUrls
+					? `No need to sign in: tap a button and confirm. You can end access early at any time, and every page they open is recorded in your admin. <a href="${e(i.reviewUrl)}" style="color:${C.brandStrong}">See the request in your admin</a>.`
+					: 'You can approve or decline, and end access early at any time. Every page they open is recorded, and you can see the list in your admin.'
 			),
 			divider(),
-			linkFallback(i.reviewUrl)
+			linkFallback(i.answerUrls?.approve ?? i.reviewUrl)
 		].join('\n')
 	});
 
@@ -976,8 +990,9 @@ export function supportRequestEmail(i: SupportRequestInput): Email {
 		`For:    ${i.duration} after you approve`,
 		'Access: Read-only. Never your payment keys, staff or domain',
 		'',
-		'Approve or decline here:',
-		i.reviewUrl,
+		...(i.answerUrls
+			? ['Approve access:', i.answerUrls.approve, '', 'Decline:', i.answerUrls.decline]
+			: ['Approve or decline here:', i.reviewUrl]),
 		'',
 		'You can end access early at any time, and every page they open is recorded.',
 		'',
@@ -990,6 +1005,69 @@ export function supportRequestEmail(i: SupportRequestInput): Email {
 		html,
 		text,
 		tag: 'support_access_request'
+	};
+}
+
+export type SupportExtendedInput = Brand & {
+	to: string;
+	ownerName: string;
+	storeName: string;
+	extendedBy: string;
+	/** e.g. "4 hours" */
+	added: string;
+	/** Already formatted in India time. */
+	until: string;
+	ref: string;
+	subject: string;
+	/** The ticket in the owner's admin, where access can be ended. */
+	ticketUrl: string;
+};
+
+/** The team added time to access the owner already approved: they are told, and can end it. */
+export function supportExtendedEmail(i: SupportExtendedInput): Email {
+	const firstName = firstNameOf(i.ownerName);
+	const html = emailLayout({
+		homeUrl: i.homeUrl,
+		preheader: `SymphoKart's access to ${i.storeName} now lasts until ${i.until}.`,
+		heading: 'Support access extended',
+		footerReason: `You are receiving this because you own ${i.storeName} on SymphoKart and approved support access.`,
+		body: [
+			paragraph(`Hi ${e(firstName)},`),
+			paragraph(
+				`${e(i.extendedBy)} from SymphoKart needs more time to finish working on your ticket <strong style="color:${C.ink}">${e(i.subject)}</strong>, so the access you approved has been extended.`
+			),
+			details([
+				{ label: 'Ticket', value: i.ref },
+				{ label: 'Added', value: i.added },
+				{ label: 'Open until', value: i.until },
+				{ label: 'Access', value: 'Read-only, as before. Never your payment keys, staff or domain' }
+			]),
+			button(i.ticketUrl, 'Open ticket'),
+			note(
+				'You can end access at any time from the ticket. Every page they open is recorded in your admin.'
+			)
+		].join('\n')
+	});
+	const text = [
+		`Hi ${firstName},`,
+		'',
+		`${i.extendedBy} from SymphoKart needs more time to finish working on your ticket "${i.subject}" (${i.ref}), so the access you approved has been extended.`,
+		'',
+		`Added:      ${i.added}`,
+		`Open until: ${i.until}`,
+		'Access:     Read-only, as before. Never your payment keys, staff or domain',
+		'',
+		'Open the ticket (you can end access there at any time):',
+		i.ticketUrl,
+		'',
+		'SymphoKart · Online stores for Indian businesses'
+	].join('\n');
+	return {
+		to: i.to,
+		subject: `[${i.ref}] Support access extended until ${i.until}`,
+		html,
+		text,
+		tag: 'support_access_extended'
 	};
 }
 
@@ -1165,6 +1243,8 @@ export type TicketResolvedInput = Brand & {
 	subject: string;
 	storeName: string;
 	resolvedBy: string;
+	/** The problem as the merchant described it when raising the ticket. */
+	problem: string;
 	/** What was fixed, as the team wrote it. */
 	note: string;
 	/** Support access on the ticket ended with it. */
@@ -1184,6 +1264,12 @@ export function ticketResolvedEmail(i: TicketResolvedInput): Email {
 			paragraph(
 				`${e(i.resolvedBy)} from SymphoKart has resolved your ticket <strong style="color:${C.ink}">${e(i.subject)}</strong>.`
 			),
+			...(i.problem
+				? [
+						paragraph(`<strong style="color:${C.ink}">Your problem:</strong>`),
+						messageHtml(i.problem)
+					]
+				: []),
 			paragraph(`<strong style="color:${C.ink}">What we did:</strong>`),
 			messageHtml(i.note),
 			...(i.accessEnded ? [paragraph('SymphoKart’s access to your store has ended.')] : []),
@@ -1198,6 +1284,7 @@ export function ticketResolvedEmail(i: TicketResolvedInput): Email {
 		'',
 		`${i.resolvedBy} from SymphoKart has resolved your ticket "${i.subject}" (${i.ref}).`,
 		'',
+		...(i.problem ? ['Your problem:', i.problem, ''] : []),
 		'What we did:',
 		i.note,
 		'',

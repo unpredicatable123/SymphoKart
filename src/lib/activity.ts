@@ -37,6 +37,7 @@ const LABELS: Record<string, { text: string; icon: string }> = {
 	'support.requested': { text: 'Asked for support access', icon: 'support_agent' },
 	'support.cancelled': { text: 'Withdrew a support access request', icon: 'undo' },
 	'support.approved': { text: 'Approved support access', icon: 'verified_user' },
+	'support.extended': { text: 'Added time to support access', icon: 'more_time' },
 	'support.declined': { text: 'Declined support access', icon: 'gpp_bad' },
 	'support.ended': { text: 'Ended support access', icon: 'block' },
 	'support.entered': { text: 'Opened the store with support access', icon: 'login' },

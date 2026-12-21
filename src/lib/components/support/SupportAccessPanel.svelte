@@ -18,8 +18,10 @@
 
 	/**
 	 * Support access for one ticket in Sympho Admin: ask the store owner, see
-	 * the answer, open the store read-only, end or withdraw. The page must
-	 * spread supportAccessActions into its actions.
+	 * the answer, open the store read-only, add time (the owner is emailed,
+	 * not asked again), end it (which resolves the ticket and emails the
+	 * merchant), or withdraw. The page
+	 * must spread supportAccessActions into its actions.
 	 */
 	let {
 		ticket,
@@ -69,6 +71,8 @@
 
 	// svelte-ignore state_referenced_locally
 	let asking = $state(startOpen);
+	/** The open Add time or End access form, by request id. */
+	let extending = $state<string | null>(null);
 	$effect(() => {
 		if (Object.keys(errors).length) asking = true;
 	});
@@ -117,13 +121,51 @@
 						<input type="hidden" name="requestId" value={r.id} />
 						<Button type="submit" size="sm" icon="visibility">Open store (read-only)</Button>
 					</form>
-					<form method="POST" action="?/endAccess" use:enhance={submit('end' + r.id)}>
-						<input type="hidden" name="requestId" value={r.id} />
-						<Button type="submit" size="sm" variant="ghost" loading={busy === 'end' + r.id}>
+					<Button
+						size="sm"
+						variant="secondary"
+						icon="more_time"
+						onclick={() => {
+							extending = extending === r.id ? null : r.id;
+						}}
+					>
+						Add time
+					</Button>
+					<form method="POST" action="?/endAndResolve" use:enhance={submit('endres' + r.id)}>
+						<input type="hidden" name="ticketId" value={ticket.id} />
+						<Button
+							type="submit"
+							size="sm"
+							variant="ghost"
+							icon="task_alt"
+							loading={busy === 'endres' + r.id}
+						>
 							End access
 						</Button>
 					</form>
 				</div>
+				<p class="text-meta text-ink-mute">
+					End access when the problem is fixed: the ticket is resolved for both sides and the
+					merchant is emailed their problem and that it is fixed.
+				</p>
+				{#if extending === r.id}
+					<form
+						method="POST"
+						action="?/extendAccess"
+						class="space-y-2 border-t border-line pt-3"
+						use:enhance={submit('extend' + r.id, () => (extending = null))}
+					>
+						<input type="hidden" name="requestId" value={r.id} />
+						<SelectField label="Add" name="hours" value="1" options={durationOptions} />
+						<p class="text-meta text-ink-mute">
+							Starts now without asking the owner again. They are emailed the new end time and can
+							end access at any time.
+						</p>
+						<Button type="submit" size="sm" icon="more_time" loading={busy === 'extend' + r.id}>
+							Add time and email owner
+						</Button>
+					</form>
+				{/if}
 			{:else if own && r.state === 'pending'}
 				<form method="POST" action="?/cancelAccess" use:enhance={submit('cancel' + r.id)}>
 					<input type="hidden" name="requestId" value={r.id} />

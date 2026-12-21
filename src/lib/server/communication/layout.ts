@@ -107,6 +107,23 @@ export function button(url: string, label: string): string {
 </td></tr></table>`;
 }
 
+/**
+ * Two answers side by side: the green main one and a quiet outlined one,
+ * e.g. Approve and Decline. Table-based so it works in Outlook.
+ */
+export function buttonPair(
+	main: { url: string; label: string },
+	other: { url: string; label: string }
+): string {
+	const link = (url: string, label: string, color: string) =>
+		`<a href="${e(url)}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:600;line-height:1;color:${color};text-decoration:none;border-radius:10px">${e(label)}</a>`;
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr>
+<td align="center" bgcolor="${C.brand}" style="border-radius:10px;background:${C.brand}">${link(main.url, main.label, '#ffffff')}</td>
+<td width="10" style="font-size:1px;line-height:1px">&nbsp;</td>
+<td align="center" style="border-radius:10px;border:1px solid ${C.line}">${link(other.url, other.label, C.ink)}</td>
+</tr></table>`;
+}
+
 /** A numbered list of steps, each with a title and one line of detail. */
 export function steps(items: { title: string; detail: string }[]): string {
 	const rows = items

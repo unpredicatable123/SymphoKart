@@ -433,8 +433,15 @@ async function resolutionRecipients(storeId: string, authorEmail: string, author
 	return list;
 }
 
+/** The problem as the merchant first described it, shortened for an email. */
+const problemOf = (messages: { authorType: string; body: string }[]) => {
+	const first = messages.find((m) => m.authorType === 'merchant')?.body.trim() ?? '';
+	return first.length > 600 ? `${first.slice(0, 600).trimEnd()}…` : first;
+};
+
 async function emailResolution(
 	t: NonNullable<Awaited<ReturnType<typeof getTicket>>>['ticket'],
+	problem: string,
 	resolvedBy: string,
 	note: string,
 	accessEnded: boolean,
@@ -452,6 +459,7 @@ async function emailResolution(
 					subject: t.subject,
 					storeName: t.storeName,
 					resolvedBy,
+					problem,
 					note,
 					accessEnded,
 					ticketUrl: storeUrl(current, t.storeSlug, `/admin/help/${t.id}`)
@@ -505,6 +513,7 @@ export async function resolveTicket(args: {
 		})) > 0;
 	const delivery = await emailResolution(
 		t.ticket,
+		problemOf(t.messages),
 		args.platformUser.name,
 		args.note,
 		accessEnded,
@@ -532,6 +541,7 @@ export async function resendResolution(args: {
 	if (!last) return null;
 	const delivery = await emailResolution(
 		t.ticket,
+		problemOf(t.messages),
 		last.authorName ?? args.platformUser.name,
 		last.body,
 		false,

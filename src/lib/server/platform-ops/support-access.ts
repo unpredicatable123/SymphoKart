@@ -7,6 +7,7 @@
  * Platform functions act across stores (Sympho Admin). Merchant functions
  * take the store id from the request's host and filter every query by it.
  */
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, like, lt, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '$lib/server/db';
@@ -16,13 +17,17 @@ import {
 	platformUsers,
 	stores,
 	supportAccessRequests,
-	supportSessions
+	supportSessions,
+	supportTickets
 } from '$lib/server/db/schema';
 import { auditInsert } from './audit';
 import { sendEmail, type Delivery } from '$lib/server/communication/email';
-import { supportRequestEmail } from '$lib/server/communication/templates';
+import { supportExtendedEmail, supportRequestEmail } from '$lib/server/communication/templates';
+import { formatDateTime } from '$lib/format';
+import { ticketRef } from '$lib/tickets';
 import { rootUrl, storeUrl } from '$lib/server/tenant/urls';
 import { generateToken, hashToken } from '$lib/server/identity/tokens';
+import { derivedKey } from '$lib/server/identity/derived-keys';
 import {
 	durationText,
 	ENTRY_TTL_MS,
@@ -32,6 +37,81 @@ import {
 } from '$lib/support-access';
 
 const HOUR = 60 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Answering from the email: the request email carries a signed link so the
+// owner can approve or decline without signing in. The signature covers the
+// store, the request and the owner, so a link works only on its own store's
+// host, only for that request and only while that person owns the store. It
+// needs no expiry of its own: it works only while the request is pending and
+// not yet stale (3 days). The link opens a confirm page; opening it changes
+// nothing, because mail scanners open links.
+// ---------------------------------------------------------------------------
+
+const answerKey = () => derivedKey('support-email-answer');
+
+const answerSig = (key: Buffer, storeId: string, requestId: string, ownerId: string) =>
+	createHmac('sha256', key).update(`${storeId}.${requestId}.${ownerId}`).digest('base64url');
+
+/** The token for a request's email links, or null when no signing key is set. */
+function answerToken(storeId: string, requestId: string, ownerId: string): string | null {
+	const key = answerKey();
+	return key ? `${requestId}.${answerSig(key, storeId, requestId, ownerId)}` : null;
+}
+
+export type EmailAnswerRequest = {
+	id: string;
+	ownerId: string;
+	ticketId: string | null;
+	requestedBy: string;
+	reason: string;
+	durationHours: number;
+	status: SupportStoredStatus;
+	createdAt: Date;
+	expiresAt: Date | null;
+	endedAt: Date | null;
+	declineReason: string | null;
+};
+
+/** The request an email link answers, on this store only; null if the link is not genuine. */
+export async function findEmailAnswer(
+	storeId: string,
+	token: string
+): Promise<EmailAnswerRequest | null> {
+	const key = answerKey();
+	const [requestId, sig] = token.split('.');
+	if (!key || !requestId || !sig || !/^[0-9a-f-]{36}$/i.test(requestId)) return null;
+	const [row] = await db
+		.select({
+			id: supportAccessRequests.id,
+			ownerId: merchantUsers.id,
+			ticketId: supportAccessRequests.ticketId,
+			requestedBy: platformUsers.name,
+			reason: supportAccessRequests.reason,
+			durationHours: supportAccessRequests.durationHours,
+			status: supportAccessRequests.status,
+			createdAt: supportAccessRequests.createdAt,
+			expiresAt: supportAccessRequests.expiresAt,
+			endedAt: supportAccessRequests.endedAt,
+			declineReason: supportAccessRequests.declineReason
+		})
+		.from(supportAccessRequests)
+		.innerJoin(platformUsers, eq(platformUsers.id, supportAccessRequests.platformUserId))
+		.innerJoin(
+			merchantUsers,
+			and(
+				eq(merchantUsers.storeId, supportAccessRequests.storeId),
+				eq(merchantUsers.role, 'owner'),
+				eq(merchantUsers.status, 'active')
+			)
+		)
+		.where(and(eq(supportAccessRequests.id, requestId), eq(supportAccessRequests.storeId, storeId)))
+		.limit(1);
+	if (!row) return null;
+	const want = Buffer.from(answerSig(key, storeId, row.id, row.ownerId));
+	const got = Buffer.from(sig);
+	return want.length === got.length && timingSafeEqual(want, got) ? row : null;
+}
 
 export type SupportRequestRow = {
 	id: string;
@@ -97,6 +177,7 @@ export async function requestSupportAccess(args: {
 			id: stores.id,
 			name: stores.name,
 			slug: stores.slug,
+			ownerId: merchantUsers.id,
 			ownerEmail: merchantUsers.email,
 			ownerName: merchantUsers.name
 		})
@@ -149,6 +230,10 @@ export async function requestSupportAccess(args: {
 		metadata: { requestId: created.id, ticketId: args.ticketId, durationHours: args.durationHours }
 	});
 
+	const token = answerToken(store.id, created.id, store.ownerId);
+	const answerUrl = (answer: 'approve' | 'decline') =>
+		storeUrl(args.current, store.slug, `/admin/support-answer/${token}?answer=${answer}`);
+
 	let delivery: Delivery | 'failed';
 	try {
 		delivery = await sendEmail({
@@ -164,7 +249,10 @@ export async function requestSupportAccess(args: {
 					args.current,
 					store.slug,
 					args.ticketId ? `/admin/help/${args.ticketId}` : '/admin/settings/support'
-				)
+				),
+				answerUrls: token
+					? { approve: answerUrl('approve'), decline: answerUrl('decline') }
+					: undefined
 			}),
 			idempotencyKey: `support-request-${created.id}`
 		});
@@ -199,32 +287,105 @@ export async function cancelSupportRequest(id: string, platformUserId: string) {
 	return true;
 }
 
-/** Close approved access before its time, from Sympho Admin. */
-export async function endSupportAccessAsPlatform(id: string, platformUserId: string) {
+/** The most access can run ahead of now, however often time is added. */
+const MAX_AHEAD_HOURS = 72;
+
+/**
+ * Add time to access the owner already approved, from Sympho Admin. Only the
+ * owner's first approval is asked for; added time starts at once and the
+ * owner is emailed, and can still end access at any time. Only the person
+ * who asked, only while access is open, and never more than 3 days ahead.
+ */
+export async function extendSupportAccess(args: {
+	id: string;
+	platformUser: { id: string; name: string };
+	hours: SupportDuration;
+	current: URL;
+}): Promise<{ until: Date; delivery: Delivery | 'failed' } | null> {
+	const now = new Date();
 	const [row] = await db
 		.update(supportAccessRequests)
-		.set({ status: 'ended', endedAt: new Date() })
+		.set({
+			expiresAt: sql`least(${supportAccessRequests.expiresAt} + make_interval(hours => ${args.hours}), now() + make_interval(hours => ${MAX_AHEAD_HOURS}))`
+		})
 		.where(
 			and(
-				eq(supportAccessRequests.id, id),
-				eq(supportAccessRequests.platformUserId, platformUserId),
+				eq(supportAccessRequests.id, args.id),
+				eq(supportAccessRequests.platformUserId, args.platformUser.id),
 				eq(supportAccessRequests.status, 'approved'),
-				gt(supportAccessRequests.expiresAt, new Date())
+				gt(supportAccessRequests.expiresAt, now)
 			)
 		)
-		.returning({ storeId: supportAccessRequests.storeId });
-	if (!row) return false;
-	await db.batch([
-		db.delete(supportSessions).where(eq(supportSessions.requestId, id)),
-		auditInsert({
-			storeId: row.storeId,
-			actorType: 'platform',
-			actorId: platformUserId,
-			action: 'support.ended',
-			metadata: { requestId: id, by: 'platform' }
+		.returning({
+			storeId: supportAccessRequests.storeId,
+			ticketId: supportAccessRequests.ticketId,
+			expiresAt: supportAccessRequests.expiresAt
+		});
+	if (!row?.expiresAt) return null;
+
+	await auditInsert({
+		storeId: row.storeId,
+		actorType: 'platform',
+		actorId: args.platformUser.id,
+		action: 'support.extended',
+		metadata: { requestId: args.id, hours: args.hours, until: row.expiresAt.toISOString() }
+	});
+
+	const [info] = await db
+		.select({
+			storeName: stores.name,
+			storeSlug: stores.slug,
+			ownerEmail: merchantUsers.email,
+			ownerName: merchantUsers.name,
+			number: supportTickets.number,
+			subject: supportTickets.subject
 		})
-	]);
-	return true;
+		.from(stores)
+		.innerJoin(
+			merchantUsers,
+			and(
+				eq(merchantUsers.storeId, stores.id),
+				eq(merchantUsers.role, 'owner'),
+				eq(merchantUsers.status, 'active')
+			)
+		)
+		.leftJoin(
+			supportTickets,
+			and(
+				eq(supportTickets.storeId, stores.id),
+				row.ticketId ? eq(supportTickets.id, row.ticketId) : sql`false`
+			)
+		)
+		.where(eq(stores.id, row.storeId))
+		.limit(1);
+	if (!info) return { until: row.expiresAt, delivery: 'failed' };
+
+	let delivery: Delivery | 'failed';
+	try {
+		delivery = await sendEmail({
+			...supportExtendedEmail({
+				homeUrl: rootUrl(args.current),
+				to: info.ownerEmail,
+				ownerName: info.ownerName,
+				storeName: info.storeName,
+				extendedBy: args.platformUser.name,
+				added: durationText(args.hours),
+				until: formatDateTime(row.expiresAt),
+				ref: info.number ? ticketRef(info.number) : 'Support',
+				subject: info.subject ?? 'your support request',
+				ticketUrl: storeUrl(
+					args.current,
+					info.storeSlug,
+					row.ticketId ? `/admin/help/${row.ticketId}` : '/admin/settings/support'
+				)
+			}),
+			idempotencyKey: `support-extended-${args.id}-${row.expiresAt.getTime()}`
+		});
+	} catch (err) {
+		console.error('Support extended email failed', err instanceof Error ? err.message : err);
+		delivery = 'failed';
+	}
+	return { until: row.expiresAt, delivery };
 }
 
 /**
@@ -447,7 +608,12 @@ export async function pendingSupportCount(storeId: string): Promise<number> {
 	return row?.n ?? 0;
 }
 
-export async function approveSupportRequest(storeId: string, merchantUserId: string, id: string) {
+export async function approveSupportRequest(
+	storeId: string,
+	merchantUserId: string,
+	id: string,
+	via: 'admin' | 'email' = 'admin'
+) {
 	const now = new Date();
 	const [row] = await db
 		.update(supportAccessRequests)
@@ -472,7 +638,7 @@ export async function approveSupportRequest(storeId: string, merchantUserId: str
 		actorType: 'merchant',
 		actorId: merchantUserId,
 		action: 'support.approved',
-		metadata: { requestId: id }
+		metadata: { requestId: id, via }
 	});
 	return row.expiresAt;
 }
@@ -481,7 +647,8 @@ export async function declineSupportRequest(
 	storeId: string,
 	merchantUserId: string,
 	id: string,
-	reason: string | null
+	reason: string | null,
+	via: 'admin' | 'email' = 'admin'
 ) {
 	const [row] = await db
 		.update(supportAccessRequests)
@@ -505,7 +672,7 @@ export async function declineSupportRequest(
 		actorType: 'merchant',
 		actorId: merchantUserId,
 		action: 'support.declined',
-		metadata: { requestId: id }
+		metadata: { requestId: id, via }
 	});
 	return true;
 }
