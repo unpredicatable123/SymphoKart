@@ -21,8 +21,11 @@
 	let busy = $state<string | null>(null);
 
 	type PlanRow = (typeof data.plans)[number];
-	const active = $derived(data.plans.filter((p) => p.active));
-	const suspended = $derived(data.plans.filter((p) => !p.active));
+	/** One list: plans on offer first, switched-off ones after them, each in their own order. */
+	const plans = $derived([
+		...data.plans.filter((p) => p.active),
+		...data.plans.filter((p) => !p.active)
+	]);
 
 	const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN');
 
@@ -51,7 +54,7 @@
 		};
 	};
 
-	const COLUMNS = ['Plan', 'Price', 'Discount', 'GST', 'Total', 'Stores', ''];
+	const COLUMNS = ['Plan', 'Price', 'Discount', 'GST', 'Total', 'Stores', '', 'On'];
 	const RIGHT = new Set([1, 2, 3, 4, 5]);
 </script>
 
@@ -98,7 +101,7 @@
 		</div>
 	{/if}
 
-	{#snippet planTable(list: PlanRow[])}
+	{#if plans.length}
 		<div class="card overflow-hidden">
 			<div class="overflow-x-auto">
 				<table class="w-full text-left">
@@ -119,13 +122,15 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-line">
-						{#each list as p (p.id)}
+						{#each plans as p (p.id)}
 							{@const price = priceBreakdown(p)}
 							{@const msg = rowMessage(p.id)}
-							<tr class="text-ui text-ink-soft hover:bg-surface-2">
+							<tr class="text-ui hover:bg-surface-2 {p.active ? 'text-ink-soft' : 'text-ink-mute'}">
 								<td class="px-5 py-3.5">
 									<div class="flex items-center gap-2">
-										<span class="font-semibold text-ink">{p.name}</span>
+										<span class="font-semibold {p.active ? 'text-ink' : 'text-ink-mute'}">
+											{p.name}
+										</span>
 									</div>
 									{#if p.name !== durationLabel(p.months)}
 										<div class="text-meta text-ink-mute">{durationLabel(p.months)}</div>
@@ -179,22 +184,6 @@
 											>
 												{editing === p.id ? 'Close' : 'Edit'}
 											</Button>
-											<form
-												method="POST"
-												action={p.active ? '?/suspend' : '?/activate'}
-												use:enhance={track(`state-${p.id}`)}
-											>
-												<input type="hidden" name="id" value={p.id} />
-												<Button
-													type="submit"
-													size="sm"
-													variant="secondary"
-													icon={p.active ? 'pause' : 'play_arrow'}
-													loading={busy === `state-${p.id}`}
-												>
-													{p.active ? 'Suspend' : 'Activate'}
-												</Button>
-											</form>
 											<Button
 												size="sm"
 												variant="destructive"
@@ -205,8 +194,36 @@
 										{/if}
 									</div>
 								</td>
+								<td class="px-5 py-3.5">
+									<form
+										method="POST"
+										action={p.active ? '?/suspend' : '?/activate'}
+										use:enhance={track(`state-${p.id}`)}
+									>
+										<input type="hidden" name="id" value={p.id} />
+										<button
+											type="submit"
+											role="switch"
+											aria-checked={p.active}
+											aria-label="Offer {p.name}"
+											title={p.active
+												? 'On: offered at signup, onboarding and renewal'
+												: 'Off: not offered; stores on it keep their subscription'}
+											disabled={busy === `state-${p.id}`}
+											class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60 {p.active
+												? 'bg-brand'
+												: 'bg-line-strong'}"
+										>
+											<span
+												class="inline-block size-5 rounded-full bg-surface shadow-sm transition-transform duration-200 {p.active
+													? 'translate-x-5.5'
+													: 'translate-x-0.5'}"
+											></span>
+										</button>
+									</form>
+								</td>
 							</tr>
-							{#if msg}
+							{#if msg?.message}
 								<tr>
 									<td
 										colspan={COLUMNS.length}
@@ -238,18 +255,7 @@
 				</table>
 			</div>
 		</div>
-	{/snippet}
-
-	{#if active.length}
-		{@render planTable(active)}
 	{:else}
-		<p class="text-ui text-ink-mute">No active plans.</p>
-	{/if}
-
-	{#if suspended.length}
-		<section class="space-y-3" aria-labelledby="suspended-heading">
-			<h2 id="suspended-heading" class="section-title">Suspended</h2>
-			{@render planTable(suspended)}
-		</section>
+		<p class="text-ui text-ink-mute">No plans yet.</p>
 	{/if}
 </div>

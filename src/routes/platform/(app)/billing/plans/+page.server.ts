@@ -59,13 +59,13 @@ export const actions: Actions = {
 	suspend: async ({ locals, request }) => {
 		const user = requirePlatformUser(locals);
 		const id = String((await request.formData()).get('id') ?? '');
-		return rowAction(id, () => setPlanActive(id, false, user.id), 'Suspended.');
+		return rowAction(id, () => setPlanActive(id, false, user.id), '');
 	},
 
 	activate: async ({ locals, request }) => {
 		const user = requirePlatformUser(locals);
 		const id = String((await request.formData()).get('id') ?? '');
-		return rowAction(id, () => setPlanActive(id, true, user.id), 'Activated.');
+		return rowAction(id, () => setPlanActive(id, true, user.id), '');
 	},
 
 	delete: async ({ locals, request }) => {

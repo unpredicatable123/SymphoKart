@@ -193,7 +193,9 @@ async function activeCount() {
 export async function setPlanActive(id: string, active: boolean, actorId: string) {
 	if (!UUID.test(id)) throw new PlanError('That plan no longer exists.');
 	if (!active && (await activeCount()) <= 1)
-		throw new PlanError('This is the only active plan. Add or activate another plan first.');
+		throw new PlanError(
+			'This is the only plan switched on. Add a plan or switch another on first.'
+		);
 	const [row] = await db
 		.update(plans)
 		.set({ active, updatedAt: new Date() })
