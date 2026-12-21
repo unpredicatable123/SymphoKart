@@ -4,7 +4,7 @@ import { categoryOptions } from '$lib/server/commerce/categories';
 import {
 	deleteProduct,
 	getProduct,
-	hsnRatesInUse,
+	hsnInUse,
 	saveProduct,
 	setProductStatus
 } from '$lib/server/commerce/products';
@@ -40,12 +40,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const found = UUID.test(params.id) ? await getProduct(store.id, params.id) : null;
 	if (!found) error(404, 'This product does not exist.');
 	const canFeature = canAccess(user.access, 'storefront');
-	const [categories, profile, images, ai, hsnRates, featured] = await Promise.all([
+	const [categories, profile, images, ai, hsn, featured] = await Promise.all([
 		categoryOptions(store.id),
 		getProfile(store.id),
 		listImages(store.id, params.id),
 		aiWriterStatus(store.id),
-		hsnRatesInUse(store.id),
+		hsnInUse(store.id),
 		canFeature ? isFeatured(store.id, params.id) : null
 	]);
 	return {
@@ -64,7 +64,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		draft: toDraft(found.product, found.variants),
 		categories,
 		pricesIncludeGst: profile?.pricesIncludeGst ?? true,
-		hsnRates,
+		hsn,
 		// null: this person does not arrange the home page (Catalog staff).
 		featured
 	};

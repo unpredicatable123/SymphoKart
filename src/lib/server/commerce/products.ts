@@ -472,15 +472,33 @@ export async function setStock(
 }
 
 /**
- * The GST rate this store already uses for each HSN/SAC code (its latest
- * product wins), so a new product with the same code gets the same rate.
+ * The HSN/SAC codes this store already uses: the GST rate of each (its latest
+ * product wins), so a new product with the same code gets the same rate, and
+ * the codes in each category, to suggest for a new product in it.
  */
-export async function hsnRatesInUse(storeId: string): Promise<Record<string, number>> {
+export async function hsnInUse(storeId: string): Promise<{
+	rates: Record<string, number>;
+	byCategory: Record<string, string[]>;
+}> {
 	const rows = await db
-		.selectDistinctOn([products.hsnSac], { code: products.hsnSac, rateBp: products.gstRateBp })
+		.select({
+			code: products.hsnSac,
+			rateBp: products.gstRateBp,
+			categoryId: products.categoryId
+		})
 		.from(products)
 		.where(eq(products.storeId, storeId))
-		.orderBy(products.hsnSac, desc(products.updatedAt))
-		.limit(500);
-	return Object.fromEntries(rows.filter((r) => r.code).map((r) => [r.code, r.rateBp]));
+		.orderBy(desc(products.updatedAt))
+		.limit(2000);
+	const rates: Record<string, number> = {};
+	const byCategory: Record<string, string[]> = {};
+	for (const r of rows) {
+		if (!r.code) continue;
+		if (!(r.code in rates)) rates[r.code] = r.rateBp;
+		if (r.categoryId) {
+			const list = (byCategory[r.categoryId] ??= []);
+			if (!list.includes(r.code) && list.length < 3) list.push(r.code);
+		}
+	}
+	return { rates, byCategory };
 }

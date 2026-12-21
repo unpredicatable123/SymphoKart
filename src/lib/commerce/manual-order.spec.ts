@@ -5,7 +5,7 @@ import {
 	spreadDiscount,
 	validateManualOrder
 } from './manual-order';
-import { suggestGstRate } from '$lib/tenant/hsn-rates';
+import { hsnItemsFor, suggestGstRate } from '$lib/tenant/hsn-rates';
 
 const V1 = '11111111-1111-4111-8111-111111111111';
 const V2 = '22222222-2222-4222-8222-222222222222';
@@ -94,5 +94,33 @@ describe('GST rate from HSN', () => {
 		expect(suggestGstRate('998314')).toBeNull();
 		expect(suggestGstRate('2202')).toBeNull();
 		expect(suggestGstRate('61')).toBeNull();
+	});
+});
+
+describe('HSN suggestions', () => {
+	it('makes clothing 18% above ₹2,500 a piece', () => {
+		expect(suggestGstRate('6204', 250000)?.rateBp).toBe(500);
+		expect(suggestGstRate('6204', 250001)?.rateBp).toBe(1800);
+		expect(suggestGstRate('8517', 9_000_000)?.rateBp).toBe(1800);
+	});
+	it('suggests codes from the category and product name', () => {
+		expect(hsnItemsFor('Sarees Kanchipuram silk saree').map((i) => i.code)[0]).toBe('5007');
+		expect(hsnItemsFor('Spices Turmeric powder').map((i) => i.code)).toContain('0910');
+		expect(hsnItemsFor('Women Kurtis').map((i) => i.code)[0]).toBe('6204');
+		expect(hsnItemsFor('Mens shirts').map((i) => i.code)).toContain('6205');
+		expect(hsnItemsFor('Gift cards')).toEqual([]);
+	});
+	it('only suggests codes it has a rate for', () => {
+		for (const words of [
+			'saree',
+			'spice',
+			'shoe',
+			'jewellery',
+			'toy',
+			'mobile',
+			'agarbatti',
+			'notebook'
+		])
+			for (const i of hsnItemsFor(words)) expect(suggestGstRate(i.code)).not.toBeNull();
 	});
 });

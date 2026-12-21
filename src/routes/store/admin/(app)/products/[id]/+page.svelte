@@ -55,6 +55,17 @@
 	<Notify param="saved" value="new" message="Product added." />
 	<Notify on={form} message={notice} />
 	{#if featuredError}<Alert tone="warning">{featuredError}</Alert>{/if}
+	{#if page.url.searchParams.get('photos')}
+		<Alert tone="warning">
+			Saved, but {page.url.searchParams.get('photos') === '1'
+				? 'a photo'
+				: `${page.url.searchParams.get('photos')} photos`} could not be uploaded. Add {page.url.searchParams.get(
+				'photos'
+			) === '1'
+				? 'it'
+				: 'them'} again below.
+		</Alert>
+	{/if}
 
 	<ProductImages
 		images={data.images}
@@ -74,7 +85,7 @@
 			storeName={data.store.name}
 			productId={data.product.id}
 			hasPhoto={data.images.length > 0}
-			hsnRates={data.hsnRates}
+			hsn={data.hsn}
 			featured={data.featured}
 		/>
 	{/key}

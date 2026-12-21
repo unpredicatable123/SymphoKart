@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import Alert from '$lib/components/Alert.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -19,7 +20,8 @@
 		type VariantDraft
 	} from '$lib/commerce/product-input';
 	import { formatGstRate, GST_RATES_BP, taxCodeKind } from '$lib/tenant/gst';
-	import { suggestGstRate } from '$lib/tenant/hsn-rates';
+	import { hsnItemName, hsnItemsFor, suggestGstRate } from '$lib/tenant/hsn-rates';
+	import { parseRupees } from '$lib/money';
 	import { slugify } from '$lib/tenant/host';
 
 	let {
@@ -32,8 +34,9 @@
 		ai = null,
 		productId = null,
 		hasPhoto = false,
-		hsnRates = {},
-		featured = null
+		hsn = { rates: {}, byCategory: {} },
+		featured = null,
+		afterCreate
 	}: {
 		initial: ProductDraft;
 		errors?: ProductErrors;
@@ -45,10 +48,12 @@
 		ai?: { left: number } | null;
 		productId?: string | null;
 		hasPhoto?: boolean;
-		/** The rate this store already uses for each HSN/SAC code. */
-		hsnRates?: Record<string, number>;
+		/** The rate this store already uses for each HSN/SAC code, and the codes in each category. */
+		hsn?: { rates: Record<string, number>; byCategory: Record<string, string[]> };
 		/** On the home page's Featured products; null hides the tick (Catalog staff). */
 		featured?: boolean | null;
+		/** A new product was saved: upload what goes with it, and say what to add to the address. */
+		afterCreate?: (id: string) => Promise<string>;
 	} = $props();
 
 	// Categories added here join the list at once; the form is not left for it.
@@ -200,36 +205,78 @@
 	const gstOptions = GST_RATES_BP.map((bp) => ({ value: String(bp), label: formatGstRate(bp) }));
 	const kind = $derived(/^\d{4,8}$/.test(hsnSac) ? taxCodeKind(hsnSac) : null);
 
+	/** The dearest piece before GST: clothing and footwear above ₹2,500 are 18%. */
+	const piecePaise = $derived(
+		Math.max(
+			0,
+			...variants.map((v) => {
+				const p = parseRupees(v.price) ?? 0;
+				return pricesIncludeGst ? Math.round((p * 10000) / 10500) : p;
+			})
+		)
+	);
+
 	/**
-	 * The rate for the HSN/SAC code typed: the store's own products first,
-	 * then the usual rate for the code. It fills the rate until the merchant
-	 * picks one by hand.
+	 * The GST rate comes from the HSN/SAC code: the rate the store's other
+	 * products with that code use, else the usual rate for the code. Only a
+	 * code with no known rate asks for it.
 	 */
 	const suggestion = $derived.by(() => {
 		const code = hsnSac.trim();
 		if (!/^\d{4,8}$/.test(code)) return null;
-		const own = hsnRates[code];
-		if (own !== undefined)
+		const usual = suggestGstRate(code, piecePaise);
+		const own = hsn.rates[code];
+		// Clothing and footwear follow the price, whatever was used before.
+		if (own !== undefined && !(usual?.note && /^6[1-4]/.test(code)))
 			return { rateBp: own, note: 'The rate your other products with this code use.' };
-		const usual = suggestGstRate(code);
 		return usual
-			? { rateBp: usual.rateBp, note: `The usual rate for this code. ${usual.note ?? ''}`.trim() }
+			? { rateBp: usual.rateBp, note: `The rate for this code. ${usual.note ?? ''}`.trim() }
 			: null;
 	});
-	// A rate already saved counts as chosen; an empty one follows the code.
-	let rateChosen = $state(start.gstRateBp !== '');
+	const codeComplete = $derived(/^\d{4,8}$/.test(hsnSac.trim()));
+	/** A code we have no rate for: the merchant chooses it. */
+	const askRate = $derived(codeComplete && !suggestion);
 	let filled = $state(false);
 	$effect(() => {
 		const s = suggestion;
-		if (untrack(() => rateChosen)) return;
 		if (s) {
 			gstRateBp = String(s.rateBp);
 			filled = true;
 		} else if (untrack(() => filled)) {
-			// A code with no known rate: the merchant chooses it.
 			gstRateBp = '';
 			filled = false;
 		}
+	});
+
+	/** HSN codes to pick from: the category's own, then everyday items like this one. */
+	const categoryName = $derived(allCategories.find((c) => c.id === categoryId)?.name ?? '');
+	const hsnChoices = $derived.by(() => {
+		if (!categoryName) return [];
+		const own = (hsn.byCategory[categoryId] ?? []).map((code) => ({
+			code,
+			item: hsnItemName(code)
+		}));
+		const items = hsnItemsFor(categoryName, 8).filter((i) => !own.some((o) => o.code === i.code));
+		return [...own, ...items].slice(0, 8);
+	});
+
+	/** The HSN dropdown: only the codes for the chosen category, then Other to type one. */
+	const OTHER = 'other';
+	const hsnOptions = $derived([
+		...hsnChoices.map((c) => ({
+			value: c.code,
+			label: c.item ? `${c.code} · ${c.item}` : c.code
+		})),
+		{ value: OTHER, label: 'Other code' }
+	]);
+	// A saved code that is not among the category's codes is shown typed under Other.
+	let hsnPick = $state(untrack(() => (start.hsnSac ? OTHER : '')));
+	$effect(() => {
+		const codes = hsnChoices.map((c) => c.code);
+		const pick = untrack(() => hsnPick);
+		const code = untrack(() => hsnSac);
+		if (pick === OTHER && code && codes.includes(code)) hsnPick = code;
+		else if (pick && pick !== OTHER && !codes.includes(pick)) hsnPick = code ? OTHER : '';
 	});
 	const gstNote = $derived(
 		gstRateBp === ''
@@ -247,8 +294,15 @@
 	class="space-y-6"
 	use:enhance={() => {
 		submitting = true;
-		return async ({ update }) => {
-			await update({ reset: false });
+		return async ({ result, update }) => {
+			const created =
+				result.type === 'redirect' && afterCreate
+					? /\/admin\/products\/([0-9a-f-]{36})/i.exec(result.location)
+					: null;
+			if (created && result.type === 'redirect') {
+				const extra = await afterCreate!(created[1]!);
+				await goto(result.location + extra);
+			} else await update({ reset: false });
 			submitting = false;
 		};
 	}}
@@ -581,41 +635,6 @@
 			</section>
 
 			<section class="card space-y-4 p-5">
-				<h2 class="section-title">GST</h2>
-				<TextField
-					label="HSN or SAC code"
-					name="hsnSac"
-					bind:value={hsnSac}
-					required
-					inputmode="numeric"
-					maxlength={8}
-					class="font-mono tabular-nums"
-					hint={kind === 'SAC'
-						? 'SAC code: a service.'
-						: kind === 'HSN'
-							? 'HSN code: goods.'
-							: '4, 6 or 8 digits for goods (HSN), 6 for services (SAC).'}
-					error={errors.hsnSac}
-				/>
-				<SelectField
-					label="GST rate"
-					name="gstRateBp"
-					bind:value={gstRateBp}
-					options={gstOptions}
-					placeholder="Choose a rate"
-					required
-					onchange={() => {
-						rateChosen = true;
-						filled = false;
-					}}
-					hint={filled && suggestion
-						? `${suggestion.note} Change it if your item differs.`
-						: 'The rate for this HSN/SAC code.'}
-					error={errors.gstRateBp}
-				/>
-			</section>
-
-			<section class="card space-y-4 p-5">
 				<h2 class="section-title">Organise</h2>
 				<SelectField
 					label="Category"
@@ -653,6 +672,74 @@
 					hint="Smallest quantity a customer can buy of each variant."
 					error={errors.moq}
 				/>
+			</section>
+
+			<section class="card space-y-4 p-5">
+				<h2 class="section-title">GST</h2>
+				<input type="hidden" name="hsnSac" value={hsnSac} />
+				<SelectField
+					label="HSN or SAC code"
+					name="hsnPick"
+					bind:value={hsnPick}
+					options={hsnOptions}
+					placeholder={categoryName ? 'Choose the item' : 'Choose a category first'}
+					required
+					onchange={() => {
+						if (hsnPick !== OTHER) hsnSac = hsnPick;
+						else if (hsnChoices.some((c) => c.code === hsnSac)) hsnSac = '';
+					}}
+					hint={hsnPick === OTHER
+						? undefined
+						: !categoryName
+							? 'Codes are suggested from the category. Or pick Other to type one.'
+							: hsnChoices.length
+								? `Codes for ${categoryName}. Pick Other to type an exact code.`
+								: `No codes suggested for ${categoryName}. Pick Other to type it.`}
+					error={hsnPick === OTHER ? undefined : errors.hsnSac}
+				/>
+				{#if hsnPick === OTHER}
+					<TextField
+						label="Code"
+						name="hsnOther"
+						bind:value={hsnSac}
+						required
+						inputmode="numeric"
+						maxlength={8}
+						class="font-mono tabular-nums"
+						hint={kind === 'SAC'
+							? 'SAC code: a service.'
+							: kind === 'HSN'
+								? 'HSN code: goods.'
+								: '4, 6 or 8 digits for goods (HSN), 6 for services (SAC).'}
+						error={errors.hsnSac}
+					/>
+				{/if}
+				{#if askRate}
+					<SelectField
+						label="GST rate"
+						name="gstRateBp"
+						bind:value={gstRateBp}
+						options={gstOptions}
+						placeholder="Choose a rate"
+						required
+						hint="We do not know the rate for this code. Check it with your CA."
+						error={errors.gstRateBp}
+					/>
+				{:else}
+					<input type="hidden" name="gstRateBp" value={gstRateBp} />
+					<div>
+						<p class="text-ui font-medium text-ink-soft">GST rate</p>
+						<p class="mt-1 text-lg font-semibold text-ink tabular-nums">
+							{gstRateBp === '' ? '—' : formatGstRate(Number(gstRateBp))}
+						</p>
+						<p class="mt-0.5 text-xs text-ink-mute">
+							{suggestion ? suggestion.note : 'Fills in from the HSN or SAC code.'}
+						</p>
+						{#if errors.gstRateBp}
+							<p class="mt-1 text-xs text-danger-strong">{errors.gstRateBp}</p>
+						{/if}
+					</div>
+				{/if}
 			</section>
 		</div>
 	</div>
